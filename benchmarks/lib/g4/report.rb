@@ -88,8 +88,9 @@ module G4
     def lsi_notes(dataset, options)
       full = dataset[:lsi_full_matrix]
       lines = ['', '### LSI training size', '',
-               "LSI was trained on a stratified sample of #{options[:lsi_train_cap] || 'all'} training documents " \
-               '(same seed) and scored on the full test set.',
+               "LSI was trained on a stratified sample of at most #{options[:lsi_train_cap] || 'all'} training " \
+               'documents (same seed, rounded per label; the table above gives the exact count) and scored on the ' \
+               'full test set.',
                "A full-size index would be #{full[:terms]} stems x #{full[:documents]} documents = " \
                "#{full[:dense_cells]} dense cells (#{format('%.2f', full[:dense_float64_bytes] / 1e9)} GB as float64)."]
       return lines unless dataset[:lsi_scaling]

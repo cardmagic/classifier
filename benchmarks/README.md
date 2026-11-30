@@ -98,3 +98,20 @@ If the 20 Newsgroups host cannot be reached, the script falls back to the
 Internet Archive's copy of the same URL. The archive is accepted only if its
 SHA-256 matches the value above, which is also the checksum scikit-learn pins
 for this file, so either route yields the identical bytes.
+
+## Committed baseline
+
+`results/2026-11-30-classifier-2.7.2.md` and `.json` come from one full run of
+`bundle exec ruby run.rb` with default options at commit `84886c1`, which took
+2,369 seconds. Logistic regression's training on 20 Newsgroups accounts for
+1,835 seconds of that.
+
+- The 20 Newsgroups archive in that run came from the Internet Archive
+  fallback because the official host was unreachable from the run machine.
+  Its SHA-256 matched the pinned value, so the data is the same.
+- A second SMS-only run (`--datasets sms --lsi-scaling none`) produced
+  identical accuracy, precision, recall, F1, confusion matrices, and
+  cross-validation fold scores for all three algorithms.
+- LSI trained on 500 SMS documents and 499 newsgroup posts (the per-label
+  rounding of a 500-document sample), so its scores mainly show the cost of
+  the training cap, not LSI's accuracy with a full index.
