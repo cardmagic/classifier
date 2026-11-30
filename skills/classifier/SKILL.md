@@ -28,12 +28,16 @@ classifier -r imdb-sentiment "This movie was absolutely terrible"
 classifier -r emotion-detection "I am so happy today"
 ```
 
+The first use of `-r` downloads the model into the local cache. Later runs use the cache.
+
 ## Custom Training
 
+Training reads examples from stdin or from files, not from a quoted string argument. `train` writes the model to `./classifier.json` by default, or to the path given with `-f`. Later commands use the same file.
+
 ```bash
-# Train from text
-classifier train positive "Great product, love it"
-classifier train negative "Terrible quality, waste of money"
+# Train from stdin
+echo "Great product, love it" | classifier train positive
+echo "Terrible quality, waste of money" | classifier train negative
 
 # Train from files
 classifier train positive reviews/good/*.txt
@@ -45,19 +49,30 @@ classifier "This product exceeded my expectations"
 
 ## Model Management
 
+There is no `save` or `load` subcommand. Persistence is the model file (`-f`, default `./classifier.json`). Registry models are listed with `models`, downloaded with `pull`, and used with `-r` or with `-f` after a pull.
+
 ```bash
-# List all available models
+# List registry models
 classifier models
 
-# Show model details
-classifier info <model-name>
+# Download a registry model into the local cache
+classifier pull sms-spam-filter
 
-# Save trained model
-classifier save my-model.json
+# Or write it to a file, then use that file
+classifier pull sms-spam-filter -o my-model.json
+classifier -f my-model.json "You won a free iPhone! Click here now!"
 
-# Load saved model
-classifier load my-model.json
+# Show JSON details of a local model file that already exists (default ./classifier.json)
+classifier info
+classifier -f my-model.json info
+
+# Train and classify with an explicit model file
+echo "Great product, love it" | classifier -f custom.json train positive
+echo "Terrible quality, waste of money" | classifier -f custom.json train negative
+classifier -f custom.json "This product exceeded my expectations"
 ```
+
+`classifier info` reports the local file passed with `-f`. It does not take a registry model name.
 
 ## Best Practices
 
