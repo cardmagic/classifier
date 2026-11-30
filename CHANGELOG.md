@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Fix `Bayes#add_category` so a second call for an existing category
+  keeps that category's word counts. `classifier train positive` can
+  be run more than once against the same model file, including with
+  `POSITIVE` or `Positive`, and earlier words stay in the saved model.
+
 ## 2.7.0 - 2026-08-15
 
 - Add a `keywords` executable for TF-IDF keyword extraction. `keywords fit`
