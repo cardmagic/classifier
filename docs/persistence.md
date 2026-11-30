@@ -55,7 +55,9 @@ Classifier::Bayes.load(storage: storage).categories
 
 ## Write your own backend
 
-Subclass `Classifier::Storage::Base` and implement four methods:
+Subclass `Classifier::Storage::Base` and implement four methods.
+The storage key (or path) is chosen in `initialize`. The four
+methods do not take a key:
 
 ```ruby
 Classifier::Storage::Base.instance_methods(false).sort
@@ -64,28 +66,23 @@ Classifier::Storage::Base.instance_methods(false).sort
 
 | Method | Contract |
 |:--|:--|
-| `write(key, data)` | Store the serialized model |
-| `read(key)` | Return what `write` stored, or nil |
-| `exists?(key)` | Report whether a model is stored under the key |
-| `delete(key)` | Remove the stored model |
+| `write(data)` | Store the serialized model |
+| `read` | Return what `write` stored, or nil |
+| `exists?` | Report whether a model is stored |
+| `delete` | Remove the stored model |
 
 A Redis backend looks like this:
 
 ```ruby
 class RedisStorage < Classifier::Storage::Base
-  def initialize(redis:, namespace: "classifier")
-    @redis = redis
-    @namespace = namespace
+  def initialize(redis:, key:)
+    @redis, @key = redis, key
   end
 
-  def write(key, data) = @redis.set(namespaced(key), data)
-  def read(key) = @redis.get(namespaced(key))
-  def exists?(key) = @redis.exists?(namespaced(key))
-  def delete(key) = @redis.del(namespaced(key))
-
-  private
-
-  def namespaced(key) = "#{@namespace}:#{key}"
+  def write(data) = @redis.set(@key, data)
+  def read = @redis.get(@key)
+  def delete = @redis.del(@key)
+  def exists? = @redis.exists?(@key)
 end
 ```
 
