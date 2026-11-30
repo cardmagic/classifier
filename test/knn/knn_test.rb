@@ -365,6 +365,80 @@ class KNNTest < Minitest::Test
     end
   end
 
+  def test_json_round_trip_preserves_min_word_length
+    original = Classifier.config.min_word_length
+    begin
+      Classifier.config.min_word_length = 5
+      knn = Classifier::KNN.new
+      knn.add('Topic' => 'hello world uniquebase')
+
+      assert_equal 5, knn.as_json[:lsi][:min_word_length]
+
+      Dir.mktmpdir do |dir|
+        path = File.join(dir, 'knn.json')
+        knn.save_to_file(path)
+
+        Classifier.config.min_word_length = 3
+        loaded = Classifier::KNN.load_from_file(path)
+        lsi = loaded.instance_variable_get(:@lsi)
+
+        assert_equal 5, lsi.instance_variable_get(:@min_word_length)
+
+        loaded.add('Topic' => 'zzz abc uniqueprobe')
+        keys = lsi.as_json[:items]['zzz abc uniqueprobe'][:word_hash].keys
+
+        assert_equal ['uniqueprob'], keys.sort
+      end
+    ensure
+      Classifier.config.min_word_length = original
+    end
+  end
+
+  def test_reload_restores_min_word_length
+    original = Classifier.config.min_word_length
+    begin
+      Classifier.config.min_word_length = 5
+      storage = Classifier::Storage::Memory.new
+      knn = Classifier::KNN.new
+      knn.add('Topic' => 'hello world uniquebase')
+      knn.storage = storage
+      knn.save
+
+      Classifier.config.min_word_length = 3
+      knn.reload
+
+      lsi = knn.instance_variable_get(:@lsi)
+
+      assert_equal 5, lsi.instance_variable_get(:@min_word_length)
+
+      knn.add('Topic' => 'zzz abc uniqueprobe')
+      keys = lsi.as_json[:items]['zzz abc uniqueprobe'][:word_hash].keys
+
+      assert_equal ['uniqueprob'], keys.sort
+    ensure
+      Classifier.config.min_word_length = original
+    end
+  end
+
+  def test_from_json_without_min_word_length_uses_config_default
+    original = Classifier.config.min_word_length
+    begin
+      Classifier.config.min_word_length = 5
+      knn = Classifier::KNN.new
+      knn.add('Topic' => 'hello world uniquebase')
+      hash = JSON.parse(knn.to_json)
+      hash['lsi'].delete('min_word_length')
+
+      Classifier.config.min_word_length = 4
+      loaded = Classifier::KNN.from_json(hash)
+      lsi = loaded.instance_variable_get(:@lsi)
+
+      assert_equal 4, lsi.instance_variable_get(:@min_word_length)
+    ensure
+      Classifier.config.min_word_length = original
+    end
+  end
+
   # Marshal tests
 
   def test_marshal_dump_load

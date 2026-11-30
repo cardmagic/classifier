@@ -4,7 +4,14 @@
 
 - **Breaking:** require Ruby 3.2 or newer. The gem no longer installs
   on Ruby 3.1. Callers still on 3.1 should upgrade Ruby, or stay on
-  classifier 2.7.1 until they can.
+  classifier 2.7.2 until they can.
+
+## 2.7.2 - 2026-11-30
+
+- Fix LSI and KNN JSON save/load so `min_word_length` is preserved.
+  Models trained with a non-default minimum no longer tokenize new
+  items with the config default after reload. JSON written before
+  this change still loads, and uses the current config default.
 
 ## 2.7.1 - 2026-11-30
 
