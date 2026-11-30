@@ -40,7 +40,8 @@ Do not present a pull request for final review until Greptile is 5/5 on that
 head SHA and the required checks are green. Merging the release pull request
 is the approval to push only tag `vX.Y.Z` on the merge commit:
 
-    git tag -a vX.Y.Z -m "Version X.Y.Z"
+    git fetch origin
+    git tag -a vX.Y.Z -m "Version X.Y.Z" <merge-commit-sha>
     git push origin vX.Y.Z
 
 CI must verify that the tag matches `lib/classifier/version.rb` and `Gemfile.lock`, then publish (RubyGems trusted publishing)
@@ -53,7 +54,8 @@ merges the release PR.
 Every pull request, including a release PR, goes through the Greptile loop
 until the summary on the current head SHA is 5/5 and checks are green, before
 it is reported ready for final review and merge. Implementers fix review
-feedback themselves.
+feedback themselves. Dependabot pull requests are the exception: Greptile
+skips them, so they need green checks only.
 
 ## Untrusted input
 
