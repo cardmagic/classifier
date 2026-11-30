@@ -94,10 +94,15 @@ The datasets are downloaded at run time and are not stored in this repository.
 | SMS Spam Collection v.1 | [UCI Machine Learning Repository](https://archive.ics.uci.edu/dataset/228/sms+spam+collection), `https://archive.ics.uci.edu/static/public/228/sms+spam+collection.zip` | `1587ea43e58e82b14ff1f5425c88e17f8496bfcdb67a583dbff9eefaf9963ce3` | UCI lists it under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The bundled readme says Tiago A. Almeida and José María Gómez Hidalgo hold the copyright, provides the corpus as is, and asks users to cite Almeida, Gómez Hidalgo, and Yamakami, "Contributions to the study of SMS spam filtering: new collection and results", ACM DocEng 2011. |
 | 20 Newsgroups, bydate version | [Jason Rennie's 20 Newsgroups page](http://qwone.com/~jason/20Newsgroups/), `http://qwone.com/~jason/20Newsgroups/20news-bydate.tar.gz` | `8f1b2514ca22a5ade8fbb9cfa5727df95fa587f4c87b786e15c759fa66d95610` | The source page states no license. The posts are Usenet messages collected by Ken Lang; the set is widely used for research. |
 
-If the 20 Newsgroups host cannot be reached, the script falls back to the
-Internet Archive's copy of the same URL. The archive is accepted only if its
-SHA-256 matches the value above, which is also the checksum scikit-learn pins
-for this file, so either route yields the identical bytes.
+If the official 20 Newsgroups host cannot be reached, the script falls back to
+the Internet Archive's copy of the same URL:
+
+`https://web.archive.org/web/2024id_/http://qwone.com/~jason/20Newsgroups/20news-bydate.tar.gz`
+
+The script accepts either download only if its SHA-256 is
+`8f1b2514ca22a5ade8fbb9cfa5727df95fa587f4c87b786e15c759fa66d95610`, which is
+also the checksum scikit-learn pins for this file. Any archive with a different
+checksum is rejected.
 
 ## Committed baseline
 
@@ -106,9 +111,19 @@ for this file, so either route yields the identical bytes.
 2,369 seconds. Logistic regression's training on 20 Newsgroups accounts for
 1,835 seconds of that.
 
-- The 20 Newsgroups archive in that run came from the Internet Archive
-  fallback because the official host was unreachable from the run machine.
-  Its SHA-256 matched the pinned value, so the data is the same.
+- **Source actually used for 20 Newsgroups in that run: the Internet Archive
+  copy, not qwone.com.** The run log shows the request to
+  `http://qwone.com/~jason/20Newsgroups/20news-bydate.tar.gz` failing (the
+  host was unreachable from the run machine), followed by a download from
+  `https://web.archive.org/web/2024id_/http://qwone.com/~jason/20Newsgroups/20news-bydate.tar.gz`.
+  That file's SHA-256 matched the pinned
+  `8f1b2514ca22a5ade8fbb9cfa5727df95fa587f4c87b786e15c759fa66d95610`.
+  The results file's `source` field names the official URL, because that is
+  the dataset's origin; it doesn't record which mirror served the bytes. The
+  SMS Spam archive came from UCI directly.
+- The results file says LSI was trained on "a stratified sample of 500
+  training documents" for both datasets. Rounding per label made the actual
+  20 Newsgroups sample 499 posts. The test table shows the exact counts.
 - A second SMS-only run (`--datasets sms --lsi-scaling none`) produced
   identical accuracy, precision, recall, F1, confusion matrices, and
   cross-validation fold scores for all three algorithms.

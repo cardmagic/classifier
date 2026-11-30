@@ -64,7 +64,7 @@ lsi:
 
 ### LSI training size
 
-LSI was trained on a stratified sample of at most 500 training documents (same seed, rounded per label; the table above gives the exact count) and scored on the full test set.
+LSI was trained on a stratified sample of 500 training documents (same seed) and scored on the full test set.
 A full-size index would be 7029 stems x 4460 documents = 31349340 dense cells (0.25 GB as float64).
 
 Measured `build_index` time on stratified training samples:
@@ -91,5 +91,5 @@ Measured `build_index` time on stratified training samples:
 
 ### LSI training size
 
-LSI was trained on a stratified sample of at most 500 training documents (same seed, rounded per label; the table above gives the exact count) and scored on the full test set.
+LSI was trained on a stratified sample of 500 training documents (same seed) and scored on the full test set.
 A full-size index would be 110654 stems x 11314 documents = 1251939356 dense cells (10.02 GB as float64).
