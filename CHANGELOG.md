@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 2.7.1 - 2026-11-30
 
 - Fix `Bayes#add_category` so a second call for an existing category
