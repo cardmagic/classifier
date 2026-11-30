@@ -17,7 +17,7 @@ Gem::Specification.new do |s|
     'bug_tracker_uri' => 'https://github.com/cardmagic/classifier/issues',
     'changelog_uri' => 'https://github.com/cardmagic/classifier/blob/master/CHANGELOG.md'
   }
-  s.required_ruby_version = '>= 3.1'
+  s.required_ruby_version = '>= 3.2'
   s.files = Dir['{lib,sig,exe}/**/*.{rb,rbs}', 'ext/**/*.{c,h,rb}', 'exe/*', 'bin/*', 'LICENSE',
                 'README.md', 'CHANGELOG.md', 'docs/**/*.md', 'test/*']
   s.bindir = 'exe'
