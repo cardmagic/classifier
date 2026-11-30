@@ -5,9 +5,6 @@
 - **Breaking:** require Ruby 3.2 or newer. The gem no longer installs
   on Ruby 3.1. Callers still on 3.1 should upgrade Ruby, or stay on
   classifier 2.7.1 until they can.
-- Update the Steep development dependency's Active Support to at least
-  8.1.4.1, which addresses GHSA-8474-xrp6-wh69 and four other Active
-  Support advisories in the lockfile.
 
 ## 2.7.1 - 2026-11-30
 
