@@ -87,6 +87,8 @@ module G4
 
     def lsi_notes(dataset, options)
       full = dataset[:lsi_full_matrix]
+      return [] unless full
+
       lines = ['', '### LSI training size', '',
                "LSI was trained on a stratified sample of at most #{options[:lsi_train_cap] || 'all'} training " \
                'documents (same seed, rounded per label; the table above gives the exact count) and scored on the ' \

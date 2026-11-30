@@ -35,10 +35,14 @@ OptionParser.new do |opts|
   opts.on('--out-dir DIR') { |v| options[:out_dir] = v }
 end.parse!
 
+# The published gem must be what is loaded: version 2.7.2 from a RubyGems
+# source, and not this checkout's lib/ (a path or git source would be).
 spec = Gem.loaded_specs.fetch('classifier')
 abort "Expected classifier #{EXPECTED_VERSION}, loaded #{spec.version}" unless spec.version.to_s == EXPECTED_VERSION
-if spec.full_gem_path.start_with?(File.expand_path('..', ROOT))
-  abort "classifier loaded from this repository (#{spec.full_gem_path}), not the published gem"
+abort "classifier comes from #{spec.source}, not RubyGems" if spec.respond_to?(:source) && !spec.source.is_a?(Bundler::Source::Rubygems)
+loaded = $LOADED_FEATURES.find { |path| path.end_with?('/classifier.rb') }.to_s
+if File.expand_path(spec.full_gem_path) == File.expand_path('..', ROOT) || !loaded.start_with?(spec.full_gem_path)
+  abort "classifier loaded from #{loaded}, not the published gem at #{spec.full_gem_path}"
 end
 
 # Rows and stems a full-size LSI index would need, measured, not estimated.
@@ -51,6 +55,7 @@ end
 runner = G4::Runner.new(seed: options[:seed], lsi_train_cap: options[:lsi_train_cap], cv_folds: options[:cv_folds])
 results = { environment: G4::Environment.capture(seed: options[:seed]),
             options: options.except(:data_dir, :out_dir), datasets: [] }
+lsi = options[:algorithms].include?('lsi')
 started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
 if options[:datasets].include?('sms')
@@ -58,10 +63,10 @@ if options[:datasets].include?('sms')
   entry = sms.except(:train, :test).merge(
     train_size: sms[:train].size, test_size: sms[:test].size,
     duplicate_texts_across_split: (sms[:train].map(&:last) & sms[:test].map(&:last)).size,
-    lsi_full_matrix: lsi_matrix_size(sms[:train]),
+    lsi_full_matrix: lsi && lsi_matrix_size(sms[:train]),
     results: runner.run(sms, options[:algorithms], cross_validate: true)
   )
-  entry[:lsi_scaling] = runner.lsi_scaling(sms[:train], options[:lsi_scaling]) if options[:lsi_scaling].any?
+  entry[:lsi_scaling] = runner.lsi_scaling(sms[:train], options[:lsi_scaling]) if lsi && options[:lsi_scaling].any?
   results[:datasets] << entry
 end
 
@@ -69,7 +74,7 @@ if options[:datasets].include?('20ng')
   news = G4::Datasets.newsgroups(options[:data_dir])
   results[:datasets] << news.except(:train, :test).merge(
     train_size: news[:train].size, test_size: news[:test].size,
-    lsi_full_matrix: lsi_matrix_size(news[:train]),
+    lsi_full_matrix: lsi && lsi_matrix_size(news[:train]),
     results: runner.run(news, options[:algorithms])
   )
 end
