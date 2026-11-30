@@ -347,7 +347,12 @@ module Docs
       refute_match(/delete\(key\)/, doc)
       assert_match(/`write\(data\)`/, doc)
 
-      source = ruby_code_block(doc, /class RedisStorage/)
+      source = doc.scan(/```ruby\n(.*?)```/m).flatten.find do |body|
+        body.match?(/class RedisStorage/)
+      end
+
+      refute_nil source, 'RedisStorage example is missing'
+
       sandbox = Module.new
       sandbox.module_eval(source, 'docs/persistence.md')
       storage = sandbox.const_get(:RedisStorage).new(
@@ -364,6 +369,11 @@ module Docs
 
       assert_equal 'Spam', loaded.classify('pills')
       assert_predicate storage, :exists?
+
+      storage.delete
+
+      refute_predicate storage, :exists?
+      assert_nil storage.read
     end
 
     def test_marshal_round_trip
@@ -411,14 +421,6 @@ module Docs
     end
 
     private
-
-    def ruby_code_block(markdown, pattern)
-      blocks = markdown.scan(/```ruby\n(.*?)```/m).flatten
-      block = blocks.find { |body| body.match?(pattern) }
-      raise "no ruby code block matching #{pattern.inspect}" unless block
-
-      block
-    end
 
     def redis_double
       Class.new do
