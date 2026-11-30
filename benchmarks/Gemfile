@@ -1,0 +1,6 @@
+# Benchmark-only bundle. It installs the published classifier gem from
+# RubyGems, not the source in this repository, so results describe the
+# release users install.
+source 'https://rubygems.org'
+
+gem 'classifier', '2.7.2'
