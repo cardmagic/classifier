@@ -270,10 +270,7 @@ module Classifier
     end
 
     def add_knn_info(info, classifier)
-      data = classifier.instance_variable_get(:@data) || []
-      info[:documents] = data.size
-      categories = data.map { |d| d[:category] }.uniq
-      info[:categories] = categories.map(&:to_s) unless categories.empty?
+      info[:documents] = classifier.items.size
     end
 
     def command_fit
