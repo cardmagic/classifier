@@ -96,8 +96,10 @@ The same shape covers S3, a SQL table, or any other store.
 classifier.dirty?
 ```
 
-`reload` discards unsaved changes and reads the stored model again. `reload!`
-does the same and raises when no stored model exists.
+`reload` reads the stored model again. If the model has unsaved changes,
+it raises `Classifier::UnsavedChangesError` and leaves those changes in
+place. `reload!` discards unsaved changes and rereads storage. Both raise
+`Classifier::StorageError` when no stored model exists.
 
 ## Marshal
 
