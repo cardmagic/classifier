@@ -270,10 +270,7 @@ module Classifier
     end
 
     def add_knn_info(info, classifier)
-      data = classifier.instance_variable_get(:@data) || []
-      info[:documents] = data.size
-      categories = data.map { |d| d[:category] }.uniq
-      info[:categories] = categories.map(&:to_s) unless categories.empty?
+      info[:documents] = classifier.items.size
     end
 
     def command_fit
@@ -770,7 +767,8 @@ module Classifier
     def train_classifier(classifier, category, text)
       case classifier
       when Bayes, LogisticRegression
-        classifier.add_category(category) unless classifier.categories.include?(category)
+        prepared = category.prepare_category_name.to_s
+        classifier.add_category(category) unless classifier.categories.include?(prepared)
         text.each_line { |line| classifier.train(category, line.strip) unless line.strip.empty? }
       when LSI
         text.each_line do |line|

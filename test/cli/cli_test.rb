@@ -104,6 +104,50 @@ class CLITest < Minitest::Test
     assert_includes info['categories'], 'Ham'
   end
 
+  def test_train_same_lowercase_category_twice_keeps_earlier_words
+    first = run_cli('train', 'positive', '-f', @model_path, stdin: 'great awesome')
+    second = run_cli('train', 'positive', '-f', @model_path, stdin: 'wonderful lovely')
+
+    assert_equal 0, first[:exit_code]
+    assert_equal 0, second[:exit_code]
+    assert_incremental_positive_training
+  end
+
+  def test_train_same_category_with_uppercase_name_keeps_earlier_words
+    first = run_cli('train', 'positive', '-f', @model_path, stdin: 'great awesome')
+    second = run_cli('train', 'POSITIVE', '-f', @model_path, stdin: 'wonderful lovely')
+
+    assert_equal 0, first[:exit_code]
+    assert_equal 0, second[:exit_code]
+    assert_incremental_positive_training
+  end
+
+  def test_train_same_category_from_files_across_runs_keeps_earlier_words
+    file1 = File.join(@tmpdir, 'first.txt')
+    file2 = File.join(@tmpdir, 'second.txt')
+    File.write(file1, 'great awesome')
+    File.write(file2, 'wonderful lovely')
+
+    first = run_cli('train', 'positive', '-f', @model_path, file1)
+    second = run_cli('train', 'positive', '-f', @model_path, file2)
+
+    assert_equal 0, first[:exit_code]
+    assert_equal 0, second[:exit_code]
+    assert_incremental_positive_training
+  end
+
+  def test_train_two_files_in_one_command_still_accumulates
+    file1 = File.join(@tmpdir, 'first.txt')
+    file2 = File.join(@tmpdir, 'second.txt')
+    File.write(file1, 'great awesome')
+    File.write(file2, 'wonderful lovely')
+
+    result = run_cli('train', 'positive', '-f', @model_path, file1, file2)
+
+    assert_equal 0, result[:exit_code]
+    assert_incremental_positive_training
+  end
+
   #
   # Classify Command (Default Action)
   #
@@ -175,6 +219,23 @@ class CLITest < Minitest::Test
     result = run_cli('info', '-f', '/nonexistent/model.json')
 
     assert_equal 1, result[:exit_code]
+  end
+
+  def test_info_reports_knn_document_count
+    run_cli('-m', 'knn', 'train', 'spam', '-f', @model_path, stdin: 'buy cheap pills now')
+    result = run_cli('-m', 'knn', 'train', 'ham', '-f', @model_path, stdin: 'meeting agenda for tomorrow')
+
+    assert_equal 0, result[:exit_code]
+
+    result = run_cli('info', '-f', @model_path)
+
+    assert_equal 0, result[:exit_code]
+    info = JSON.parse(result[:output])
+
+    assert_equal 'knn', info['type']
+    assert_equal 2, info['documents']
+    assert_includes info['categories'], 'spam'
+    assert_includes info['categories'], 'ham'
   end
 
   #
@@ -275,5 +336,23 @@ class CLITest < Minitest::Test
     assert_equal 0, result[:exit_code]
     # Quiet mode should just output the category, nothing else
     assert_equal 'spam', result[:output].strip.downcase
+  end
+
+  private
+
+  def assert_incremental_positive_training
+    data = JSON.parse(File.read(@model_path))
+    words = data['categories']['Positive']
+
+    assert_equal({ 'awesom' => 1, 'great' => 1, 'love' => 1, 'wonder' => 1 }, words)
+    assert_equal 4, data['total_words']
+    assert_equal 2, data['category_counts']['Positive']
+    assert_equal 4, data['category_word_count']['Positive']
+
+    info = JSON.parse(run_cli('info', '-f', @model_path)[:output])
+    stats = info['category_stats']['Positive']
+
+    assert_equal 4, stats['unique_words']
+    assert_equal 4, stats['total_words']
   end
 end

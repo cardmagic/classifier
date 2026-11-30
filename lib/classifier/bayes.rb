@@ -260,6 +260,9 @@ module Classifier
     # For example:
     #     b.add_category "Not spam"
     #
+    # If the category already exists after name normalization, this is a
+    # no-op: existing word counts and totals are left unchanged.
+    #
     # WARNING: Adding categories to a trained classifier will
     # result in an undertrained category that will tend to match
     # more criteria than the trained selective categories. In short,
@@ -268,9 +271,12 @@ module Classifier
     # @rbs (String | Symbol) -> Hash[Symbol, Integer]
     def add_category(category)
       synchronize do
+        name = category.prepare_category_name
+        return @categories[name] if @categories.key?(name)
+
         invalidate_caches
         @dirty = true
-        @categories[category.prepare_category_name] = {}
+        @categories[name] = {}
       end
     end
 

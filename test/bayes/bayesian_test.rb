@@ -45,6 +45,24 @@ class BayesianTest < Minitest::Test
     assert_equal %w[Test Interesting Uninteresting].sort, @classifier.categories.sort
   end
 
+  def test_add_category_does_not_reset_existing_words
+    classifier = Classifier::Bayes.new
+    classifier.add_category 'positive'
+    classifier.train 'positive', 'great awesome'
+
+    classifier.add_category 'positive'
+    classifier.add_category 'POSITIVE'
+    classifier.add_category :Positive
+
+    state = classifier.as_json
+    words = state[:categories]['Positive']
+
+    assert_equal({ 'awesom' => 1, 'great' => 1 }, words)
+    assert_equal 2, state[:total_words]
+    assert_equal 1, state[:category_counts]['Positive']
+    assert_equal 2, state[:category_word_count]['Positive']
+  end
+
   def test_classification
     @classifier.train_interesting 'here are some good words. I hope you love them'
     @classifier.train_uninteresting 'here are some bad words, I hate you'
