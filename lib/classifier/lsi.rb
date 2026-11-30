@@ -517,6 +517,7 @@ module Classifier
         version: 1,
         type: 'lsi',
         auto_rebuild: @auto_rebuild,
+        min_word_length: @min_word_length,
         items: items_data
       }
     end
@@ -539,7 +540,10 @@ module Classifier
       raise ArgumentError, "Invalid classifier type: #{data['type']}" unless data['type'] == 'lsi'
 
       # Create instance with auto_rebuild disabled during loading
-      instance = new(auto_rebuild: false)
+      instance = new(
+        auto_rebuild: false,
+        min_word_length: data['min_word_length'] || Classifier.config.min_word_length
+      )
 
       # Restore items (categories stay as strings, matching original storage)
       data['items'].each do |item_key, item_data|
@@ -762,6 +766,7 @@ module Classifier
 
         # Restore settings
         @auto_rebuild = data['auto_rebuild']
+        @min_word_length = data['min_word_length'] || Classifier.config.min_word_length
         @version += 1
         @built_at_version = -1
         @word_list = WordList.new

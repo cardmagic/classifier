@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Fix LSI and KNN JSON save/load so `min_word_length` is preserved.
+  Models trained with a non-default minimum no longer tokenize new
+  items with the config default after reload. JSON written before
+  this change still loads, and uses the current config default.
+
 ## 2.7.1 - 2026-11-30
 
 - Fix `Bayes#add_category` so a second call for an existing category

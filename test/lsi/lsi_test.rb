@@ -631,6 +631,62 @@ class LSITest < Minitest::Test
     end
   end
 
+  def test_json_round_trip_preserves_min_word_length
+    lsi = Classifier::LSI.new(min_word_length: 5)
+    lsi.add_item('hello world uniquebase', 'Topic')
+
+    assert_equal 5, lsi.as_json[:min_word_length]
+
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'lsi.json')
+      lsi.save_to_file(path)
+      loaded = Classifier::LSI.load_from_file(path)
+
+      assert_equal 5, loaded.instance_variable_get(:@min_word_length)
+
+      loaded.add_item('zzz abc uniqueprobe', 'Topic')
+      keys = loaded.as_json[:items]['zzz abc uniqueprobe'][:word_hash].keys
+
+      assert_equal ['uniqueprob'], keys.sort
+    end
+  end
+
+  def test_reload_restores_min_word_length
+    storage = Classifier::Storage::Memory.new
+    trained = Classifier::LSI.new(min_word_length: 5)
+    trained.add_item('hello world uniquebase', 'Topic')
+    trained.storage = storage
+    trained.save
+
+    lsi = Classifier::LSI.new
+    lsi.storage = storage
+    lsi.reload
+
+    assert_equal 5, lsi.instance_variable_get(:@min_word_length)
+
+    lsi.add_item('zzz abc uniqueprobe', 'Topic')
+    keys = lsi.as_json[:items]['zzz abc uniqueprobe'][:word_hash].keys
+
+    assert_equal ['uniqueprob'], keys.sort
+  end
+
+  def test_from_json_without_min_word_length_uses_config_default
+    lsi = Classifier::LSI.new(min_word_length: 5)
+    lsi.add_item('hello world uniquebase', 'Topic')
+    hash = JSON.parse(lsi.to_json)
+    hash.delete('min_word_length')
+
+    original = Classifier.config.min_word_length
+    begin
+      Classifier.config.min_word_length = 4
+      loaded = Classifier::LSI.from_json(hash)
+
+      assert_equal 4, loaded.instance_variable_get(:@min_word_length)
+    ensure
+      Classifier.config.min_word_length = original
+    end
+  end
+
   # Cutoff parameter validation tests (Issue #67)
 
   def test_build_index_cutoff_validation_too_low
