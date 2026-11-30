@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking:** require Ruby 3.2 or newer. The gem no longer installs
+  on Ruby 3.1. Callers still on 3.1 should upgrade Ruby, or stay on
+  classifier 2.7.2 until they can.
+
 ## 2.7.2 - 2026-11-30
 
 - Fix LSI and KNN JSON save/load so `min_word_length` is preserved.
