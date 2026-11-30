@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.7.1 - Unreleased
 
 - Fix `classifier info` so a trained KNN model reports its document
   count from `KNN#items` instead of always printing `"documents": 0`.
