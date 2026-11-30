@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.7.2 - 2026-11-30
 
 - Fix LSI and KNN JSON save/load so `min_word_length` is preserved.
   Models trained with a non-default minimum no longer tokenize new
