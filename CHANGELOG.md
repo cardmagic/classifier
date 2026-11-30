@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.7.1 - Unreleased
 
 - Fix `Bayes#add_category` so a second call for an existing category
   keeps that category's word counts. `classifier train positive` can
