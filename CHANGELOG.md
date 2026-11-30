@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fix `classifier info` so a trained KNN model reports its document
+  count from `KNN#items` instead of always printing `"documents": 0`.
+
 ## 2.7.0 - 2026-08-15
 
 - Add a `keywords` executable for TF-IDF keyword extraction. `keywords fit`

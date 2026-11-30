@@ -177,6 +177,23 @@ class CLITest < Minitest::Test
     assert_equal 1, result[:exit_code]
   end
 
+  def test_info_reports_knn_document_count
+    run_cli('-m', 'knn', 'train', 'spam', '-f', @model_path, stdin: 'buy cheap pills now')
+    result = run_cli('-m', 'knn', 'train', 'ham', '-f', @model_path, stdin: 'meeting agenda for tomorrow')
+
+    assert_equal 0, result[:exit_code]
+
+    result = run_cli('info', '-f', @model_path)
+
+    assert_equal 0, result[:exit_code]
+    info = JSON.parse(result[:output])
+
+    assert_equal 'knn', info['type']
+    assert_equal 2, info['documents']
+    assert_includes info['categories'], 'spam'
+    assert_includes info['categories'], 'ham'
+  end
+
   #
   # Classifier Types
   #
