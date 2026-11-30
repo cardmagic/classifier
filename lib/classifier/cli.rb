@@ -770,7 +770,8 @@ module Classifier
     def train_classifier(classifier, category, text)
       case classifier
       when Bayes, LogisticRegression
-        classifier.add_category(category) unless classifier.categories.include?(category)
+        prepared = category.prepare_category_name.to_s
+        classifier.add_category(category) unless classifier.categories.include?(prepared)
         text.each_line { |line| classifier.train(category, line.strip) unless line.strip.empty? }
       when LSI
         text.each_line do |line|
