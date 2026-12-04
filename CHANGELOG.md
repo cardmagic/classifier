@@ -5,6 +5,17 @@
 - **Breaking:** require Ruby 3.2 or newer. The gem no longer installs
   on Ruby 3.1. Callers still on 3.1 should upgrade Ruby, or stay on
   classifier 2.7.2 until they can.
+- Fix the custom storage contract in `docs/persistence.md`. The
+  example used `write(key, data)`, `read(key)`, `exists?(key)`,
+  and `delete(key)`, which raises `ArgumentError` on `save`. The
+  real API is `write(data)`, `read`, `exists?`, and `delete`, with
+  the key chosen at initialize.
+- Fix `reload` and `reload!` in `docs/persistence.md` and the
+  `UnsavedChangesError` row in `docs/configuration.md`. `reload`
+  raises `UnsavedChangesError` when the model is dirty and leaves
+  those changes in place. `reload!` discards them. Both raise
+  `StorageError` when no stored model exists. The docs had the
+  two methods backwards and pinned the dirty error on `reload!`.
 
 ## 2.7.2 - 2026-11-30
 
