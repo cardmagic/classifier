@@ -7,16 +7,25 @@ module G4
   module Environment
     module_function
 
-    def capture(seed:)
-      spec = Gem.loaded_specs.fetch('classifier')
+    def capture(seed:, classifier_source:)
       { date: Time.now.utc.iso8601, seed: seed,
         ruby: RUBY_DESCRIPTION,
-        classifier_gem: spec.version.to_s, classifier_gem_path: spec.full_gem_path,
+        **classifier(classifier_source),
         fast_stemmer_gem: Gem.loaded_specs['fast-stemmer']&.version&.to_s,
         lsi_backend: Classifier::LSI.backend.to_s,
         os: os_name, cpu: cpu_model, cpus: Etc.nprocessors,
         script_git_sha: git('rev-parse', 'HEAD'),
         script_tree_clean: git('status', '--porcelain', '--', __dir__.sub(%r{/lib/g4\z}, '')).empty? }
+    end
+
+    def classifier(source)
+      if source == 'checkout'
+        return { classifier_source: source, classifier_gem: Classifier::VERSION,
+                 classifier_gem_path: File.expand_path('../../..', __dir__) }
+      end
+
+      spec = Gem.loaded_specs.fetch('classifier')
+      { classifier_source: source, classifier_gem: spec.version.to_s, classifier_gem_path: spec.full_gem_path }
     end
 
     def os_name
