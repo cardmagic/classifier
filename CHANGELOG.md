@@ -5,6 +5,17 @@
 - **Breaking:** require Ruby 3.2 or newer. The gem no longer installs
   on Ruby 3.1. Callers still on 3.1 should upgrade Ruby, or stay on
   classifier 2.7.2 until they can.
+- Fix `Classifier::LSI` on the native backend so that `build_index` keeps
+  the largest singular directions. The old native SVD did not converge, so
+  it kept an arbitrary subspace. Native scores, `classify` results,
+  `singular_values`, and `highest_ranked_stems` change, and they now match
+  the pure Ruby backend.
+- Make `Classifier::LSI#build_index` on the native backend usable on large
+  corpora. It no longer builds a dense term-by-document matrix or stores a
+  vocabulary-sized vector for each item. In a synthetic test, a
+  1,000-document index built in 0.5 s with 73 MB peak memory, against
+  54 s and 365 MB before. A 4,460-document index built in 44 s. Incremental
+  mode and the pure Ruby backend keep the old dense path.
 
 ## 2.7.2 - 2026-11-30
 

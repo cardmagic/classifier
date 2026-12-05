@@ -23,4 +23,5 @@ void Init_classifier_ext(void)
     Init_matrix();
     Init_svd();
     Init_incremental_svd();
+    Init_eigen();
 }

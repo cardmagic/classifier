@@ -81,6 +81,8 @@ module Classifier
     # @rbs @max_rank: Integer
     # @rbs @initial_vocab_size: Integer?
     # @rbs @min_word_length: Integer
+    # @rbs @projection: untyped
+    # @rbs @postings: Array[[Array[Integer], Array[Float]]]?
 
     attr_reader :word_list, :singular_values
     attr_accessor :auto_rebuild, :storage
@@ -305,8 +307,15 @@ module Classifier
         return unless force || needs_rebuild_unlocked?
 
         make_word_list
+        @projection = nil
+        @postings = nil
 
         doc_list = @items.values
+        if self.class.native_available? && !@incremental_mode && build_sparse_index(doc_list, cutoff)
+          @built_at_version = @version
+          return
+        end
+
         tda = doc_list.collect { |node| node.raw_vector_with(@word_list) }
 
         if self.class.native_available?
@@ -479,7 +488,7 @@ module Classifier
       synchronize do
         raise 'Requested stem ranking on non-indexed content!' unless @items[doc]
 
-        arr = node_for_content_unlocked(doc).lsi_vector.to_a
+        arr = @projection ? reconstructed_term_weights(@items[doc]) : @items[doc].lsi_vector.to_a
         top_indices = arr.each_index.sort_by { |index| -arr[index] }.first(count)
         top_indices.collect { |index| @word_list.word_for_index(index) }
       end
@@ -488,7 +497,8 @@ module Classifier
     # Custom marshal serialization to exclude mutex state
     # @rbs () -> Array[untyped]
     def marshal_dump
-      [@auto_rebuild, @word_list, @items, @version, @built_at_version, @dirty, @min_word_length]
+      [@auto_rebuild, @word_list, @items, @version, @built_at_version, @dirty, @min_word_length,
+       @projection, @postings]
     end
 
     # Custom marshal deserialization to recreate mutex
@@ -496,7 +506,7 @@ module Classifier
     def marshal_load(data)
       mu_initialize
       @auto_rebuild, @word_list, @items, @version, @built_at_version, @dirty,
-        @min_word_length = data
+        @min_word_length, @projection, @postings = data
       @storage = nil
     end
 
@@ -824,7 +834,7 @@ module Classifier
       result =
         @items.keys.collect do |item|
           val = if self.class.native_available?
-                  content_node.search_vector * @items[item].search_vector.col
+                  content_node.search_vector * @items[item].search_vector
                 else
                   (Matrix[content_node.search_vector] * @items[item].search_vector)[0]
                 end
@@ -842,7 +852,7 @@ module Classifier
       result =
         @items.keys.collect do |item|
           val = if self.class.native_available?
-                  content_node.search_norm * @items[item].search_norm.col
+                  content_node.search_norm * @items[item].search_norm
                 else
                   (Matrix[content_node.search_norm] * @items[item].search_norm)[0]
                 end
@@ -875,9 +885,94 @@ module Classifier
 
       clean_word_hash = block ? block.call(item).clean_word_hash : item.to_s.clean_word_hash
       cn = ContentNode.new(clean_word_hash, &block)
+      return project_query(cn) if @projection && !needs_rebuild_unlocked?
+
       cn.raw_vector_with(@word_list) unless needs_rebuild_unlocked?
       assign_lsi_vector_incremental(cn) if incremental_enabled?
       cn
+    end
+
+    # @rbs (Array[ContentNode], Float) -> bool
+    def build_sparse_index(doc_list, cutoff)
+      sparse_docs = doc_list.map { |node| node.sparse_raw_vector_with(@word_list) }
+      singular_values, eigenvectors = document_singular_values(sparse_docs)
+      kept = kept_singular_indices(singular_values, cutoff)
+      basis = usable_singular_indices(singular_values, kept)
+      return false if basis.empty?
+
+      scales = singular_values.values_at(*basis)
+      @singular_values = singular_values.values_at(*kept)
+      assign_reduced_vectors(doc_list, eigenvectors.scaled_rows(basis, scales))
+      @projection = eigenvectors.scaled_rows(basis, scales.map { |value| 1.0 / value })
+      @postings = build_postings(sparse_docs)
+      true
+    end
+
+    # @rbs (Array[[Array[Integer], Array[Float]]]) -> [Array[Float], untyped]
+    def document_singular_values(sparse_docs)
+      gram = self.class.matrix_class.sparse_gram(sparse_docs.map(&:first), sparse_docs.map(&:last))
+      eigenvalues, eigenvectors = gram.symmetric_eigen
+      rank = [@word_list.size, sparse_docs.size].min
+      [eigenvalues.first(rank).map { |value| Math.sqrt([value, 0.0].max) }, eigenvectors]
+    end
+
+    # @rbs (Array[Float], Float) -> Array[Integer]
+    def kept_singular_indices(singular_values, cutoff)
+      return [] if singular_values.empty?
+
+      threshold = singular_values[[(singular_values.size * cutoff).round - 1, 0].max]
+      singular_values.each_index.select { |index| singular_values[index] >= threshold }
+    end
+
+    # @rbs (Array[Float], Array[Integer]) -> Array[Integer]
+    def usable_singular_indices(singular_values, kept)
+      tolerance = singular_values.first.to_f * singular_values.size * Float::EPSILON
+      kept.select { |index| singular_values[index] > tolerance }
+    end
+
+    # @rbs (Array[ContentNode], untyped) -> void
+    def assign_reduced_vectors(doc_list, document_matrix)
+      doc_list.each_with_index do |node, column|
+        vector = document_matrix.column(column).row
+        node.lsi_vector = vector
+        node.lsi_norm = vector.normalize
+      end
+    end
+
+    # @rbs (Array[[Array[Integer], Array[Float]]]) -> Array[[Array[Integer], Array[Float]]]
+    def build_postings(sparse_docs)
+      postings = Array.new(@word_list.size) { [[], []] }
+      sparse_docs.each_with_index do |(indices, values), document|
+        indices.each_with_index do |term, position|
+          postings[term][0] << document
+          postings[term][1] << values[position]
+        end
+      end
+      postings
+    end
+
+    # @rbs (ContentNode) -> ContentNode
+    def project_query(node)
+      indices, values = node.sparse_raw_vector_with(@word_list)
+      document_scores = Array.new(@projection.column_size, 0.0)
+      indices.each_with_index do |term, position|
+        documents, weights = @postings[term]
+        weight = values[position]
+        documents.each_with_index { |document, offset| document_scores[document] += weight * weights[offset] }
+      end
+      projected = (@projection * self.class.vector_class.alloc(document_scores)).row
+      raw_magnitude = Math.sqrt(values.sum { |value| value * value })
+      node.lsi_vector = projected
+      node.lsi_norm = raw_magnitude.positive? ? projected * (1.0 / raw_magnitude) : projected
+      node
+    end
+
+    # @rbs (ContentNode) -> Array[Float]
+    def reconstructed_term_weights(node)
+      document_weights = (@projection.trans * node.lsi_vector).to_a
+      @postings.map do |documents, weights|
+        documents.each_with_index.sum { |document, offset| weights[offset] * document_weights[document] }
+      end
     end
 
     # @rbs (untyped, ?Float) -> untyped
