@@ -54,7 +54,7 @@ class SparseIndexTest < Minitest::Test
   def test_classification_matches_reference
     queries = ['zorp blik tark skib', 'drek mork gant', 'gant trup quom']
 
-    assert_equal %i[alpha gamma gamma], queries.map { |query| @lsi.classify(query) }
+    assert_equal(%i[alpha gamma gamma], queries.map { |query| @lsi.classify(query) })
   end
 
   def test_highest_ranked_stems_match_reference

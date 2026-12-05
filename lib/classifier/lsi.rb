@@ -311,31 +311,8 @@ module Classifier
         @postings = nil
 
         doc_list = @items.values
-        if self.class.native_available? && !@incremental_mode && build_sparse_index(doc_list, cutoff)
-          @built_at_version = @version
-          return
-        end
-
-        tda = doc_list.collect { |node| node.raw_vector_with(@word_list) }
-
-        if self.class.native_available?
-          # Convert vectors to arrays for matrix construction
-          tda_arrays = tda.map { |v| v.respond_to?(:to_a) ? v.to_a : v }
-          tdm = self.class.matrix_class.alloc(*tda_arrays).trans
-          ntdm, u_mat = build_reduced_matrix_with_u(tdm, cutoff)
-          assign_native_ext_lsi_vectors(ntdm, doc_list)
-        else
-          tdm = Matrix.rows(tda).trans
-          ntdm, u_mat = build_reduced_matrix_with_u(tdm, cutoff)
-          assign_ruby_lsi_vectors(ntdm, doc_list)
-        end
-
-        # Store U matrix for incremental mode
-        if @incremental_mode
-          @u_matrix = u_mat
-          @initial_vocab_size = @word_list.size
-        end
-
+        build_sparse_index(doc_list, cutoff) if self.class.native_available? && !@incremental_mode
+        build_dense_index(doc_list, cutoff) unless @projection
         @built_at_version = @version
       end
     end
@@ -892,20 +869,39 @@ module Classifier
       cn
     end
 
-    # @rbs (Array[ContentNode], Float) -> bool
+    # @rbs (Array[ContentNode], Float) -> void
     def build_sparse_index(doc_list, cutoff)
       sparse_docs = doc_list.map { |node| node.sparse_raw_vector_with(@word_list) }
       singular_values, eigenvectors = document_singular_values(sparse_docs)
       kept = kept_singular_indices(singular_values, cutoff)
       basis = usable_singular_indices(singular_values, kept)
-      return false if basis.empty?
+      return if basis.empty?
 
       scales = singular_values.values_at(*basis)
       @singular_values = singular_values.values_at(*kept)
       assign_reduced_vectors(doc_list, eigenvectors.scaled_rows(basis, scales))
       @projection = eigenvectors.scaled_rows(basis, scales.map { |value| 1.0 / value })
       @postings = build_postings(sparse_docs)
-      true
+    end
+
+    # @rbs (Array[ContentNode], Float) -> void
+    def build_dense_index(doc_list, cutoff)
+      tda = doc_list.collect { |node| node.raw_vector_with(@word_list) }
+
+      if self.class.native_available?
+        tda_arrays = tda.map { |v| v.respond_to?(:to_a) ? v.to_a : v }
+        tdm = self.class.matrix_class.alloc(*tda_arrays).trans
+        ntdm, u_mat = build_reduced_matrix_with_u(tdm, cutoff)
+        assign_native_ext_lsi_vectors(ntdm, doc_list)
+      else
+        tdm = Matrix.rows(tda).trans
+        ntdm, u_mat = build_reduced_matrix_with_u(tdm, cutoff)
+        assign_ruby_lsi_vectors(ntdm, doc_list)
+      end
+      return unless @incremental_mode
+
+      @u_matrix = u_mat
+      @initial_vocab_size = @word_list.size
     end
 
     # @rbs (Array[[Array[Integer], Array[Float]]]) -> [Array[Float], untyped]
