@@ -655,4 +655,21 @@ class KNNTest < Minitest::Test
     assert_includes cats, 'dog'
     assert_includes cats, 'cat'
   end
+
+  def test_classify_of_a_new_query_honors_config_min_word_length
+    original = Classifier.config.min_word_length
+    shared = 'beautiful landscape photograph captured yesterday afternoon'
+    begin
+      Classifier.config.min_word_length = 1
+      knn = Classifier::KNN.new(k: 1)
+      knn.add(
+        'Animals' => "ox ox ox #{shared}",
+        'Media' => "tv tv tv #{shared}"
+      )
+
+      assert_equal 'Animals', knn.classify("ox and the #{shared}")
+    ensure
+      Classifier.config.min_word_length = original
+    end
+  end
 end

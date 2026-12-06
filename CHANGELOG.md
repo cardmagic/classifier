@@ -58,6 +58,12 @@
   memory, and all 11,314 20 Newsgroups training posts took 41 minutes with
   4.3 GB. Incremental mode and the pure Ruby backend keep the old dense
   path.
+- Fix `Classifier::LSI` query tokenization so `classify`, `vote`,
+  `search`, `find_related`, and `proximity_array_for_content` use
+  the model's `min_word_length`, not the method default of 3. A
+  model built with `min_word_length: 1` or `2` no longer drops
+  short query terms that it kept in the index. `KNN` shares this
+  path when its inner LSI has a non-default minimum.
 - Fix the custom storage contract in `docs/persistence.md`. The
   example used `write(key, data)`, `read(key)`, `exists?(key)`,
   and `delete(key)`, which raises `ArgumentError` on `save`. The

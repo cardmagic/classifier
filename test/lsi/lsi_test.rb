@@ -64,6 +64,24 @@ class LSITest < Minitest::Test
     assert_equal(['Dog'], lsi.categories_for('Puppies are cute'))
   end
 
+  def test_classify_of_a_new_query_honors_min_word_length
+    shared = 'beautiful landscape photograph captured yesterday afternoon'
+    animals = "ox ox ox #{shared}"
+    media = "tv tv tv #{shared}"
+    query = "ox and the #{shared}"
+
+    lsi = Classifier::LSI.new(min_word_length: 1)
+    lsi.add_item(animals, 'Animals')
+    lsi.add_item(media, 'Media')
+
+    assert_equal 'Animals', lsi.classify(query)
+    votes = lsi.vote(query)
+
+    assert_operator votes['Animals'], :>, votes.fetch('Media', 0.0)
+    assert_equal animals, lsi.proximity_array_for_content(query).first[0]
+    assert_equal 'Animals', lsi.classify('query-key') { query }
+  end
+
   def test_add_classification_works
     lsi = Classifier::LSI.new
     lsi.add(

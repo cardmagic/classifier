@@ -962,7 +962,12 @@ module Classifier
     def node_for_content_unlocked(item, &block)
       return @items[item] if @items[item]
 
-      clean_word_hash = block ? block.call(item).clean_word_hash : item.to_s.clean_word_hash
+      clean_word_hash =
+        if block
+          block.call(item).clean_word_hash(@min_word_length)
+        else
+          item.to_s.clean_word_hash(@min_word_length)
+        end
       cn = ContentNode.new(clean_word_hash, &block)
       return project_query(cn) if @projection && !needs_rebuild_unlocked?
 
