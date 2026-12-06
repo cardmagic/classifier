@@ -91,7 +91,7 @@ module Classifier
           word_score = words.sum { |w| Math.log(((category_words[w] || 0) + 1) / smoothed_total) }
           prior_score = Math.log((@category_counts[category] || 0.1) / training_count)
 
-          [category.to_s, word_score + prior_score]
+          [category.to_s, word_score + prior_score] #: [String, Float]
         end
       end
     end

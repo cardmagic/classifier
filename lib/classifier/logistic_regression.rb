@@ -67,8 +67,13 @@ module Classifier
       super()
       categories = categories.flatten
       @categories = categories.map { |c| c.to_s.prepare_category_name }
-      @weights = @categories.to_h { |c| [c, {}] }
-      @bias = @categories.to_h { |c| [c, 0.0] }
+      @weights = @categories.to_h do |c|
+        weights = {} #: Hash[Symbol, Float]
+        [c, weights] #: [Symbol, Hash[Symbol, Float]]
+      end
+      @bias = @categories.to_h do |c|
+        [c, 0.0] #: [Symbol, Float]
+      end
       @vocabulary = {}
       @training_data = []
       @learning_rate = learning_rate
@@ -558,7 +563,7 @@ module Classifier
       @categories.to_h do |cat|
         score = @bias[cat]
         features.each { |word, count| score += (@weights[cat][word] || 0.0) * count }
-        [cat, score]
+        [cat, score] #: [Symbol, Float]
       end
     end
 
