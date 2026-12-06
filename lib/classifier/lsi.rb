@@ -99,7 +99,7 @@ module Classifier
     VOTE_RULES = %i[nearest sum].freeze
 
     # Number of nearest neighbors the :nearest vote counts.
-    DEFAULT_VOTE_NEIGHBORS = 5
+    DEFAULT_VOTE_NEIGHBORS = 3
 
     # Create a fresh index.
     # If you want to call #build_index manually, use
