@@ -453,13 +453,13 @@ class TFIDFTest < Minitest::Test
       path = File.join(dir, 'model.json')
       File.write(path, JSON.generate(data))
       begin
-        Classifier.config.min_word_length = 3
-        other = Classifier::TFIDF.new
+        Classifier.config.min_word_length = 4
+        other = Classifier::TFIDF.new(min_word_length: 1)
         other.storage = Classifier::Storage::File.new(path: path)
         other.reload!
 
-        assert_equal 3, other.instance_variable_get(:@min_word_length)
-        assert_equal 3, Classifier::TFIDF.from_json(File.read(path)).instance_variable_get(:@min_word_length)
+        assert_equal 4, other.instance_variable_get(:@min_word_length)
+        assert_equal 4, Classifier::TFIDF.from_json(File.read(path)).instance_variable_get(:@min_word_length)
       ensure
         Classifier.config.min_word_length = original
       end
