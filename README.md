@@ -291,7 +291,7 @@ line tools. The `classifier-reborn` fork supports Naive Bayes and LSI only.
 `classifier`. See the [RubyGems page](https://rubygems.org/gems/classifier)
 or [CHANGELOG.md](CHANGELOG.md) for the latest release. `classifier-reborn` last
 released 2.3.0 on 2022-07-12, more than four years earlier. Its last commit was
-2024-05-27.
+2022-10-04.
 </details>
 
 <details>

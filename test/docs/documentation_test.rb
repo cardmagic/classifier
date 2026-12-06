@@ -69,7 +69,8 @@ module Docs
       refute_match(/released 2\.7\.0/, faq)
       assert_includes faq, 'https://rubygems.org/gems/classifier'
       assert_match(/released 2\.3\.0 on 2022-07-12/, faq)
-      assert_match(/2024-05-27/, faq)
+      assert_match(/2022-10-04/, faq)
+      refute_match(/2024-05-27/, faq)
     end
 
     # --- README.md and docs/logistic-regression.md -------------------------
