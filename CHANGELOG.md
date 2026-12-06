@@ -16,6 +16,9 @@
   those changes in place. `reload!` discards them. Both raise
   `StorageError` when no stored model exists. The docs had the
   two methods backwards and pinned the dirty error on `reload!`.
+- Note in the README `keywords` section that the `0.58` scores assume
+  a fitted corpus in which those three terms have equal document
+  frequency, so a reader can reproduce the example.
 
 ## 2.7.2 - 2026-11-30
 
