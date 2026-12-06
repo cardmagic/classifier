@@ -24,6 +24,18 @@
   `tolerance` are unchanged. On the G4 benchmarks, 20 Newsgroups accuracy
   rose from 0.5956 to 0.7962 and macro-F1 from 0.5781 to 0.7889; SMS Spam
   accuracy went from 0.9749 to 0.9767 and spam F1 from 0.8971 to 0.9044.
+- Add a `tokenizer:` option to `Classifier::Bayes`,
+  `Classifier::LogisticRegression`, `Classifier::LSI`, `Classifier::KNN`,
+  and `Classifier::TFIDF`, so you can classify on word n-grams, on your
+  own terms, or on Japanese and Chinese text with a segmenter gem you
+  choose. A tokenizer includes the new `Classifier::Tokenizer` module and
+  defines `tokenize`. Two come built in: `Classifier::Tokenizer::Default`
+  (the existing pipeline, with settings) and `Classifier::Tokenizer::NGram`.
+  Models save the tokenizer's class and settings, and saving or loading
+  raises the new `Classifier::TokenizerError` instead of falling back to
+  the default. Default behavior is unchanged: without `tokenizer:`, every
+  classifier tokenizes, scores, and saves exactly as before, and existing
+  saved models load as before. See `docs/tokenizers.md`.
 - `Classifier::LogisticRegression#fit` is much faster. With the native
   extension each training pass runs in C; without it, `fit` still avoids
   the per-word hash lookups of 2.7.2. Training on the 11,314 20 Newsgroups

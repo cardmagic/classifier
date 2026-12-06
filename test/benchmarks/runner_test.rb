@@ -14,6 +14,17 @@ class RunnerTest < Minitest::Test
     end
   end
 
+  class OptionsModel < FirstLabelModel
+    class << self
+      attr_accessor :received
+    end
+
+    def initialize(labels, seed, **options)
+      super(labels, seed)
+      self.class.received = options
+    end
+  end
+
   class FixedPeakMemory
     attr_reader :measured
 
@@ -38,5 +49,21 @@ class RunnerTest < Minitest::Test
     assert_equal 900, result[:test][:peak_rss_bytes]
     assert_equal 'training_start', result[:test][:peak_rss_since]
     assert_in_delta 0.5, result[:test][:accuracy]
+  end
+
+  def test_passes_model_options_to_every_model
+    runner = G4::Runner.new(seed: 42, lsi_train_cap: nil, cv_folds: 2, peak_memory: FixedPeakMemory.new,
+                            models: { 'opts' => OptionsModel }, model_options: { tokenizer: :marker })
+    capture_io { runner.run({ name: 'tiny', train: [%w[a x], %w[b y]], test: [%w[a x]] }, ['opts']) }
+
+    assert_equal({ tokenizer: :marker }, OptionsModel.received)
+  end
+
+  def test_passes_no_keywords_by_default
+    runner = G4::Runner.new(seed: 42, lsi_train_cap: nil, cv_folds: 2, peak_memory: FixedPeakMemory.new,
+                            models: { 'opts' => OptionsModel })
+    capture_io { runner.run({ name: 'tiny', train: [%w[a x], %w[b y]], test: [%w[a x]] }, ['opts']) }
+
+    assert_empty OptionsModel.received
   end
 end

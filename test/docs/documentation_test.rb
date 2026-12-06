@@ -6,6 +6,42 @@ require_relative '../test_helper'
 # means the docs claim something the code no longer does. Fix the docs or the
 # code, never the assertion alone.
 module Docs
+  # Tokenizers defined in docs/tokenizers.md, named so they can be saved.
+  class PipeTokenizer
+    include Classifier::Tokenizer
+
+    def tokenize(text)
+      text.downcase.split('|')
+    end
+  end
+
+  class SplitTokenizer
+    include Classifier::Tokenizer
+
+    def initialize(separator: ' ')
+      @separator = separator
+    end
+
+    def tokenize(text)
+      text.downcase.split(@separator)
+    end
+
+    def config
+      { 'separator' => @separator }
+    end
+  end
+
+  # The gem-free CJK example; it always runs, so CI covers the CJK path.
+  class CharacterPairTokenizer
+    include Classifier::Tokenizer
+
+    def tokenize(text)
+      text.scan(/[[:alnum:]]+/).flat_map do |run|
+        run.ascii_only? || run.length < 2 ? [run.downcase] : run.chars.each_cons(2).map(&:join)
+      end
+    end
+  end
+
   class DocumentationTest < Minitest::Test
     def setup
       @tmpdir = Dir.mktmpdir
@@ -510,7 +546,133 @@ module Docs
       assert_equal 'Spam', classifier.classify('pills')
     end
 
+    # --- docs/tokenizers.md --------------------------------------------------
+
+    def test_tokenizer_interface
+      assert_equal %w[ruby rails ruby], PipeTokenizer.new.tokenize('Ruby|Rails|ruby')
+      assert_raises(ArgumentError) { Classifier::Bayes.new(:a, :b, tokenizer: lambda(&:split)) }
+    end
+
+    def test_tokenizer_accepted_by_every_classifier
+      tokenizer = Classifier::Tokenizer::NGram.new(range: [1, 2])
+
+      [Classifier::Bayes.new(:spam, :ham, tokenizer: tokenizer),
+       Classifier::LogisticRegression.new(:spam, :ham, tokenizer: tokenizer),
+       Classifier::LSI.new(tokenizer: tokenizer),
+       Classifier::KNN.new(k: 3, tokenizer: tokenizer),
+       Classifier::TFIDF.new(tokenizer: tokenizer)].each do |model|
+        assert_same tokenizer, model.tokenizer
+      end
+    end
+
+    def test_tokenizer_ngram_example
+      keep_stop_words = Classifier::Tokenizer::Default.new(stopwords: false)
+      tokenizer = Classifier::Tokenizer::NGram.new(range: [1, 2], base: keep_stop_words)
+
+      assert_equal %w[not good not_good], tokenizer.tokenize('Not good')
+
+      classifier = not_good_bayes(tokenizer: tokenizer)
+
+      assert_equal 'Negative', classifier.classify('not good')
+      assert_equal 'Positive', classifier.classify('good')
+      assert_equal 'Positive', not_good_bayes.classify('not good')
+      assert_equal 'Positive', not_good_bayes(tokenizer: Classifier::Tokenizer::NGram.new(range: [1, 2])).classify('not good')
+    end
+
+    def test_tokenizer_ngram_keeps_new_york_together_without_stop_words
+      keep = Classifier::Tokenizer::NGram.new(range: [1, 2], base: Classifier::Tokenizer::Default.new(stopwords: false))
+
+      assert_equal %w[york time york_time], Classifier::Tokenizer::NGram.new(range: [1, 2]).tokenize('The New York Times')
+      assert_equal %w[the new york time the_new new_york york_time], keep.tokenize('The New York Times')
+    end
+
+    def test_tokenizer_tfidf_rejects_ngram_range
+      assert_raises(ArgumentError) do
+        Classifier::TFIDF.new(ngram_range: [1, 2], tokenizer: Classifier::Tokenizer::NGram.new(range: [1, 2]))
+      end
+    end
+
+    def test_tokenizer_japanese_example_with_tiny_segmenter
+      begin
+        require 'tiny_segmenter'
+      rescue LoadError
+        skip 'tiny_segmenter is not installed (it is optional and not a dependency)'
+      end
+      tokenizer_class = Class.new do
+        include Classifier::Tokenizer
+
+        def tokenize(text)
+          TinySegmenter.new.segment(text).grep(/[[:alnum:]]/)
+        end
+      end
+
+      assert_equal %w[野球 の 試合 で タイガース が 勝っ た], tokenizer_class.new.tokenize('野球の試合で、タイガースが勝った。')
+      classifier = japanese_bayes(tokenizer_class.new)
+
+      assert_equal 'Sports', classifier.classify('明日は野球の決勝戦')
+      assert_equal 'Politics', classifier.classify('首相が国会で答弁した')
+    end
+
+    def test_tokenizer_character_pair_example
+      tokenizer = CharacterPairTokenizer.new
+
+      assert_equal %w[東京 京は は日 日本 本の の首 首都], tokenizer.tokenize('東京は日本の首都')
+
+      classifier = japanese_bayes(tokenizer)
+
+      assert_equal 'Sports', classifier.classify('明日は野球の決勝戦')
+      assert_equal 'Politics', classifier.classify('首相が国会で答弁した')
+      assert_equal 'Politics', Classifier::Bayes.from_json(classifier.to_json).classify('首相が国会で答弁した')
+    end
+
+    def test_tokenizer_default_pipeline_makes_a_japanese_sentence_one_term
+      assert_equal({ 東京は日本の首都: 1 }, '東京は日本の首都'.word_hash)
+    end
+
+    def test_tokenizer_config_round_trip
+      classifier = Classifier::Bayes.new(:a, :b, tokenizer: SplitTokenizer.new(separator: ','))
+      classifier.train(a: 'x,y', b: 'z,w')
+      json = JSON.parse(classifier.to_json)
+
+      assert_equal({ 'class' => 'Docs::SplitTokenizer', 'config' => { 'separator' => ',' } }, json['tokenizer'])
+      assert_equal ',', Classifier::Bayes.from_json(json).tokenizer.config['separator']
+    end
+
+    def test_tokenizer_save_errors
+      anonymous = Class.new do
+        include Classifier::Tokenizer
+
+        def tokenize(text) = text.split
+      end
+      classifier = Classifier::Bayes.new(:a, :b, tokenizer: anonymous.new)
+      classifier.train(a: 'x')
+
+      assert_raises(Classifier::TokenizerError) { classifier.to_json }
+      assert_predicate classifier, :dirty?
+
+      json = Classifier::Bayes.new(:a, :b, tokenizer: PipeTokenizer.new).to_json.sub('Docs::PipeTokenizer', 'Docs::Missing')
+      error = assert_raises(Classifier::TokenizerError) { Classifier::Bayes.from_json(json) }
+      assert_match(/Docs::Missing/, error.message)
+
+      json = json.sub('Docs::Missing', 'File')
+      assert_raises(Classifier::TokenizerError) { Classifier::Bayes.from_json(json) }
+    end
+
     private
+
+    def not_good_bayes(tokenizer: nil)
+      classifier = Classifier::Bayes.new(:positive, :negative, **(tokenizer ? { tokenizer: tokenizer } : {}))
+      classifier.train(positive: ['A good movie', 'Really good acting', 'Good fun for everyone'])
+      classifier.train(negative: ['Not good at all', 'The plot was not good', 'Boring and not fun'])
+      classifier
+    end
+
+    def japanese_bayes(tokenizer)
+      classifier = Classifier::Bayes.new(:sports, :politics, tokenizer: tokenizer)
+      classifier.train(sports: %w[野球の試合でタイガースが勝った サッカーの決勝戦は明日です])
+      classifier.train(politics: %w[首相が記者会見を開いた 国会で予算案が可決された])
+      classifier
+    end
 
     def redis_double
       Class.new do

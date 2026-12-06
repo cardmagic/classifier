@@ -234,6 +234,7 @@ The argument sets how many sentences come back.
 | `incremental` | `false` | Use Brand's algorithm to add documents |
 | `max_rank` | 100 | Rank cap in incremental mode |
 | `min_word_length` | 3 | Drop words shorter than this |
+| `tokenizer` | `nil` | Your own tokenizer, used for indexing and queries; it ignores `min_word_length`. See [Tokenizers](tokenizers.md) |
 
 ## Save and load
 

@@ -16,4 +16,8 @@ module Classifier
 
   # Raised when using an unfitted model
   class NotFittedError < Error; end
+
+  # Raised when a tokenizer cannot be saved with a model, or a saved model
+  # names a tokenizer that cannot be loaded
+  class TokenizerError < Error; end
 end

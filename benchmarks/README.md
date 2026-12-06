@@ -37,6 +37,7 @@ Useful options:
 | `--lsi-train-cap N` | `500` | Stratified LSI training sample size; `0` uses the full training set (see below) |
 | `--lsi-scaling LIST` | `250,500,1000` | SMS sample sizes on which to time LSI `build_index`; `none` skips it |
 | `--load-checkout` | off | Load classifier from this repository's `lib/` instead of the published gem (branch comparisons only) |
+| `--tokenizer NAME` | not set | With `--load-checkout` only: `default` (the built-in pipeline) or `ngram:MIN-MAX` (`Classifier::Tokenizer::NGram` over `Classifier::Tokenizer::Default`, passed as `tokenizer:` to every model) |
 
 ## Protocol
 
@@ -105,6 +106,21 @@ bundle exec ruby run.rb --load-checkout --lsi-train-cap 0
 
 The results files are named `YYYY-MM-DD-classifier-checkout-<commit>`, and
 they record `classifier_source: "checkout"`.
+
+`--tokenizer` compares tokenizers on a checkout. It is rejected without
+`--load-checkout`, because the published 2.7.2 gem has no `tokenizer:`
+option. It changes only the tokenizer each model is built with; the
+datasets, splits, seed, metrics, and scoring stay the same. The run records
+the tokenizer in the JSON (`environment.tokenizer` and `options.tokenizer`)
+and in the Markdown environment table. `--tokenizer default` passes no
+`tokenizer:` argument, so it runs the same code as leaving the option out and
+keeps the usual file names. Any other tokenizer adds a suffix, for example
+`YYYY-MM-DD-classifier-checkout-<commit>-tokenizer-ngram-1-2`. Without
+`--tokenizer`, the files and their layout are the same as before.
+
+```bash
+bundle exec ruby run.rb --load-checkout --tokenizer ngram:1-2
+```
 
 ### Reproducibility
 

@@ -85,8 +85,12 @@ module Classifier
     # @rbs @postings: Array[[Array[Integer], Array[Float]]]?
     # @rbs @vote: Symbol
     # @rbs @vote_neighbors: Integer
+    # @rbs @tokenizer: untyped
 
     attr_reader :word_list, :singular_values
+
+    # The custom tokenizer, or nil for the built-in String#clean_word_hash pipeline.
+    attr_reader :tokenizer #: untyped
     attr_accessor :auto_rebuild, :storage
 
     # Default maximum rank for incremental SVD
@@ -112,9 +116,13 @@ module Classifier
     # To restore the voting rule of 2.7.2 and earlier:
     #      Classifier::LSI.new vote: :sum
     #
+    # To split text into terms another way (min_word_length is then ignored):
+    #      Classifier::LSI.new tokenizer: Classifier::Tokenizer::NGram.new(range: [1, 2])
+    #
     # @rbs (?Hash[Symbol, untyped]) -> void
     def initialize(options = {})
       super()
+      @tokenizer = Tokenizer.validate!(options[:tokenizer])
       @auto_rebuild = true unless options[:auto_rebuild] == false
       @word_list = WordList.new
       @items = {}
@@ -246,7 +254,9 @@ module Classifier
     # @rbs (String, *String | Symbol) ?{ (String) -> String } -> void
     def add_item(item, *categories, &block)
       clean_word_hash =
-        if block
+        if @tokenizer
+          Tokenizer.term_counts(@tokenizer, block ? block.call(item) : item.to_s)
+        elsif block
           block.call(item).clean_word_hash(@min_word_length)
         else
           item.to_s.clean_word_hash(@min_word_length)
@@ -504,8 +514,10 @@ module Classifier
     # Custom marshal serialization to exclude mutex state
     # @rbs () -> Array[untyped]
     def marshal_dump
-      [@auto_rebuild, @word_list, @items, @version, @built_at_version, @dirty, @min_word_length,
-       @projection, @postings, @vote, @vote_neighbors]
+      data = [@auto_rebuild, @word_list, @items, @version, @built_at_version, @dirty, @min_word_length,
+              @projection, @postings, @vote, @vote_neighbors]
+      data << @tokenizer if @tokenizer
+      data
     end
 
     # Custom marshal deserialization to recreate mutex
@@ -516,6 +528,7 @@ module Classifier
         @min_word_length, @projection, @postings, @vote, @vote_neighbors = data
       @vote ||= :nearest
       @vote_neighbors ||= DEFAULT_VOTE_NEIGHBORS
+      @tokenizer = data[11]
       @storage = nil
     end
 
@@ -540,7 +553,7 @@ module Classifier
         vote: @vote.to_s,
         vote_neighbors: @vote_neighbors,
         items: items_data
-      }
+      }.tap { |data| data[:tokenizer] = Tokenizer.dump(@tokenizer) if @tokenizer }
     end
 
     # Serializes the LSI index to a JSON string.
@@ -571,6 +584,7 @@ module Classifier
       instance = new(
         auto_rebuild: false,
         min_word_length: data['min_word_length'] || Classifier.config.min_word_length,
+        tokenizer: Tokenizer.load(data['tokenizer']),
         **vote_options(data)
       )
 
@@ -784,7 +798,9 @@ module Classifier
       data = JSON.parse(json)
       raise ArgumentError, "Invalid classifier type: #{data['type']}" unless data['type'] == 'lsi'
 
+      tokenizer = Tokenizer.load(data['tokenizer'])
       synchronize do
+        @tokenizer = tokenizer
         # Recreate the items
         @items = {}
         data['items'].each do |item_key, item_data|
@@ -963,7 +979,9 @@ module Classifier
       return @items[item] if @items[item]
 
       clean_word_hash =
-        if block
+        if @tokenizer
+          Tokenizer.term_counts(@tokenizer, block ? block.call(item) : item.to_s)
+        elsif block
           block.call(item).clean_word_hash(@min_word_length)
         else
           item.to_s.clean_word_hash(@min_word_length)

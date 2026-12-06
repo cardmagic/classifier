@@ -34,6 +34,7 @@ The [README](../README.md) gives the short tour. These pages give the detail.
 | [Persistence](persistence.md) | Save, load, storage backends, and custom backends |
 | [Streaming](streaming.md) | Training on data larger than memory |
 | [Configuration](configuration.md) | Global settings and the native extension |
+| [Tokenizers](tokenizers.md) | Word n-grams, Japanese and Chinese text, and your own tokenizer |
 
 ## Which classifier
 
