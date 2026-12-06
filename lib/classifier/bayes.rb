@@ -451,10 +451,10 @@ module Classifier
     # @rbs (String | Symbol, String) -> void
     def train_single(category, text)
       category = category.prepare_category_name
-      raise ArgumentError, "No such category: #{category}" unless @categories.key?(category)
-
       word_hash = text.word_hash(@min_word_length)
       synchronize do
+        raise ArgumentError, "No such category: #{category}" unless @categories.key?(category)
+
         invalidate_caches
         @dirty = true
         @category_counts[category] += 1
@@ -471,10 +471,10 @@ module Classifier
     # @rbs (String | Symbol, String) -> void
     def untrain_single(category, text)
       category = category.prepare_category_name
-      raise ArgumentError, "No such category: #{category}" unless @categories.key?(category)
-
       word_hash = text.word_hash(@min_word_length)
       synchronize do
+        raise ArgumentError, "No such category: #{category}" unless @categories.key?(category)
+
         invalidate_caches
         @dirty = true
         @category_counts[category] -= 1
