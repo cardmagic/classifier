@@ -1,19 +1,19 @@
 {
   "environment": {
-    "date": "2026-12-06T04:43:03Z",
+    "date": "2026-12-06T05:15:58Z",
     "seed": 42,
     "ruby": "ruby 3.3.14 (2026-11-19 revision f4c37f481b) [x86_64-linux]",
     "classifier_source": "checkout",
     "classifier_gem": "2.7.2",
-    "classifier_gem_path": "/workspace/classifier-214-newvote",
+    "classifier_gem_path": "/workspace/classifier-214-head",
     "fast_stemmer_gem": "1.0.2",
     "lsi_backend": "native",
     "os": "Debian GNU/Linux 13 (trixie), Linux 6.12.113+ x86_64",
     "cpu": "Intel(R) Xeon(R) Processor",
     "cpus": 8,
-    "script_git_sha": "8af43b68d38c77e1f3ca0e7cb8c3b1a56bfe3b77",
+    "script_git_sha": "ae855fbb490077e08da1b43f98ab038c38656985",
     "script_tree_clean": true,
-    "total_seconds": 15.172786220995476
+    "total_seconds": 21.790678265999304
   },
   "options": {
     "seed": 42,
@@ -50,88 +50,88 @@
         {
           "algorithm": "lsi",
           "test": {
-            "accuracy": 0.9120287253141831,
-            "macro_f1": 0.7921641791044776,
+            "accuracy": 0.9362657091561939,
+            "macro_f1": 0.8336162702394551,
             "per_class": {
               "ham": {
-                "precision": 0.935678391959799,
-                "recall": 0.9647668393782384,
-                "f1": 0.95,
+                "precision": 0.9365234375,
+                "recall": 0.9937823834196892,
+                "f1": 0.964303670186023,
                 "support": 965
               },
               "spam": {
-                "precision": 0.7142857142857143,
-                "recall": 0.5704697986577181,
-                "f1": 0.6343283582089553,
+                "precision": 0.9333333333333333,
+                "recall": 0.5637583892617449,
+                "f1": 0.7029288702928871,
                 "support": 149
               }
             },
             "confusion": {
               "ham": {
-                "ham": 931,
-                "spam": 34,
+                "ham": 959,
+                "spam": 6,
                 "(none)": 0
               },
               "spam": {
-                "ham": 64,
-                "spam": 85,
+                "ham": 65,
+                "spam": 84,
                 "(none)": 0
               }
             },
             "unclassified": 0,
             "train_size": 500,
             "test_size": 1114,
-            "train_seconds": 0.09744004900858272,
-            "predict_seconds_per_item": 0.00045300857720439303,
-            "start_rss_bytes": 33308672,
-            "peak_rss_bytes": 45248512,
+            "train_seconds": 0.09990820600069128,
+            "predict_seconds_per_item": 0.00101759796498414,
+            "start_rss_bytes": 33140736,
+            "peak_rss_bytes": 45207552,
             "peak_rss_since": "training_start"
           },
           "cross_validation": {
             "folds": 5,
             "accuracy": {
-              "mean": 0.9251160533413968,
-              "sd": 0.0047687569928482505,
+              "mean": 0.9443990864397381,
+              "sd": 0.005524743651899721,
               "values": [
-                0.9204927211646137,
-                0.9193729003359462,
-                0.9282511210762332,
-                0.9292929292929293,
-                0.9281705948372615
+                0.9384098544232923,
+                0.9384098544232923,
+                0.9484304932735426,
+                0.9472502805836139,
+                0.9494949494949495
               ]
             },
             "macro_f1": {
-              "mean": 0.8279901508465295,
-              "sd": 0.016614215978544625,
+              "mean": 0.8627452001139566,
+              "sd": 0.01807708005951679,
               "values": [
-                0.8107649925831744,
-                0.8088749375758008,
-                0.8390835701077888,
-                0.8409762454495233,
-                0.8402510085163604
+                0.8430996093063671,
+                0.8430996093063671,
+                0.8758637381254915,
+                0.8726202027637434,
+                0.8790428410678138
               ]
             },
             "per_class_f1": {
               "ham": {
-                "mean": 0.9572358207056458,
-                "sd": 0.00249571137373677,
+                "mean": 0.9686051559320331,
+                "sd": 0.002970039913067033,
                 "values": [
-                  0.9548633184996821,
-                  0.9541984732824427,
-                  0.9588688946015425,
-                  0.9594855305466238,
-                  0.9587628865979382
+                  0.9653870358716173,
+                  0.9653870358716173,
+                  0.9707750952986022,
+                  0.9701207883026065,
+                  0.9713558243157224
                 ]
               },
               "spam": {
-                "mean": 0.6987444809874133,
-                "sd": 0.030746976112202052,
+                "mean": 0.75688524429588,
+                "sd": 0.033184905903220686,
                 "values": [
-                  0.6666666666666667,
-                  0.6635514018691588,
-                  0.7192982456140351,
-                  0.722466960352423,
-                  0.7217391304347827
+                  0.7208121827411168,
+                  0.7208121827411168,
+                  0.7809523809523808,
+                  0.7751196172248803,
+                  0.7867298578199052
                 ]
               }
             },
@@ -165,12 +165,12 @@
           "algorithm": "lsi",
           "test": {
             "accuracy": 0.3629845990440786,
-            "macro_f1": 0.36114444388797245,
+            "macro_f1": 0.36089057073324565,
             "per_class": {
               "alt.atheism": {
-                "precision": 0.2922077922077922,
-                "recall": 0.5642633228840125,
-                "f1": 0.38502673796791437,
+                "precision": 0.28325508607198746,
+                "recall": 0.567398119122257,
+                "f1": 0.3778705636743215,
                 "support": 319
               },
               "comp.graphics": {
@@ -282,15 +282,15 @@
                 "support": 310
               },
               "talk.religion.misc": {
-                "precision": 0.13942307692307693,
-                "recall": 0.11553784860557768,
-                "f1": 0.12636165577342046,
+                "precision": 0.15135135135135136,
+                "recall": 0.11155378486055777,
+                "f1": 0.12844036697247704,
                 "support": 251
               }
             },
             "confusion": {
               "alt.atheism": {
-                "alt.atheism": 180,
+                "alt.atheism": 181,
                 "comp.graphics": 7,
                 "comp.os.ms-windows.misc": 0,
                 "comp.sys.ibm.pc.hardware": 1,
@@ -309,11 +309,11 @@
                 "talk.politics.guns": 5,
                 "talk.politics.mideast": 8,
                 "talk.politics.misc": 38,
-                "talk.religion.misc": 20,
+                "talk.religion.misc": 19,
                 "(none)": 0
               },
               "comp.graphics": {
-                "alt.atheism": 12,
+                "alt.atheism": 13,
                 "comp.graphics": 105,
                 "comp.os.ms-windows.misc": 32,
                 "comp.sys.ibm.pc.hardware": 32,
@@ -332,11 +332,11 @@
                 "talk.politics.guns": 2,
                 "talk.politics.mideast": 1,
                 "talk.politics.misc": 16,
-                "talk.religion.misc": 4,
+                "talk.religion.misc": 3,
                 "(none)": 0
               },
               "comp.os.ms-windows.misc": {
-                "alt.atheism": 5,
+                "alt.atheism": 8,
                 "comp.graphics": 55,
                 "comp.os.ms-windows.misc": 145,
                 "comp.sys.ibm.pc.hardware": 42,
@@ -355,7 +355,7 @@
                 "talk.politics.guns": 5,
                 "talk.politics.mideast": 5,
                 "talk.politics.misc": 21,
-                "talk.religion.misc": 8,
+                "talk.religion.misc": 5,
                 "(none)": 0
               },
               "comp.sys.ibm.pc.hardware": {
@@ -382,7 +382,7 @@
                 "(none)": 0
               },
               "comp.sys.mac.hardware": {
-                "alt.atheism": 1,
+                "alt.atheism": 3,
                 "comp.graphics": 43,
                 "comp.os.ms-windows.misc": 25,
                 "comp.sys.ibm.pc.hardware": 50,
@@ -401,11 +401,11 @@
                 "talk.politics.guns": 3,
                 "talk.politics.mideast": 3,
                 "talk.politics.misc": 14,
-                "talk.religion.misc": 6,
+                "talk.religion.misc": 4,
                 "(none)": 0
               },
               "comp.windows.x": {
-                "alt.atheism": 4,
+                "alt.atheism": 7,
                 "comp.graphics": 54,
                 "comp.os.ms-windows.misc": 62,
                 "comp.sys.ibm.pc.hardware": 29,
@@ -424,11 +424,11 @@
                 "talk.politics.guns": 1,
                 "talk.politics.mideast": 2,
                 "talk.politics.misc": 7,
-                "talk.religion.misc": 5,
+                "talk.religion.misc": 2,
                 "(none)": 0
               },
               "misc.forsale": {
-                "alt.atheism": 1,
+                "alt.atheism": 7,
                 "comp.graphics": 26,
                 "comp.os.ms-windows.misc": 19,
                 "comp.sys.ibm.pc.hardware": 21,
@@ -447,11 +447,11 @@
                 "talk.politics.guns": 1,
                 "talk.politics.mideast": 2,
                 "talk.politics.misc": 4,
-                "talk.religion.misc": 11,
+                "talk.religion.misc": 5,
                 "(none)": 0
               },
               "rec.autos": {
-                "alt.atheism": 7,
+                "alt.atheism": 8,
                 "comp.graphics": 23,
                 "comp.os.ms-windows.misc": 9,
                 "comp.sys.ibm.pc.hardware": 9,
@@ -470,7 +470,7 @@
                 "talk.politics.guns": 8,
                 "talk.politics.mideast": 11,
                 "talk.politics.misc": 33,
-                "talk.religion.misc": 11,
+                "talk.religion.misc": 10,
                 "(none)": 0
               },
               "rec.motorcycles": {
@@ -589,7 +589,7 @@
                 "(none)": 0
               },
               "sci.med": {
-                "alt.atheism": 18,
+                "alt.atheism": 20,
                 "comp.graphics": 26,
                 "comp.os.ms-windows.misc": 7,
                 "comp.sys.ibm.pc.hardware": 7,
@@ -608,11 +608,11 @@
                 "talk.politics.guns": 13,
                 "talk.politics.mideast": 7,
                 "talk.politics.misc": 18,
-                "talk.religion.misc": 7,
+                "talk.religion.misc": 5,
                 "(none)": 0
               },
               "sci.space": {
-                "alt.atheism": 16,
+                "alt.atheism": 17,
                 "comp.graphics": 20,
                 "comp.os.ms-windows.misc": 7,
                 "comp.sys.ibm.pc.hardware": 10,
@@ -631,7 +631,7 @@
                 "talk.politics.guns": 8,
                 "talk.politics.mideast": 7,
                 "talk.politics.misc": 74,
-                "talk.religion.misc": 18,
+                "talk.religion.misc": 17,
                 "(none)": 0
               },
               "soc.religion.christian": {
@@ -658,7 +658,7 @@
                 "(none)": 0
               },
               "talk.politics.guns": {
-                "alt.atheism": 15,
+                "alt.atheism": 16,
                 "comp.graphics": 3,
                 "comp.os.ms-windows.misc": 3,
                 "comp.sys.ibm.pc.hardware": 4,
@@ -677,7 +677,7 @@
                 "talk.politics.guns": 152,
                 "talk.politics.mideast": 10,
                 "talk.politics.misc": 78,
-                "talk.religion.misc": 8,
+                "talk.religion.misc": 7,
                 "(none)": 0
               },
               "talk.politics.mideast": {
@@ -704,7 +704,7 @@
                 "(none)": 0
               },
               "talk.politics.misc": {
-                "alt.atheism": 12,
+                "alt.atheism": 13,
                 "comp.graphics": 6,
                 "comp.os.ms-windows.misc": 1,
                 "comp.sys.ibm.pc.hardware": 2,
@@ -723,11 +723,11 @@
                 "talk.politics.guns": 63,
                 "talk.politics.mideast": 14,
                 "talk.politics.misc": 151,
-                "talk.religion.misc": 10,
+                "talk.religion.misc": 9,
                 "(none)": 0
               },
               "talk.religion.misc": {
-                "alt.atheism": 95,
+                "alt.atheism": 96,
                 "comp.graphics": 2,
                 "comp.os.ms-windows.misc": 1,
                 "comp.sys.ibm.pc.hardware": 3,
@@ -746,17 +746,17 @@
                 "talk.politics.guns": 28,
                 "talk.politics.mideast": 6,
                 "talk.politics.misc": 27,
-                "talk.religion.misc": 29,
+                "talk.religion.misc": 28,
                 "(none)": 0
               }
             },
             "unclassified": 0,
             "train_size": 499,
             "test_size": 7532,
-            "train_seconds": 0.21881293499609455,
-            "predict_seconds_per_item": 0.0010847000308023757,
-            "start_rss_bytes": 108388352,
-            "peak_rss_bytes": 117297152,
+            "train_seconds": 0.21758455800591037,
+            "predict_seconds_per_item": 0.0015839137716420037,
+            "start_rss_bytes": 108093440,
+            "peak_rss_bytes": 117219328,
             "peak_rss_since": "training_start"
           }
         }

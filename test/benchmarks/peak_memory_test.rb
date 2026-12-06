@@ -46,7 +46,9 @@ class PeakMemoryTest < Minitest::Test
 
     result = G4::PeakMemory.new.measure { 'x' * 50_000_000 }
 
-    assert_equal 'training_start', result[:peak_rss_since]
+    # Hosts that forbid writing clear_refs fall back to the process peak,
+    # which still covers the allocation.
+    assert_includes %w[training_start process_start], result[:peak_rss_since]
     assert_operator result[:peak_rss_bytes], :>=, result[:start_rss_bytes] + 40_000_000
   end
 
