@@ -584,7 +584,7 @@ module Classifier
     # Turns word counts into the values the model is trained and scored on.
     # :counts keeps raw counts (2.7.2 behavior). :log_normalized takes
     # log(1 + count) and scales the document vector to length 1.
-    # @rbs (Hash[Symbol, Integer]) -> Hash[Symbol, Numeric]
+    # @rbs (Hash[Symbol, Integer]) -> Hash[Symbol, Float | Integer]
     def scale_features(features)
       return features if @feature_scaling == :counts
 

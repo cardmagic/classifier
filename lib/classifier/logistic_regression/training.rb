@@ -11,7 +11,7 @@ module Classifier
       attr_reader :bias #: Array[Float]
       attr_reader :offsets #: Array[Integer]
       attr_reader :indices #: Array[Integer]
-      attr_reader :values #: Array[Numeric]
+      attr_reader :values #: Array[Float | Integer]
       attr_reader :labels #: Array[Integer]
 
       # @rbs (Hash[Symbol, Integer], Array[Array[Float]], Array[Float]) -> void
@@ -25,7 +25,7 @@ module Classifier
         @labels = []
       end
 
-      # @rbs (Hash[Symbol, Numeric], Integer) -> void
+      # @rbs (Hash[Symbol, Float | Integer], Integer) -> void
       def add_sample(features, label)
         features.each do |word, value|
           @indices << @index.fetch(word)
@@ -43,6 +43,10 @@ module Classifier
 
     # Runs SGD epochs over a TrainingProblem in pure Ruby.
     class RubyTrainer
+      # @rbs @problem: TrainingProblem
+      # @rbs @weights: Array[Array[Float]]
+      # @rbs @bias: Array[Float]
+
       attr_reader :weights #: Array[Array[Float]]
       attr_reader :bias #: Array[Float]
 
@@ -88,7 +92,7 @@ module Classifier
         max_score = scores.max || 0.0
         exps = scores.map { |score| Math.exp(score - max_score) }
         sum = exps.sum.to_f
-        exps.map { |value| value / sum }
+        exps.map { |value| (value / sum).to_f }
       end
 
       # @rbs (Integer, Array[Float], Integer, Float, Float) -> void
@@ -122,6 +126,10 @@ module Classifier
     # Runs SGD epochs over a TrainingProblem with the native extension.
     # Each epoch does the same arithmetic as RubyTrainer, in C.
     class NativeTrainer
+      # @rbs @problem: TrainingProblem
+      # @rbs @weights: Classifier::Linalg::Matrix
+      # @rbs @bias: Classifier::Linalg::Matrix
+
       # @rbs (TrainingProblem) -> void
       def initialize(problem)
         @problem = problem

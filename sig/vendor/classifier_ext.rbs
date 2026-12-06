@@ -4,7 +4,7 @@ module Classifier
     class Matrix
       def self.alloc: (*untyped) -> Matrix
       def to_a: () -> Array[Array[Float]]
-      def softmax_sgd_epoch: (Matrix bias, Array[Integer] offsets, Array[Integer] indices, Array[Numeric] values,
+      def softmax_sgd_epoch: (Matrix bias, Array[Integer] offsets, Array[Integer] indices, Array[Float | Integer] values,
                               Array[Integer] labels, Array[Integer] order, Float learning_rate,
                               Float regularization) -> Float
     end
