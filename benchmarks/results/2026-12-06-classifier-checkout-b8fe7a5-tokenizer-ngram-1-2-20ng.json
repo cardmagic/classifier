@@ -1,6 +1,6 @@
 {
   "environment": {
-    "date": "2026-12-06T17:11:39Z",
+    "date": "2026-12-06T17:51:08Z",
     "seed": 42,
     "ruby": "ruby 3.3.14 (2026-11-19 revision f4c37f481b) [x86_64-linux]",
     "classifier_source": "checkout",
@@ -11,10 +11,10 @@
     "os": "Debian GNU/Linux 13 (trixie), Linux 6.12.113+ x86_64",
     "cpu": "Intel(R) Xeon(R) Processor",
     "cpus": 8,
-    "script_git_sha": "5ae4b4afaa1706e7cec7dd8af8c9cb1e55a8b0a1",
+    "script_git_sha": "b8fe7a521abdc857e3f71704b2119e39c1860d52",
     "script_tree_clean": true,
     "tokenizer": "ngram:1-2",
-    "total_seconds": 95.93214317600359
+    "total_seconds": 93.50147703799303
   },
   "options": {
     "seed": 42,
@@ -636,10 +636,10 @@
             "unclassified": 0,
             "train_size": 11314,
             "test_size": 7532,
-            "train_seconds": 6.487136368989013,
-            "predict_seconds_per_item": 0.0015584853564790011,
-            "start_rss_bytes": 69087232,
-            "peak_rss_bytes": 378834944,
+            "train_seconds": 6.339016871992499,
+            "predict_seconds_per_item": 0.001574114994555439,
+            "start_rss_bytes": 68931584,
+            "peak_rss_bytes": 355635200,
             "peak_rss_since": "training_start"
           }
         },
@@ -1235,10 +1235,10 @@
             "unclassified": 0,
             "train_size": 11314,
             "test_size": 7532,
-            "train_seconds": 58.65098617899639,
-            "predict_seconds_per_item": 0.0023790379160911843,
-            "start_rss_bytes": 453361664,
-            "peak_rss_bytes": 1815289856,
+            "train_seconds": 56.3729763070005,
+            "predict_seconds_per_item": 0.0023291060677117486,
+            "start_rss_bytes": 434036736,
+            "peak_rss_bytes": 1770258432,
             "peak_rss_since": "training_start"
           }
         }

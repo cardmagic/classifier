@@ -1,6 +1,6 @@
 {
   "environment": {
-    "date": "2026-12-06T17:03:11Z",
+    "date": "2026-12-06T17:38:15Z",
     "seed": 42,
     "ruby": "ruby 3.3.14 (2026-11-19 revision f4c37f481b) [x86_64-linux]",
     "classifier_source": "checkout",
@@ -11,10 +11,10 @@
     "os": "Debian GNU/Linux 13 (trixie), Linux 6.12.113+ x86_64",
     "cpu": "Intel(R) Xeon(R) Processor",
     "cpus": 8,
-    "script_git_sha": "5ae4b4afaa1706e7cec7dd8af8c9cb1e55a8b0a1",
+    "script_git_sha": "b8fe7a521abdc857e3f71704b2119e39c1860d52",
     "script_tree_clean": true,
     "tokenizer": "ngram:1-2",
-    "total_seconds": 507.6962014140008
+    "total_seconds": 713.6183523510117
   },
   "options": {
     "seed": 42,
@@ -84,10 +84,10 @@
             "unclassified": 0,
             "train_size": 4460,
             "test_size": 1114,
-            "train_seconds": 0.11784261399589013,
-            "predict_seconds_per_item": 3.458487792005361e-05,
-            "start_rss_bytes": 41553920,
-            "peak_rss_bytes": 44179456,
+            "train_seconds": 0.11969638199661858,
+            "predict_seconds_per_item": 3.5024052056842576e-05,
+            "start_rss_bytes": 41558016,
+            "peak_rss_bytes": 43458560,
             "peak_rss_since": "training_start"
           },
           "cross_validation": {
@@ -181,10 +181,10 @@
             "unclassified": 0,
             "train_size": 4460,
             "test_size": 1114,
-            "train_seconds": 0.42023963799874764,
-            "predict_seconds_per_item": 6.842116517889693e-05,
-            "start_rss_bytes": 51314688,
-            "peak_rss_bytes": 68747264,
+            "train_seconds": 0.3523575750004966,
+            "predict_seconds_per_item": 5.910284739887238e-05,
+            "start_rss_bytes": 50642944,
+            "peak_rss_bytes": 67297280,
             "peak_rss_since": "training_start"
           },
           "cross_validation": {
@@ -278,10 +278,10 @@
             "unclassified": 0,
             "train_size": 4460,
             "test_size": 1114,
-            "train_seconds": 75.97055669499969,
-            "predict_seconds_per_item": 0.06188683397755751,
-            "start_rss_bytes": 72744960,
-            "peak_rss_bytes": 712245248,
+            "train_seconds": 233.41748428400024,
+            "predict_seconds_per_item": 0.06104376482855099,
+            "start_rss_bytes": 72089600,
+            "peak_rss_bytes": 712265728,
             "peak_rss_since": "training_start"
           },
           "cross_validation": {
