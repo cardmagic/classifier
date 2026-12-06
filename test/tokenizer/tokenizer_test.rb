@@ -134,7 +134,7 @@ class TokenizerTest < Minitest::Test
   # --- Interface ---------------------------------------------------------
 
   def test_objects_without_tokenize_raise
-    [->(text) { text.split }, Object.new, 'split'].each do |bad|
+    [lambda(&:split), Object.new, 'split'].each do |bad|
       KLASSES.each do |name, klass|
         error = assert_raises(ArgumentError, name.to_s) do
           name == :lsi ? klass.new(tokenizer: bad) : CLASSES[name][0].call(bad, A_TEXTS, B_TEXTS)
@@ -427,7 +427,7 @@ class TokenizerTest < Minitest::Test
     [[0, 2], [2, 1], [1], [1, 2, 3], %w[1 2], 2].each do |range|
       assert_raises(ArgumentError, range.inspect) { Classifier::Tokenizer::NGram.new(range: range) }
     end
-    assert_raises(ArgumentError) { Classifier::Tokenizer::NGram.new(base: ->(text) { text.split }) }
+    assert_raises(ArgumentError) { Classifier::Tokenizer::NGram.new(base: lambda(&:split)) }
   end
 
   def test_ngram_config_round_trip
