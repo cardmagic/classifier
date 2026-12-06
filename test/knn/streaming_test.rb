@@ -10,7 +10,9 @@ class KNNStreamingTest < Minitest::Test
   end
 
   def test_train_from_stream_many_categories
-    knn = Classifier::KNN.new
+    # k: 3 so that, of six items, the three with no shared words cannot
+    # outvote the two matching spam items.
+    knn = Classifier::KNN.new(k: 3)
     knn.train_from_stream(
       spam: StringIO.new("buy now cheap\nfree money\nlimited offer\n"),
       ham: StringIO.new("hello friend\nmeeting tomorrow\nhello fellow\n")

@@ -83,6 +83,8 @@ module Classifier
     # @rbs @min_word_length: Integer
     # @rbs @projection: untyped
     # @rbs @postings: Array[[Array[Integer], Array[Float]]]?
+    # @rbs @vote: Symbol
+    # @rbs @vote_neighbors: Integer
 
     attr_reader :word_list, :singular_values
     attr_accessor :auto_rebuild, :storage
@@ -90,12 +92,25 @@ module Classifier
     # Default maximum rank for incremental SVD
     DEFAULT_MAX_RANK = 100
 
+    # How #classify, #vote, and #classify_with_confidence combine neighbors.
+    # :nearest sums the cosine similarity of the closest vote_neighbors items.
+    # :sum is the rule in 2.7.2 and earlier: it sums the raw similarity of every item
+    # inside the cutoff window, so the category with the most items tends to win.
+    VOTE_RULES = %i[nearest sum].freeze
+
+    # Number of nearest neighbors the :nearest vote counts.
+    DEFAULT_VOTE_NEIGHBORS = 5
+
     # Create a fresh index.
     # If you want to call #build_index manually, use
     #      Classifier::LSI.new auto_rebuild: false
     #
     # For incremental SVD mode (adds documents without full rebuild):
     #      Classifier::LSI.new incremental: true, max_rank: 100
+    #
+    # Classification votes with the nearest vote_neighbors items by default.
+    # To restore the voting rule of 2.7.2 and earlier:
+    #      Classifier::LSI.new vote: :sum
     #
     # @rbs (?Hash[Symbol, untyped]) -> void
     def initialize(options = {})
@@ -114,7 +129,17 @@ module Classifier
       @u_matrix = nil
       @initial_vocab_size = nil
       @min_word_length = options[:min_word_length] || Classifier.config.min_word_length
+      @vote = validated_vote_rule(options.fetch(:vote, :nearest))
+      @vote_neighbors = validated_vote_neighbors(options.fetch(:vote_neighbors, DEFAULT_VOTE_NEIGHBORS))
     end
+
+    # The voting rule (:nearest or :sum) used by #classify, #vote, and
+    # #classify_with_confidence.
+    # @rbs () -> Symbol
+    def vote_rule = @vote
+
+    # How many nearest items the :nearest vote counts.
+    attr_reader :vote_neighbors #: Integer
 
     # Returns true if the index needs to be rebuilt.  The index needs
     # to be built after all informaton is added, but before you start
@@ -411,6 +436,11 @@ module Classifier
     # find_related function to find related documents, then returns the
     # most obvious category from this list.
     #
+    # With the default vote: :nearest, the vote_neighbors most similar items
+    # (by cosine similarity, capped at the top cutoff fraction of the index)
+    # each add their similarity to their categories. With vote: :sum, every
+    # item in the top cutoff fraction adds its raw similarity, as in 2.7.2 and earlier.
+    #
     # @rbs (String, ?Float) ?{ (String) -> String } -> String | Symbol
     def classify(doc, cutoff = 0.30, &block)
       validate_cutoff!(cutoff)
@@ -475,7 +505,7 @@ module Classifier
     # @rbs () -> Array[untyped]
     def marshal_dump
       [@auto_rebuild, @word_list, @items, @version, @built_at_version, @dirty, @min_word_length,
-       @projection, @postings]
+       @projection, @postings, @vote, @vote_neighbors]
     end
 
     # Custom marshal deserialization to recreate mutex
@@ -483,7 +513,9 @@ module Classifier
     def marshal_load(data)
       mu_initialize
       @auto_rebuild, @word_list, @items, @version, @built_at_version, @dirty,
-        @min_word_length, @projection, @postings = data
+        @min_word_length, @projection, @postings, @vote, @vote_neighbors = data
+      @vote ||= :nearest
+      @vote_neighbors ||= DEFAULT_VOTE_NEIGHBORS
       @storage = nil
     end
 
@@ -505,6 +537,8 @@ module Classifier
         type: 'lsi',
         auto_rebuild: @auto_rebuild,
         min_word_length: @min_word_length,
+        vote: @vote.to_s,
+        vote_neighbors: @vote_neighbors,
         items: items_data
       }
     end
@@ -518,6 +552,13 @@ module Classifier
       as_json.to_json
     end
 
+    # Vote settings stored by #as_json; files written by 2.7.2 and earlier have none.
+    # @rbs (Hash[String, untyped]) -> Hash[Symbol, untyped]
+    def self.vote_options(data)
+      { vote: data['vote'] || :nearest, vote_neighbors: data['vote_neighbors'] || DEFAULT_VOTE_NEIGHBORS }
+    end
+    private_class_method :vote_options
+
     # Loads an LSI index from a JSON string or Hash created by #to_json or #as_json.
     # The index will be rebuilt after loading.
     #
@@ -529,7 +570,8 @@ module Classifier
       # Create instance with auto_rebuild disabled during loading
       instance = new(
         auto_rebuild: false,
-        min_word_length: data['min_word_length'] || Classifier.config.min_word_length
+        min_word_length: data['min_word_length'] || Classifier.config.min_word_length,
+        **vote_options(data)
       )
 
       # Restore items (categories stay as strings, matching original storage)
@@ -754,6 +796,8 @@ module Classifier
         # Restore settings
         @auto_rebuild = data['auto_rebuild']
         @min_word_length = data['min_word_length'] || Classifier.config.min_word_length
+        @vote = validated_vote_rule(data['vote'] || :nearest)
+        @vote_neighbors = validated_vote_neighbors(data['vote_neighbors'] || DEFAULT_VOTE_NEIGHBORS)
         @version += 1
         @built_at_version = -1
         @word_list = WordList.new
@@ -762,6 +806,21 @@ module Classifier
 
       # Rebuild the index
       build_index
+    end
+
+    # @rbs (untyped) -> Symbol
+    def validated_vote_rule(rule)
+      symbol = rule.to_s.to_sym
+      return symbol if VOTE_RULES.include?(symbol)
+
+      raise ArgumentError, "vote must be one of #{VOTE_RULES.join(', ')}, got #{rule.inspect}"
+    end
+
+    # @rbs (untyped) -> Integer
+    def validated_vote_neighbors(count)
+      return count if count.is_a?(Integer) && count.positive?
+
+      raise ArgumentError, "vote_neighbors must be a positive Integer, got #{count.inspect}"
     end
 
     # @rbs (Float) -> void
@@ -841,6 +900,22 @@ module Classifier
     # Unlocked version of vote for internal use
     # @rbs (String, ?Float) ?{ (String) -> String } -> Hash[String | Symbol, Float]
     def vote_unlocked(doc, cutoff = 0.30, &)
+      return sum_vote_unlocked(doc, cutoff, &) if @vote == :sum
+
+      window = [(@items.size * cutoff).round, @vote_neighbors].min
+      votes = {}
+      proximity_norms_for_content_unlocked(doc, &).first(window).each do |item, similarity|
+        @items[item].categories.each do |category|
+          votes[category] ||= 0.0
+          votes[category] += [similarity, 0.0].max
+        end
+      end
+      votes
+    end
+
+    # The vote in 2.7.2 and earlier: raw similarity summed over the whole cutoff window.
+    # @rbs (String, Float) ?{ (String) -> String } -> Hash[String | Symbol, Float]
+    def sum_vote_unlocked(doc, cutoff, &)
       icutoff = (@items.size * cutoff).round
       carry = proximity_array_for_content_unlocked(doc, &)
       carry = carry[0..(icutoff - 1)]

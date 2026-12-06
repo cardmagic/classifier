@@ -45,10 +45,10 @@ module Classifier
       @lsi_norm || @raw_norm
     end
 
-    # Creates the raw vector out of word_hash using word_list as the
-    # key for mapping the vector space.
+    # Returns this node's weighted term vector over word_list in sparse
+    # form: sorted term indices and their weights, with the same weighting
+    # as raw_vector_with.
     #
-    # @rbs (WordList) -> untyped
     # @rbs (WordList) -> [Array[Integer], Array[Float]]
     def sparse_raw_vector_with(word_list)
       pairs = @word_hash.filter_map do |word, count|
@@ -59,6 +59,10 @@ module Classifier
       [pairs.map(&:first), weighted_values(pairs.map(&:last))]
     end
 
+    # Creates the raw vector out of word_hash using word_list as the
+    # key for mapping the vector space.
+    #
+    # @rbs (WordList) -> untyped
     def raw_vector_with(word_list)
       vec = if Classifier::LSI.native_available?
               Classifier::LSI.vector_class.alloc(word_list.size)
