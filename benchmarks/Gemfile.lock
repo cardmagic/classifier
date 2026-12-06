@@ -1,0 +1,29 @@
+GEM
+  remote: https://rubygems.org/
+  specs:
+    classifier (2.7.2)
+      fast-stemmer (~> 1.0)
+      matrix
+      mutex_m (~> 0.2)
+      rake
+    fast-stemmer (1.0.2)
+    matrix (0.4.3)
+    mutex_m (0.3.0)
+    rake (13.4.2)
+
+PLATFORMS
+  ruby
+  x86_64-linux-gnu
+
+DEPENDENCIES
+  classifier (= 2.7.2)
+
+CHECKSUMS
+  classifier (2.7.2) sha256=78e9ce4caeee51e86a1feae5968bc23a884facd0326273a5c3e75c901bafc081
+  fast-stemmer (1.0.2) sha256=d0aa9fd9cfbca836a09d8abb122552ac8234130271a3b0da1cb077323d650819
+  matrix (0.4.3) sha256=a0d5ab7ddcc1973ff690ab361b67f359acbb16958d1dc072b8b956a286564c5b
+  mutex_m (0.3.0) sha256=cfcb04ac16b69c4813777022fdceda24e9f798e48092a2b817eb4c0a782b0751
+  rake (13.4.2) sha256=cb825b2bd5f1f8e91ca37bddb4b9aaf345551b4731da62949be002fa89283701
+
+BUNDLED WITH
+  4.0.3
