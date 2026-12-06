@@ -14,6 +14,7 @@ LogisticRegression were not rerun; this change does not touch them.
 | `full-sum-vote-sms` | 1ea8b63 | full SMS split | `:sum` |
 | `full-sum-vote-20ng` | 1ea8b63 | full 20NG split | `:sum` |
 | `full-nearest-untied-sms` | 8af43b6 | full SMS split | `:nearest`, no tie-break |
+| `full-nearest-untied-20ng` | 8af43b6 | full 20NG split | `:nearest`, no tie-break |
 
 1ea8b63 is the three sparse-index and SVD-fix commits with the 2.7.2 vote.
 8af43b6 adds the nearest-neighbor vote. ae855fb orders cosine scores that are
