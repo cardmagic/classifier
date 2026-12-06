@@ -127,6 +127,12 @@ module Docs
       assert_equal ['dog', 1.0], lsi.classify_with_confidence('My puppy barks')
     end
 
+    def test_lsi_voting_settings
+      assert_equal 10, Classifier::LSI.new(vote_neighbors: 10).vote_neighbors
+      assert_equal :sum, Classifier::LSI.new(vote: :sum).vote_rule
+      assert_equal :nearest, Classifier::LSI.new.vote_rule
+    end
+
     def test_lsi_search_returns_documents_ranked_by_similarity
       lsi = Classifier::LSI.new
       lsi.add(dog: 'dog puppy canine bark fetch', cat: 'cat kitten feline meow purr')
