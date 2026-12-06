@@ -383,6 +383,89 @@ class TFIDFTest < Minitest::Test
     assert_equal original_vec, loaded_vec
   end
 
+  def short_word_tfidf_corpus
+    [
+      'an ox is in the field',
+      'the tv show was aired',
+      'ox and tv appeared together in town'
+    ]
+  end
+
+  def test_reload_restores_min_word_length
+    query = 'ox on television and tv'
+    tfidf = Classifier::TFIDF.new(min_word_length: 1)
+    tfidf.fit(short_word_tfidf_corpus)
+    original = tfidf.transform(query)
+
+    refute_empty original
+    assert_includes original, :ox
+
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'model.json')
+      tfidf.save_to_file(path)
+
+      other = Classifier::TFIDF.new
+      other.storage = Classifier::Storage::File.new(path: path)
+      other.reload!
+
+      assert_equal 1, other.instance_variable_get(:@min_word_length)
+      assert_equal original, other.transform(query)
+
+      other_reload = Classifier::TFIDF.new
+      other_reload.storage = Classifier::Storage::File.new(path: path)
+      other_reload.reload
+
+      assert_equal 1, other_reload.instance_variable_get(:@min_word_length)
+      assert_equal original, other_reload.transform(query)
+    end
+  end
+
+  def test_from_json_load_and_marshal_preserve_min_word_length
+    query = 'ox on television and tv'
+    tfidf = Classifier::TFIDF.new(min_word_length: 1)
+    tfidf.fit(short_word_tfidf_corpus)
+    original = tfidf.transform(query)
+
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'model.json')
+      tfidf.save_to_file(path)
+
+      assert_equal original, Classifier::TFIDF.from_json(File.read(path)).transform(query)
+      assert_equal original, Classifier::TFIDF.load_from_file(path).transform(query)
+      loaded = Classifier::TFIDF.load(storage: Classifier::Storage::File.new(path: path))
+
+      assert_equal original, loaded.transform(query)
+      marshaled = Marshal.load(Marshal.dump(tfidf))
+
+      assert_equal 1, marshaled.instance_variable_get(:@min_word_length)
+      assert_equal original, marshaled.transform(query)
+    end
+  end
+
+  def test_reload_without_min_word_length_uses_config_default
+    tfidf = Classifier::TFIDF.new(min_word_length: 1)
+    tfidf.fit(short_word_tfidf_corpus)
+    data = JSON.parse(tfidf.to_json)
+    data.delete('min_word_length')
+
+    original = Classifier.config.min_word_length
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'model.json')
+      File.write(path, JSON.generate(data))
+      begin
+        Classifier.config.min_word_length = 4
+        other = Classifier::TFIDF.new(min_word_length: 1)
+        other.storage = Classifier::Storage::File.new(path: path)
+        other.reload!
+
+        assert_equal 4, other.instance_variable_get(:@min_word_length)
+        assert_equal 4, Classifier::TFIDF.from_json(File.read(path)).instance_variable_get(:@min_word_length)
+      ensure
+        Classifier.config.min_word_length = original
+      end
+    end
+  end
+
   # Edge cases
 
   def test_single_document_corpus

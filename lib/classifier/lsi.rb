@@ -981,8 +981,10 @@ module Classifier
       clean_word_hash =
         if @tokenizer
           Tokenizer.term_counts(@tokenizer, block ? block.call(item) : item.to_s)
+        elsif block
+          block.call(item).clean_word_hash(@min_word_length)
         else
-          block ? block.call(item).clean_word_hash : item.to_s.clean_word_hash
+          item.to_s.clean_word_hash(@min_word_length)
         end
       cn = ContentNode.new(clean_word_hash, &block)
       return project_query(cn) if @projection && !needs_rebuild_unlocked?

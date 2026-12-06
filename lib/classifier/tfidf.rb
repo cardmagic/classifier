@@ -353,6 +353,7 @@ module Classifier
       @max_df = data['max_df']
       @ngram_range = data['ngram_range']
       @sublinear_tf = data['sublinear_tf']
+      @min_word_length = data['min_word_length'] || Classifier.config.min_word_length
       @vocabulary = self.class.send(:symbolize_keys, data['vocabulary'])
       @idf = self.class.send(:symbolize_keys, data['idf'])
       @num_documents = data['num_documents']
