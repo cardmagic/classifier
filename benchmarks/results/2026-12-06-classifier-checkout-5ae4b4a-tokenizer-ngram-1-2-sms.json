@@ -1,0 +1,347 @@
+{
+  "environment": {
+    "date": "2026-12-06T17:03:11Z",
+    "seed": 42,
+    "ruby": "ruby 3.3.14 (2026-11-19 revision f4c37f481b) [x86_64-linux]",
+    "classifier_source": "checkout",
+    "classifier_gem": "2.7.2",
+    "classifier_gem_path": "/workspace/classifier-118",
+    "fast_stemmer_gem": "1.0.2",
+    "lsi_backend": "native",
+    "os": "Debian GNU/Linux 13 (trixie), Linux 6.12.113+ x86_64",
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "cpus": 8,
+    "script_git_sha": "5ae4b4afaa1706e7cec7dd8af8c9cb1e55a8b0a1",
+    "script_tree_clean": true,
+    "tokenizer": "ngram:1-2",
+    "total_seconds": 507.6962014140008
+  },
+  "options": {
+    "seed": 42,
+    "datasets": [
+      "sms"
+    ],
+    "algorithms": [
+      "bayes",
+      "logistic_regression",
+      "lsi"
+    ],
+    "lsi_train_cap": null,
+    "lsi_scaling": [
+
+    ],
+    "cv_folds": 5,
+    "classifier_source": "checkout",
+    "tokenizer": "ngram:1-2"
+  },
+  "datasets": [
+    {
+      "name": "sms_spam",
+      "archive_sha256": "1587ea43e58e82b14ff1f5425c88e17f8496bfcdb67a583dbff9eefaf9963ce3",
+      "source": "https://archive.ics.uci.edu/static/public/228/sms+spam+collection.zip",
+      "split": "stratified 80/20, seed 42",
+      "train_size": 4460,
+      "test_size": 1114,
+      "duplicate_texts_across_split": 110,
+      "lsi_full_matrix": {
+        "documents": 4460,
+        "terms": 33657,
+        "dense_cells": 150110220,
+        "dense_float64_bytes": 1200881760
+      },
+      "results": [
+        {
+          "algorithm": "bayes",
+          "test": {
+            "accuracy": 0.9766606822262118,
+            "macro_f1": 0.9507525521481572,
+            "per_class": {
+              "ham": {
+                "precision": 0.9905956112852664,
+                "recall": 0.9823834196891191,
+                "f1": 0.9864724245577522,
+                "support": 965
+              },
+              "spam": {
+                "precision": 0.89171974522293,
+                "recall": 0.9395973154362416,
+                "f1": 0.9150326797385622,
+                "support": 149
+              }
+            },
+            "confusion": {
+              "ham": {
+                "ham": 948,
+                "spam": 17,
+                "(none)": 0
+              },
+              "spam": {
+                "ham": 9,
+                "spam": 140,
+                "(none)": 0
+              }
+            },
+            "unclassified": 0,
+            "train_size": 4460,
+            "test_size": 1114,
+            "train_seconds": 0.11784261399589013,
+            "predict_seconds_per_item": 3.458487792005361e-05,
+            "start_rss_bytes": 41553920,
+            "peak_rss_bytes": 44179456,
+            "peak_rss_since": "training_start"
+          },
+          "cross_validation": {
+            "folds": 5,
+            "accuracy": {
+              "mean": 0.9598656813541894,
+              "sd": 0.002290434728156041,
+              "values": [
+                0.961926091825308,
+                0.9563269876819709,
+                0.9618834080717489,
+                0.9595959595959596,
+                0.9595959595959596
+              ]
+            },
+            "macro_f1": {
+              "mean": 0.9207729811639425,
+              "sd": 0.004277070205145998,
+              "values": [
+                0.9253682181975498,
+                0.9141288991131066,
+                0.92346052897234,
+                0.9199604743083005,
+                0.9209467852284153
+              ]
+            },
+            "per_class_f1": {
+              "ham": {
+                "mean": 0.976424824870675,
+                "sd": 0.0013653382803843692,
+                "values": [
+                  0.9776021080368906,
+                  0.9743252139565503,
+                  0.9776902887139107,
+                  0.9762845849802372,
+                  0.9762219286657859
+                ]
+              },
+              "spam": {
+                "mean": 0.86512113745721,
+                "sd": 0.007224811978199005,
+                "values": [
+                  0.8731343283582089,
+                  0.8539325842696629,
+                  0.8692307692307693,
+                  0.8636363636363638,
+                  0.8656716417910447
+                ]
+              }
+            },
+            "train_size": [
+              3567,
+              3567,
+              3568,
+              3569,
+              3569
+            ]
+          }
+        },
+        {
+          "algorithm": "logistic_regression",
+          "test": {
+            "accuracy": 0.9757630161579892,
+            "macro_f1": 0.9432861880994896,
+            "per_class": {
+              "ham": {
+                "precision": 0.9727822580645161,
+                "recall": 1.0,
+                "f1": 0.9862033725089423,
+                "support": 965
+              },
+              "spam": {
+                "precision": 1.0,
+                "recall": 0.8187919463087249,
+                "f1": 0.900369003690037,
+                "support": 149
+              }
+            },
+            "confusion": {
+              "ham": {
+                "ham": 965,
+                "spam": 0,
+                "(none)": 0
+              },
+              "spam": {
+                "ham": 27,
+                "spam": 122,
+                "(none)": 0
+              }
+            },
+            "unclassified": 0,
+            "train_size": 4460,
+            "test_size": 1114,
+            "train_seconds": 0.42023963799874764,
+            "predict_seconds_per_item": 6.842116517889693e-05,
+            "start_rss_bytes": 51314688,
+            "peak_rss_bytes": 68747264,
+            "peak_rss_since": "training_start"
+          },
+          "cross_validation": {
+            "folds": 5,
+            "accuracy": {
+              "mean": 0.9766795814680291,
+              "sd": 0.00641879695869446,
+              "values": [
+                0.9854423292273237,
+                0.975363941769317,
+                0.9708520179372198,
+                0.9708193041526375,
+                0.9809203142536476
+              ]
+            },
+            "macro_f1": {
+              "mean": 0.945437316805056,
+              "sd": 0.016053598325306336,
+              "values": [
+                0.9671962994464429,
+                0.9425259782812208,
+                0.9309720816715281,
+                0.9303989905059489,
+                0.9560932341201398
+              ]
+            },
+            "per_class_f1": {
+              "ham": {
+                "mean": 0.9867238470340048,
+                "sd": 0.0036129424809440086,
+                "values": [
+                  0.9916613213598461,
+                  0.985969387755102,
+                  0.9834394904458599,
+                  0.9834394904458599,
+                  0.9891095451633567
+                ]
+              },
+              "spam": {
+                "mean": 0.9041507865761073,
+                "sd": 0.028495131290274492,
+                "values": [
+                  0.9427312775330398,
+                  0.8990825688073394,
+                  0.8785046728971964,
+                  0.8773584905660378,
+                  0.923076923076923
+                ]
+              }
+            },
+            "train_size": [
+              3567,
+              3567,
+              3568,
+              3569,
+              3569
+            ]
+          }
+        },
+        {
+          "algorithm": "lsi",
+          "test": {
+            "accuracy": 0.9640933572710951,
+            "macro_f1": 0.9129143214509068,
+            "per_class": {
+              "ham": {
+                "precision": 0.9611166500498505,
+                "recall": 0.9989637305699481,
+                "f1": 0.9796747967479675,
+                "support": 965
+              },
+              "spam": {
+                "precision": 0.990990990990991,
+                "recall": 0.738255033557047,
+                "f1": 0.8461538461538461,
+                "support": 149
+              }
+            },
+            "confusion": {
+              "ham": {
+                "ham": 964,
+                "spam": 1,
+                "(none)": 0
+              },
+              "spam": {
+                "ham": 39,
+                "spam": 110,
+                "(none)": 0
+              }
+            },
+            "unclassified": 0,
+            "train_size": 4460,
+            "test_size": 1114,
+            "train_seconds": 75.97055669499969,
+            "predict_seconds_per_item": 0.06188683397755751,
+            "start_rss_bytes": 72744960,
+            "peak_rss_bytes": 712245248,
+            "peak_rss_since": "training_start"
+          },
+          "cross_validation": {
+            "folds": 5,
+            "accuracy": {
+              "mean": 0.9645732022822899,
+              "sd": 0.004992307841654194,
+              "values": [
+                0.9720044792833147,
+                0.9608062709966405,
+                0.9607623318385651,
+                0.9618406285072951,
+                0.9674523007856342
+              ]
+            },
+            "macro_f1": {
+              "mean": 0.915977025923292,
+              "sd": 0.012715370896567067,
+              "values": [
+                0.934945348264578,
+                0.907465249507794,
+                0.9059363729764419,
+                0.9082333696837515,
+                0.9233047891838946
+              ]
+            },
+            "per_class_f1": {
+              "ham": {
+                "mean": 0.979876293627014,
+                "sd": 0.0028032444352434974,
+                "values": [
+                  0.9840459476707084,
+                  0.9777211966900065,
+                  0.9777495232040687,
+                  0.9783715012722647,
+                  0.9814932992980218
+                ]
+              },
+              "spam": {
+                "mean": 0.8520777582195699,
+                "sd": 0.022633823563620974,
+                "values": [
+                  0.8858447488584474,
+                  0.8372093023255814,
+                  0.8341232227488151,
+                  0.8380952380952381,
+                  0.8651162790697675
+                ]
+              }
+            },
+            "train_size": [
+              3567,
+              3567,
+              3568,
+              3569,
+              3569
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
