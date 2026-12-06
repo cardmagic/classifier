@@ -35,6 +35,7 @@ module Classifier
     # @rbs @dirty: bool
     # @rbs @storage: Storage::Base?
     # @rbs @min_word_length: Integer
+    # @rbs @feature_scaling: Symbol
 
     attr_accessor :storage
 
@@ -42,6 +43,11 @@ module Classifier
     DEFAULT_REGULARIZATION = 0.01
     DEFAULT_MAX_ITERATIONS = 100
     DEFAULT_TOLERANCE = 1e-4
+    DEFAULT_FEATURE_SCALING = :log_normalized
+    FEATURE_SCALINGS = %i[log_normalized counts].freeze
+
+    # How word counts become feature values: :log_normalized or :counts.
+    attr_reader :feature_scaling #: Symbol
 
     # Creates a new Logistic Regression classifier with the specified categories.
     #
@@ -55,16 +61,22 @@ module Classifier
     # - max_iterations: Maximum training iterations (default: 100)
     # - tolerance: Convergence threshold (default: 1e-4)
     # - min_word_length: Minimum word length filter in tokenization
+    # - feature_scaling: :log_normalized (default) turns each document into
+    #   log(1 + count) values scaled to length 1. :counts uses raw word
+    #   counts, as classifier 2.7.2 did.
     #
     # @rbs (*String | Symbol | Array[String | Symbol], ?learning_rate: Float, ?regularization: Float,
-    #       ?max_iterations: Integer, ?tolerance: Float, ?min_word_length: Integer) -> void
+    #       ?max_iterations: Integer, ?tolerance: Float, ?min_word_length: Integer,
+    #       ?feature_scaling: Symbol | String) -> void
     # rubocop:disable-next Metrics/ParameterLists
     def initialize(*categories, learning_rate: DEFAULT_LEARNING_RATE,
                    regularization: DEFAULT_REGULARIZATION,
                    max_iterations: DEFAULT_MAX_ITERATIONS,
                    tolerance: DEFAULT_TOLERANCE,
-                   min_word_length: Classifier.config.min_word_length)
+                   min_word_length: Classifier.config.min_word_length,
+                   feature_scaling: DEFAULT_FEATURE_SCALING)
       super()
+      @feature_scaling = validate_feature_scaling(feature_scaling)
       categories = categories.flatten
       @categories = categories.map { |c| c.to_s.prepare_category_name }
       @weights = @categories.to_h do |c|
@@ -252,7 +264,8 @@ module Classifier
         max_iterations: @max_iterations,
         tolerance: @tolerance,
         fitted: @fitted,
-        min_word_length: @min_word_length
+        min_word_length: @min_word_length,
+        feature_scaling: @feature_scaling.to_s
       }
     end
 
@@ -349,7 +362,7 @@ module Classifier
     def marshal_dump
       fit unless @fitted
       [@categories, @weights, @bias, @vocabulary, @learning_rate, @regularization,
-       @max_iterations, @tolerance, @fitted, @min_word_length]
+       @max_iterations, @tolerance, @fitted, @min_word_length, @feature_scaling]
     end
 
     # Custom marshal deserialization to recreate mutex.
@@ -358,7 +371,9 @@ module Classifier
     def marshal_load(data)
       mu_initialize
       @categories, @weights, @bias, @vocabulary, @learning_rate, @regularization,
-        @max_iterations, @tolerance, @fitted, @min_word_length = data
+        @max_iterations, @tolerance, @fitted, @min_word_length, feature_scaling = data
+      # Models dumped by 2.7.2 have no scaling entry and were trained on raw counts.
+      @feature_scaling = validate_feature_scaling(feature_scaling || :counts)
       @training_data = []
       @dirty = false
       @storage = nil
@@ -499,27 +514,25 @@ module Classifier
     end
 
     # Optimizes weights with per-sample SGD and L2 regularization.
-    #
-    # Training runs on dense arrays indexed by word and category instead of
-    # the symbol-keyed hashes the model stores, then writes the result back.
-    # The arithmetic and its order match the hash-based loop exactly, so a
-    # given seed gives the same weights, only faster.
+    # Training continues from the current weights and bias. With the native
+    # extension each epoch runs in C; both backends do the same arithmetic.
     # @rbs () -> void
     def optimize_weights
       return if @training_data.empty?
 
       initialize_weights
       problem = build_training_problem
+      trainer = native_trainer?(problem) ? NativeTrainer.new(problem) : RubyTrainer.new(problem)
       prev_loss = Float::INFINITY
 
       @max_iterations.times do
-        total_loss = run_training_epoch(problem)
+        total_loss = trainer.epoch((0...problem.samples).to_a.shuffle, @learning_rate, @regularization)
         break if (prev_loss - total_loss).abs < @tolerance
 
         prev_loss = total_loss
       end
 
-      store_trained_weights(problem)
+      store_trained_weights(problem.index, trainer.weights, trainer.bias)
       @training_data = []
     end
 
@@ -530,107 +543,80 @@ module Classifier
       end
     end
 
-    # Copies the model and training data into arrays. Each category keeps its
-    # own word order so the L2 penalty adds terms in the same order as before.
-    # @rbs () -> Hash[Symbol, untyped]
+    # Copies the model and training data into arrays: one dense weight row
+    # per category, and every sample's word columns and feature values
+    # packed end to end.
+    # @rbs () -> TrainingProblem
     def build_training_problem
       index = {} #: Hash[Symbol, Integer]
       @categories.each { |cat| @weights[cat].each_key { |word| index[word] ||= index.size } }
-      weights = @categories.map do |cat|
+      problem = TrainingProblem.new(index, dense_weights(index), @categories.map { |cat| @bias[cat] })
+      @training_data.each do |sample|
+        problem.add_sample(scale_features(sample[:features]), @categories.index(sample[:category]) || 0)
+      end
+      problem
+    end
+
+    # @rbs (Hash[Symbol, Integer]) -> Array[Array[Float]]
+    def dense_weights(index)
+      @categories.map do |cat|
         row = Array.new(index.size, 0.0)
         @weights[cat].each { |word, value| row[index.fetch(word)] = value }
         row
       end
-      samples = @training_data.map do |sample|
-        features = sample[:features]
-        [features.keys.map { |word| index.fetch(word) }, features.values, @categories.index(sample[:category])]
-      end
-      { index: index, weights: weights, bias: @categories.map { |cat| @bias[cat] }, samples: samples,
-        penalty_order: @categories.map { |cat| @weights[cat].keys.map { |word| index.fetch(word) } } }
     end
 
-    # @rbs (Hash[Symbol, untyped]) -> void
-    def store_trained_weights(problem)
-      index = problem[:index]
+    # @rbs (Hash[Symbol, Integer], Array[Array[Float]], Array[Float]) -> void
+    def store_trained_weights(index, weights, bias)
       @categories.each_with_index do |cat, c|
-        row = problem[:weights][c]
+        row = weights[c]
         cat_weights = @weights[cat]
         cat_weights.each_key { |word| cat_weights[word] = row[index.fetch(word)] }
-        @bias[cat] = problem[:bias][c]
+        @bias[cat] = bias[c]
       end
     end
 
-    # @rbs (Hash[Symbol, untyped]) -> Float
-    def run_training_epoch(problem)
-      total_loss = 0.0
-      samples = problem[:samples]
-
-      samples.shuffle.each do |indices, counts, true_category|
-        probs = sample_probabilities(problem, indices, counts)
-        update_sample_weights(problem, indices, counts, true_category, probs)
-        total_loss -= Math.log([probs[true_category], 1e-15].max)
-      end
-
-      total_loss + l2_penalty(problem)
+    # @rbs (TrainingProblem) -> bool
+    def native_trainer?(problem)
+      Classifier::LSI.native_available? && !problem.index.empty?
     end
 
-    # Softmax of the sample's scores, computed as #softmax does.
-    # @rbs (Hash[Symbol, untyped], Array[Integer], Array[Integer]) -> Array[Float]
-    def sample_probabilities(problem, indices, counts)
-      weights = problem[:weights]
-      bias = problem[:bias]
-      scores = Array.new(weights.size) do |c|
-        row = weights[c]
-        score = bias[c]
-        i = 0
-        while i < indices.size
-          score += row[indices[i]] * counts[i]
-          i += 1
-        end
-        score
-      end
-      max_score = scores.max
-      exps = scores.map { |score| Math.exp(score - max_score) }
-      sum = exps.sum.to_f
-      exps.map { |value| value / sum }
-    end
+    # Turns word counts into the values the model is trained and scored on.
+    # :counts keeps raw counts (2.7.2 behavior). :log_normalized takes
+    # log(1 + count) and scales the document vector to length 1.
+    # @rbs (Hash[Symbol, Integer]) -> Hash[Symbol, Numeric]
+    def scale_features(features)
+      return features if @feature_scaling == :counts
 
-    # @rbs (Hash[Symbol, untyped], Array[Integer], Array[Integer], Integer, Array[Float]) -> void
-    def update_sample_weights(problem, indices, counts, true_category, probs)
-      weights = problem[:weights]
-      bias = problem[:bias]
-      learning_rate = @learning_rate
-      regularization = @regularization
-      weights.each_with_index do |row, c|
-        error = probs[c] - (c == true_category ? 1.0 : 0.0)
-        bias[c] -= learning_rate * error
-        i = 0
-        while i < indices.size
-          word = indices[i]
-          row[word] -= learning_rate * ((error * counts[i]) + (regularization * row[word]))
-          i += 1
-        end
-      end
-    end
-
-    # @rbs (Hash[Symbol, untyped]) -> Float
-    def l2_penalty(problem)
-      penalty = 0.0
-      problem[:penalty_order].each_with_index do |order, c|
-        row = problem[:weights][c]
-        order.each { |word| penalty += 0.5 * @regularization * row[word] * row[word] }
-      end
-      penalty
+      logs = features.transform_values { |count| Math.log(1 + count) }
+      norm = Math.sqrt(logs.each_value.sum { |value| value * value })
+      norm.zero? ? logs : logs.transform_values { |value| value / norm }
     end
 
     # Computes raw scores (logits) for each category.
+    # With :log_normalized scaling, words the model has no weights for are
+    # dropped before scaling, as they were absent from the training vectors.
     # @rbs (Hash[Symbol, Integer]) -> Hash[Symbol, Float]
     def compute_scores(features)
+      features = scale_features(features.select { |word, _| known_word?(word) }) unless @feature_scaling == :counts
       @categories.to_h do |cat|
         score = @bias[cat]
-        features.each { |word, count| score += (@weights[cat][word] || 0.0) * count }
+        features.each { |word, value| score += (@weights[cat][word] || 0.0) * value }
         [cat, score] #: [Symbol, Float]
       end
+    end
+
+    # @rbs (Symbol) -> bool
+    def known_word?(word)
+      @weights.each_value.any? { |cat_weights| cat_weights.key?(word) }
+    end
+
+    # @rbs (untyped) -> Symbol
+    def validate_feature_scaling(scaling)
+      symbol = scaling.to_s.to_sym
+      return symbol if FEATURE_SCALINGS.include?(symbol)
+
+      raise ArgumentError, "Unknown feature_scaling: #{scaling.inspect} (expected one of #{FEATURE_SCALINGS.join(', ')})"
     end
 
     # Applies softmax to convert scores to probabilities.
@@ -661,6 +647,8 @@ module Classifier
       @dirty = false
       @storage = nil
       @min_word_length = data['min_word_length'] || Classifier.config.min_word_length
+      # Models saved by 2.7.2 have no feature_scaling and were trained on raw counts.
+      @feature_scaling = validate_feature_scaling(data.fetch('feature_scaling', 'counts'))
     end
 
     def restore_weights_and_bias(data)

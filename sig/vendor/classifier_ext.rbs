@@ -1,0 +1,12 @@
+# Type stubs for the parts of the native extension (ext/classifier) used from typed code
+module Classifier
+  module Linalg
+    class Matrix
+      def self.alloc: (*untyped) -> Matrix
+      def to_a: () -> Array[Array[Float]]
+      def softmax_sgd_epoch: (Matrix bias, Array[Integer] offsets, Array[Integer] indices, Array[Numeric] values,
+                              Array[Integer] labels, Array[Integer] order, Float learning_rate,
+                              Float regularization) -> Float
+    end
+  end
+end
