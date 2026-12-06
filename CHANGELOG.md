@@ -62,6 +62,9 @@
   `probabilities` raise `NotFittedError` until you call `fit` after
   training. They do not fit automatically. `weights` and Marshal
   serialization still call `fit` when needed.
+- Note in the README `keywords` section that the `0.58` scores assume
+  a fitted corpus in which those three terms have equal document
+  frequency, so a reader can reproduce the example.
 
 ## 2.7.2 - 2026-11-30
 

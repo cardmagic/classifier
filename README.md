@@ -86,7 +86,12 @@ Then score any text against that vocabulary:
 # Score a raw string
 keywords "Ruby is a programming language"
 # => language:0.58 programming:0.58 ruby:0.58
+```
 
+The 0.58 scores assume a fitted corpus in which those three terms have
+equal document frequency, for example one document of this same sentence.
+
+```bash
 # Score a file
 keywords extract article.txt
 # => machine:0.58 network:0.47 neural:0.47 learning:0.47
