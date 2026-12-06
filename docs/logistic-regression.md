@@ -31,15 +31,16 @@ classifier.fitted?
 
 ```ruby
 classifier.probabilities("I love it!")
-# => {"Positive" => 0.7398506195705559, "Negative" => 0.26014938042944413}
+# => {"Positive" => 0.8022701467464625, "Negative" => 0.1977298532535375}
 ```
 
-The values sum to 1.0. Use `classifications` for the raw scores before the
-sigmoid:
+The values sum to 1.0. `fit` shuffles the training documents, so the last
+digits can differ from run to run. Use `classifications` for the raw scores
+before the softmax:
 
 ```ruby
 classifier.classifications("I love it!")
-# => {"Positive" => 0.5225961471158276, "Negative" => -0.5225961471158275}
+# => {"Positive" => 0.7002718354506408, "Negative" => -0.7002718354506409}
 ```
 
 ## Inspect the weights
@@ -48,8 +49,8 @@ classifier.classifications("I love it!")
 
 ```ruby
 classifier.weights("positive")
-# => {hate: -0.5225, terribl: -0.5225, aw: -0.5225, bad: -0.5225,
-#     love: 0.5225, amaz: 0.5225, great: 0.5225, wonder: 0.5225}
+# => {love: 0.7002, amaz: 0.7002, great: 0.7002, wonder: 0.7002,
+#     hate: -0.7002, terribl: -0.7002, aw: -0.7002, bad: -0.7002}
 ```
 
 The keys are Porter stems. The order runs by **absolute** value, so the terms
@@ -73,7 +74,9 @@ Classifier::LogisticRegression.new(
   :positive, :negative,
   learning_rate: 0.1,
   regularization: 0.01,
-  max_iterations: 100
+  max_iterations: 100,
+  tolerance: 1e-4,
+  feature_scaling: :log_normalized
 )
 ```
 
@@ -81,7 +84,28 @@ Classifier::LogisticRegression.new(
 |:--|:--|:--|
 | `learning_rate` | 0.1 | Step size per iteration. Raise it to train faster, lower it for stability |
 | `regularization` | 0.01 | L2 penalty. Raise it to reduce overfit |
-| `max_iterations` | 100 | Gradient descent iterations during `fit` |
+| `max_iterations` | 100 | Passes over the training data during `fit` |
+| `tolerance` | 1e-4 | `fit` stops early when the training loss changes by less than this between passes |
+| `feature_scaling` | `:log_normalized` | How word counts become features. See below |
+
+## Feature scaling
+
+With the default `:log_normalized`, each document becomes a vector of
+`log(1 + count)` values scaled to length 1. A long document then counts no
+more than a short one, and a word repeated many times does not swamp the
+others. Words the model never saw in training are left out before scaling.
+
+`feature_scaling: :counts` uses raw word counts, as classifier 2.7.2 did.
+Given the same options, training data, and random seed, it trains the same
+weights as 2.7.2.
+
+```ruby
+Classifier::LogisticRegression.new(:positive, :negative, feature_scaling: :counts)
+```
+
+A saved model keeps its `feature_scaling`. Models saved by 2.7.2 have none
+and load as `:counts`, so they score exactly as before, also after you train
+and `fit` them again.
 
 ## Categories
 

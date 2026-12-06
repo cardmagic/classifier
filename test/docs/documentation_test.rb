@@ -122,6 +122,26 @@ module Docs
       assert_equal magnitudes.sort.reverse, magnitudes
     end
 
+    def test_logistic_regression_documented_probabilities
+      classifier = untrained_logistic_regression
+      classifier.fit
+
+      assert_in_delta 0.8023, classifier.probabilities('I love it!')['Positive'], 0.001
+      assert_in_delta 0.7002, classifier.classifications('I love it!')['Positive'], 0.001
+      assert_in_delta 0.7002, classifier.weights('positive')[:love], 0.001
+    end
+
+    def test_logistic_regression_tuning_options
+      classifier = Classifier::LogisticRegression.new(
+        :positive, :negative,
+        learning_rate: 0.1, regularization: 0.01, max_iterations: 100, tolerance: 1e-4,
+        feature_scaling: :log_normalized
+      )
+
+      assert_equal :log_normalized, classifier.feature_scaling
+      assert_equal :counts, Classifier::LogisticRegression.new(:positive, :negative, feature_scaling: :counts).feature_scaling
+    end
+
     def test_logistic_regression_weights_limit_caps_the_count
       classifier = untrained_logistic_regression
       classifier.fit
