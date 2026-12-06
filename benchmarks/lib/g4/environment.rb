@@ -7,15 +7,19 @@ module G4
   module Environment
     module_function
 
-    def capture(seed:, classifier_source:)
-      { date: Time.now.utc.iso8601, seed: seed,
-        ruby: RUBY_DESCRIPTION,
-        **classifier(classifier_source),
-        fast_stemmer_gem: Gem.loaded_specs['fast-stemmer']&.version&.to_s,
-        lsi_backend: Classifier::LSI.backend.to_s,
-        os: os_name, cpu: cpu_model, cpus: Etc.nprocessors,
-        script_git_sha: git('rev-parse', 'HEAD'),
-        script_tree_clean: git('status', '--porcelain', '--', __dir__.sub(%r{/lib/g4\z}, '')).empty? }
+    # +tokenizer+ is recorded only when --tokenizer was given, so a run
+    # without it writes the same keys as before.
+    def capture(seed:, classifier_source:, tokenizer: nil)
+      env = { date: Time.now.utc.iso8601, seed: seed,
+              ruby: RUBY_DESCRIPTION,
+              **classifier(classifier_source),
+              fast_stemmer_gem: Gem.loaded_specs['fast-stemmer']&.version&.to_s,
+              lsi_backend: Classifier::LSI.backend.to_s,
+              os: os_name, cpu: cpu_model, cpus: Etc.nprocessors,
+              script_git_sha: git('rev-parse', 'HEAD'),
+              script_tree_clean: git('status', '--porcelain', '--', __dir__.sub(%r{/lib/g4\z}, '')).empty? }
+      env[:tokenizer] = tokenizer if tokenizer
+      env
     end
 
     def classifier(source)

@@ -8,12 +8,15 @@ module G4
   # test set exactly once per reported run. Nothing is scored on rows
   # the model was trained on.
   class Runner
-    def initialize(seed:, lsi_train_cap:, cv_folds:, peak_memory: PeakMemory.new, models: Models::ALL)
+    # +model_options+ are extra constructor keywords for every model (the
+    # tokenizer: from --tokenizer); empty by default.
+    def initialize(seed:, lsi_train_cap:, cv_folds:, peak_memory: PeakMemory.new, models: Models::ALL, model_options: {}) # rubocop:disable Metrics/ParameterLists
       @seed = seed
       @lsi_train_cap = lsi_train_cap
       @cv_folds = cv_folds
       @peak_memory = peak_memory
       @models = models
+      @model_options = model_options
     end
 
     # Returns one result hash per algorithm for the dataset.
@@ -31,7 +34,7 @@ module G4
     def lsi_scaling(train, sizes)
       sizes.map do |size|
         rows = Split.stratified_sample(train, size: size, seed: @seed)
-        model = Models::LSI.new(nil, @seed)
+        model = Models::LSI.new(nil, @seed, **@model_options)
         warn "LSI scaling: #{rows.size} documents"
         { documents: rows.size, train_seconds: timed { model.train(rows) } }
       end
@@ -41,7 +44,7 @@ module G4
 
     def evaluate(name, labels, train, test)
       train = capped(name, train)
-      model = @models.fetch(name).new(labels, @seed)
+      model = @models.fetch(name).new(labels, @seed, **@model_options)
       memory = nil
       train_seconds = timed { memory = @peak_memory.measure { model.train(train) } }
       predicted = nil
