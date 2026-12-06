@@ -5,6 +5,30 @@
 - **Breaking:** require Ruby 3.2 or newer. The gem no longer installs
   on Ruby 3.1. Callers still on 3.1 should upgrade Ruby, or stay on
   classifier 2.7.2 until they can.
+- **Breaking:** `Classifier::LogisticRegression` now trains and scores on
+  log-normalized features by default: each document becomes a vector of
+  `log(1 + count)` values scaled to length 1. `classify`, `probabilities`,
+  `classifications`, and `weights` return different values than 2.7.2 for
+  the same training data. Callers who need the 2.7.2 results must create
+  the classifier with `feature_scaling: :counts`, which trains the same
+  weights as 2.7.2 for the same options, data, and random seed:
+
+  ```ruby
+  Classifier::LogisticRegression.new(:spam, :ham, feature_scaling: :counts)
+  ```
+
+  `to_json` and Marshal save `feature_scaling`. Models saved by 2.7.2 load
+  as `:counts` and score exactly as before, also when trained and fitted
+  again. Loading an unknown `feature_scaling` raises `ArgumentError`. The
+  default `learning_rate`, `regularization`, `max_iterations`, and
+  `tolerance` are unchanged. On the G4 benchmarks, 20 Newsgroups accuracy
+  rose from 0.5956 to 0.7962 and macro-F1 from 0.5781 to 0.7889; SMS Spam
+  accuracy went from 0.9749 to 0.9767 and spam F1 from 0.8971 to 0.9044.
+- `Classifier::LogisticRegression#fit` is much faster. With the native
+  extension each training pass runs in C; without it, `fit` still avoids
+  the per-word hash lookups of 2.7.2. Training on the 11,314 20 Newsgroups
+  posts took 16.77 s with the native extension and 396.49 s without it,
+  against 1,834.88 s with 2.7.2.
 - **Breaking:** `Classifier::LSI#classify`, `#vote`, and
   `#classify_with_confidence` now vote with the 3 indexed items nearest
   by cosine similarity (`Classifier::LSI::DEFAULT_VOTE_NEIGHBORS`).

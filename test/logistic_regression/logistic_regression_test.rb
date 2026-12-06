@@ -594,4 +594,148 @@ class LogisticRegressionTest < Minitest::Test
     assert_respond_to @classifier, :train_invalid
     refute_respond_to @classifier, :invalid_method
   end
+
+  # Feature scaling (#215)
+
+  def train_topics(**options)
+    classifier = Classifier::LogisticRegression.new(:sports, :tech, :food, **options)
+    classifier.train(sports: ['the team won the game in overtime', 'goal goal goal by the striker',
+                              'coach praised the players'],
+                     tech: ['new laptop chip runs faster', 'the software update fixes bugs',
+                            'phone battery and chip benchmarks'],
+                     food: ['fresh pasta with tomato sauce', 'bake the bread and slice cheese',
+                            'tomato soup recipe with bread'])
+    Kernel.srand(1234)
+    classifier.fit
+  end
+
+  def with_lsi_backend(backend)
+    previous = Classifier::LSI.backend
+    Classifier::LSI.backend = backend
+    yield
+  ensure
+    Classifier::LSI.backend = previous
+  end
+
+  def test_default_feature_scaling_is_log_normalized
+    assert_equal :log_normalized, @classifier.feature_scaling
+    assert_equal 'log_normalized', @classifier.as_json[:feature_scaling]
+  end
+
+  def test_feature_scaling_accepts_strings
+    classifier = Classifier::LogisticRegression.new(:a, :b, feature_scaling: 'counts')
+
+    assert_equal :counts, classifier.feature_scaling
+  end
+
+  def test_unknown_feature_scaling_raises
+    assert_raises(ArgumentError) { Classifier::LogisticRegression.new(:a, :b, feature_scaling: :tfidf) }
+  end
+
+  # Values from classifier 2.7.2 (master at 0f579f6) for the same data and seed.
+  def test_counts_scaling_matches_released_gem
+    classifier = train_topics(feature_scaling: :counts)
+    probs = classifier.probabilities('chip game bread unknownword')
+
+    assert_in_delta 0.05370638916119209, classifier.as_json[:bias]['Sports'], 1e-12
+    assert_in_delta(-0.09190738042080106, classifier.as_json[:bias]['Food'], 1e-12)
+    assert_in_delta 1.1817355205255553, classifier.weights(:tech)[:chip], 1e-12
+    assert_in_delta 0.2222176935818237, probs['Sports'], 1e-12
+    assert_in_delta 0.42298514374553914, probs['Tech'], 1e-12
+    assert_in_delta 0.3547971626726371, probs['Food'], 1e-12
+  end
+
+  def test_log_normalized_scaling_classifies_topics
+    classifier = train_topics
+
+    assert_equal 'Tech', classifier.classify('chip benchmarks for the laptop')
+    assert_equal 'Food', classifier.classify('tomato bread')
+    assert_equal 'Sports', classifier.classify('the striker scored a goal')
+  end
+
+  def test_log_normalized_scoring_ignores_unknown_words
+    classifier = train_topics
+
+    assert_equal classifier.probabilities('chip game'), classifier.probabilities('chip game zzzunseen qqqother')
+  end
+
+  def test_log_normalized_scoring_scales_counts
+    classifier = train_topics
+    once = classifier.classifications('tomato bread')
+    repeated = classifier.classifications('tomato tomato bread bread')
+
+    once.each { |category, score| assert_in_delta score, repeated[category], 1e-12 }
+  end
+
+  def test_native_and_ruby_training_match
+    skip 'native backend only' unless Classifier::LSI.native_available?
+
+    %i[log_normalized counts].each do |scaling|
+      native = train_topics(feature_scaling: scaling)
+      ruby = with_lsi_backend(:ruby) { train_topics(feature_scaling: scaling) }
+
+      assert_equal ruby.as_json[:weights], native.as_json[:weights]
+      assert_equal ruby.as_json[:bias], native.as_json[:bias]
+    end
+  end
+
+  def test_fit_with_empty_vocabulary
+    classifier = Classifier::LogisticRegression.new(:a, :b)
+    classifier.train(a: 'the', b: 'and')
+    classifier.fit
+
+    assert_predicate classifier, :fitted?
+    assert_in_delta 1.0, classifier.probabilities('anything').values.sum, 1e-12
+  end
+
+  def test_json_round_trip_keeps_feature_scaling
+    classifier = train_topics(feature_scaling: :counts)
+    loaded = Classifier::LogisticRegression.from_json(classifier.to_json)
+
+    assert_equal :counts, loaded.feature_scaling
+    assert_equal classifier.probabilities('chip bread'), loaded.probabilities('chip bread')
+  end
+
+  def test_json_without_feature_scaling_loads_as_counts
+    classifier = train_topics(feature_scaling: :counts)
+    data = JSON.parse(classifier.to_json)
+    data.delete('feature_scaling')
+    loaded = Classifier::LogisticRegression.from_json(data)
+
+    assert_equal :counts, loaded.feature_scaling
+    assert_equal classifier.probabilities('chip bread'), loaded.probabilities('chip bread')
+  end
+
+  def test_json_with_unknown_feature_scaling_raises
+    data = JSON.parse(train_topics.to_json).merge('feature_scaling' => 'bogus')
+
+    assert_raises(ArgumentError) { Classifier::LogisticRegression.from_json(data) }
+  end
+
+  def test_refit_keeps_feature_scaling
+    data = JSON.parse(train_topics(feature_scaling: :counts).to_json)
+    data.delete('feature_scaling')
+    loaded = Classifier::LogisticRegression.from_json(data)
+    loaded.train(food: 'cheese and bread')
+    loaded.fit
+
+    assert_equal :counts, loaded.feature_scaling
+  end
+
+  def test_marshal_round_trip_keeps_feature_scaling
+    classifier = train_topics
+    loaded = Marshal.load(Marshal.dump(classifier))
+
+    assert_equal :log_normalized, loaded.feature_scaling
+    assert_equal classifier.probabilities('chip bread'), loaded.probabilities('chip bread')
+  end
+
+  def test_marshal_data_without_feature_scaling_loads_as_counts
+    classifier = train_topics(feature_scaling: :counts)
+    loaded = Classifier::LogisticRegression.allocate
+    loaded.marshal_load(classifier.marshal_dump.first(10))
+
+    assert_equal :counts, loaded.feature_scaling
+    assert_equal classifier.probabilities('chip bread'), loaded.probabilities('chip bread')
+  end
 end

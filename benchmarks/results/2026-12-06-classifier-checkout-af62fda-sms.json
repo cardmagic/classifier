@@ -1,0 +1,144 @@
+{
+  "environment": {
+    "date": "2026-12-06T16:11:52Z",
+    "seed": 42,
+    "ruby": "ruby 3.3.14 (2026-11-19 revision f4c37f481b) [x86_64-linux]",
+    "classifier_source": "checkout",
+    "classifier_gem": "2.7.2",
+    "classifier_gem_path": "/workspace/classifier-215",
+    "fast_stemmer_gem": "1.0.2",
+    "lsi_backend": "native",
+    "os": "Debian GNU/Linux 13 (trixie), Linux 6.12.113+ x86_64",
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "cpus": 8,
+    "script_git_sha": "af62fdaa5270db7b3bc77a0929a4fb8b82438dd7",
+    "script_tree_clean": true,
+    "total_seconds": 1.7838298849965213
+  },
+  "options": {
+    "seed": 42,
+    "datasets": [
+      "sms"
+    ],
+    "algorithms": [
+      "logistic_regression"
+    ],
+    "lsi_train_cap": 500,
+    "lsi_scaling": [
+
+    ],
+    "cv_folds": 5,
+    "classifier_source": "checkout"
+  },
+  "datasets": [
+    {
+      "name": "sms_spam",
+      "archive_sha256": "1587ea43e58e82b14ff1f5425c88e17f8496bfcdb67a583dbff9eefaf9963ce3",
+      "source": "https://archive.ics.uci.edu/static/public/228/sms+spam+collection.zip",
+      "split": "stratified 80/20, seed 42",
+      "train_size": 4460,
+      "test_size": 1114,
+      "duplicate_texts_across_split": 110,
+      "lsi_full_matrix": false,
+      "results": [
+        {
+          "algorithm": "logistic_regression",
+          "test": {
+            "accuracy": 0.9766606822262118,
+            "macro_f1": 0.945559665584025,
+            "per_class": {
+              "ham": {
+                "precision": 0.9737638748738647,
+                "recall": 1.0,
+                "f1": 0.9867075664621676,
+                "support": 965
+              },
+              "spam": {
+                "precision": 1.0,
+                "recall": 0.825503355704698,
+                "f1": 0.9044117647058824,
+                "support": 149
+              }
+            },
+            "confusion": {
+              "ham": {
+                "ham": 965,
+                "spam": 0,
+                "(none)": 0
+              },
+              "spam": {
+                "ham": 26,
+                "spam": 123,
+                "(none)": 0
+              }
+            },
+            "unclassified": 0,
+            "train_size": 4460,
+            "test_size": 1114,
+            "train_seconds": 0.3037553020112682,
+            "predict_seconds_per_item": 4.918436624617207e-05,
+            "start_rss_bytes": 29982720,
+            "peak_rss_bytes": 46301184,
+            "peak_rss_since": "training_start"
+          },
+          "cross_validation": {
+            "folds": 5,
+            "accuracy": {
+              "mean": 0.9813906197831497,
+              "sd": 0.005800863112276141,
+              "values": [
+                0.9876819708846585,
+                0.9764837625979843,
+                0.976457399103139,
+                0.978675645342312,
+                0.9876543209876543
+              ]
+            },
+            "macro_f1": {
+              "mean": 0.9572260035495155,
+              "sd": 0.014053443891766486,
+              "values": [
+                0.9726534986985147,
+                0.9453540925422454,
+                0.9453455293448292,
+                0.9505429495438171,
+                0.9722339476181707
+              ]
+            },
+            "per_class_f1": {
+              "ham": {
+                "mean": 0.9893752091358652,
+                "sd": 0.0032816295463391027,
+                "values": [
+                  0.9929260450160772,
+                  0.986598596043395,
+                  0.9865814696485624,
+                  0.9878438899552142,
+                  0.9929260450160772
+                ]
+              },
+              "spam": {
+                "mean": 0.9250767979631658,
+                "sd": 0.02482551996471119,
+                "values": [
+                  0.9523809523809523,
+                  0.9041095890410958,
+                  0.9041095890410958,
+                  0.91324200913242,
+                  0.9515418502202644
+                ]
+              }
+            },
+            "train_size": [
+              3567,
+              3567,
+              3568,
+              3569,
+              3569
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

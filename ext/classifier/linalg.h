@@ -53,6 +53,7 @@ void jacobi_svd(CMatrix *a, CMatrix **u, CMatrix **v, CVector **s);
 /* Incremental SVD functions */
 void Init_incremental_svd(void);
 void Init_eigen(void);
+void Init_logistic(void);
 CMatrix *cmatrix_extend_column(CMatrix *m, CVector *col);
 CMatrix *cmatrix_vstack(CMatrix *top, CMatrix *bottom);
 CVector *cvector_subtract(CVector *a, CVector *b);

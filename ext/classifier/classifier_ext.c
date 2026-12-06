@@ -24,4 +24,5 @@ void Init_classifier_ext(void)
     Init_svd();
     Init_incremental_svd();
     Init_eigen();
+    Init_logistic();
 }

@@ -193,4 +193,43 @@ class NativeExtTest < Minitest::Test
 
     assert_equal m.to_a, loaded.to_a
   end
+
+  # softmax_sgd_epoch (LogisticRegression training)
+
+  def sgd_inputs
+    weights = Classifier::Linalg::Matrix.alloc([[0.0, 0.0], [0.0, 0.0]])
+    bias = Classifier::Linalg::Matrix.alloc([[0.0, 0.0]])
+    [weights, bias, [0, 1, 2], [0, 1], [1.0, 2.0], [0, 1], [1, 0]]
+  end
+
+  def test_softmax_sgd_epoch_updates_in_place
+    weights, bias, *rest = sgd_inputs
+    loss = weights.softmax_sgd_epoch(bias, *rest, 0.5, 0.0)
+
+    # Sample 1 (label 1) sees zero weights; sample 0 (label 0) then sees bias [-0.25, 0.25].
+    assert_in_delta Math.log(2) + Math.log(1 + Math.exp(0.5)), loss, 1e-12
+    assert_operator weights[1, 1], :>, 0.0
+    assert_operator weights[0, 0], :>, 0.0
+    assert_in_delta 0.0, bias.to_a.first.sum, 1e-12
+  end
+
+  def test_softmax_sgd_epoch_rejects_bad_indices
+    weights, bias, offsets, _indices, values, labels, order = sgd_inputs
+
+    assert_raises(ArgumentError) { weights.softmax_sgd_epoch(bias, offsets, [0, 5], values, labels, order, 0.1, 0.0) }
+    assert_raises(ArgumentError) { weights.softmax_sgd_epoch(bias, offsets, [0, 1], values, [0, 2], order, 0.1, 0.0) }
+    assert_raises(ArgumentError) { weights.softmax_sgd_epoch(bias, [0, 2, 1], [0, 1], values, labels, order, 0.1, 0.0) }
+    assert_raises(ArgumentError) { weights.softmax_sgd_epoch(bias, offsets, [0, 1], [1.0], labels, order, 0.1, 0.0) }
+    assert_raises(ArgumentError) { weights.softmax_sgd_epoch(bias, offsets, [0, 1], values, labels, [0], 0.1, 0.0) }
+    assert_equal [[0.0, 0.0], [0.0, 0.0]], weights.to_a
+  end
+
+  def test_softmax_sgd_epoch_rejects_wrong_bias
+    weights, _bias, *rest = sgd_inputs
+
+    assert_raises(ArgumentError) do
+      weights.softmax_sgd_epoch(Classifier::Linalg::Matrix.alloc([[0.0, 0.0, 0.0]]), *rest, 0.1, 0.0)
+    end
+    assert_raises(TypeError) { weights.softmax_sgd_epoch([0.0, 0.0], *rest, 0.1, 0.0) }
+  end
 end
