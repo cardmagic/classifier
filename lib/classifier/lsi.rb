@@ -912,17 +912,32 @@ module Classifier
       votes
     end
 
-    # Items that vote under :nearest, most similar first. Like the :sum rule,
+    # Items that vote under :nearest, most similar first, with their cosine
+    # similarity. Cosine scores equal to 9 decimal places (as in a rank-1
+    # index, where every item points the same way) are ordered by raw
+    # similarity, so float noise does not pick the winner. Like the :sum rule,
     # a cutoff window that rounds to zero items uses the whole index, and a
     # one-item index (which build_index leaves without vectors) returns that
     # item with similarity 1.0.
     # @rbs (String, Float) ?{ (String) -> String } -> Array[[untyped, Float]]
     def nearest_items_unlocked(doc, cutoff, &)
       return proximity_array_for_content_unlocked(doc, &) if @items.size == 1
+      return [] if needs_rebuild_unlocked?
 
       window = (@items.size * cutoff).round
       window = @items.size if window.zero?
-      proximity_norms_for_content_unlocked(doc, &).first([window, @vote_neighbors].min)
+      query = node_for_content_unlocked(doc, &)
+      scored = @items.map do |item, node|
+        [item, dot_product(query.search_norm, node.search_norm), dot_product(query.search_vector, node.search_vector)]
+      end
+      scored.sort_by { |_, cosine, raw| [-cosine.round(9), -raw] }
+            .first([window, @vote_neighbors].min)
+            .map { |item, cosine, _| [item, cosine] }
+    end
+
+    # @rbs (untyped, untyped) -> Float
+    def dot_product(left, right)
+      self.class.native_available? ? left * right : (Matrix[left] * right)[0]
     end
 
     # The vote in 2.7.2 and earlier: raw similarity summed over the whole cutoff window.
