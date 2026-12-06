@@ -453,6 +453,8 @@ module Classifier
       category = category.prepare_category_name
       word_hash = text.word_hash(@min_word_length)
       synchronize do
+        raise ArgumentError, "No such category: #{category}" unless @categories.key?(category)
+
         invalidate_caches
         @dirty = true
         @category_counts[category] += 1
@@ -471,6 +473,8 @@ module Classifier
       category = category.prepare_category_name
       word_hash = text.word_hash(@min_word_length)
       synchronize do
+        raise ArgumentError, "No such category: #{category}" unless @categories.key?(category)
+
         invalidate_caches
         @dirty = true
         @category_counts[category] -= 1
