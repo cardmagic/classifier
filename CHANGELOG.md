@@ -17,8 +17,8 @@
   `Classifier::LSI.new(vote: :sum)` to keep the old rule, or
   `vote_neighbors: 10` to count more items. Both settings are saved by
   `to_json`; an index saved by 2.7.2 loads with the new rule. On the G4
-  benchmarks (full training splits), SMS spam F1 rose from 0.3388 to 0.8029
-  and 20 Newsgroups accuracy from 0.2616 to __NG_ACC__.
+  benchmarks, on the full SMS Spam training split, spam F1 rose from 0.3388
+  to 0.8029.
 - Fix `Classifier::LSI` on the native backend so that `build_index` keeps
   the largest singular directions. The old native SVD did not converge, so
   it kept an arbitrary subspace. Native scores, `classify` results,
