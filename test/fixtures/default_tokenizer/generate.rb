@@ -34,35 +34,35 @@ module DefaultTokenizerFixtures # rubocop:disable Metrics/ModuleLength
     File.binwrite(File.join(DIR, name), content)
   end
 
-  def bayes
-    classifier = Classifier::Bayes.new(*CATEGORIES)
+  def bayes(**options)
+    classifier = Classifier::Bayes.new(*CATEGORIES, **options)
     TRAINING.each { |category, texts| texts.each { |text| classifier.train(category, text) } }
     classifier
   end
 
-  def logistic_regression
-    classifier = Classifier::LogisticRegression.new(*CATEGORIES)
+  def logistic_regression(**options)
+    classifier = Classifier::LogisticRegression.new(*CATEGORIES, **options)
     TRAINING.each { |category, texts| texts.each { |text| classifier.train(category, text) } }
     Kernel.srand(SEED)
     classifier.fit
     classifier
   end
 
-  def lsi
-    lsi = Classifier::LSI.new(auto_rebuild: false)
+  def lsi(**options)
+    lsi = Classifier::LSI.new(auto_rebuild: false, **options)
     TRAINING.each { |category, texts| texts.each { |text| lsi.add_item(text, category) } }
     lsi.build_index
     lsi
   end
 
-  def knn
-    knn = Classifier::KNN.new(k: 3)
+  def knn(**options)
+    knn = Classifier::KNN.new(k: 3, **options)
     TRAINING.each { |category, texts| knn.add(category => texts) }
     knn
   end
 
-  def tfidf
-    Classifier::TFIDF.new.tap { |t| t.fit(TRAINING.values.flatten) }
+  def tfidf(**options)
+    Classifier::TFIDF.new(**options).tap { |t| t.fit(TRAINING.values.flatten) }
   end
 
   def scores(models)
@@ -136,4 +136,4 @@ module DefaultTokenizerFixtures # rubocop:disable Metrics/ModuleLength
   end
 end
 
-DefaultTokenizerFixtures.public_send(ARGV.fetch(0))
+DefaultTokenizerFixtures.public_send(ARGV.fetch(0)) if $PROGRAM_NAME == __FILE__
