@@ -344,6 +344,85 @@ module Docs
                    Classifier::Storage::Base.instance_methods(false).sort
     end
 
+    def test_custom_storage_example
+      doc = File.read(File.expand_path('../../docs/persistence.md', __dir__))
+
+      refute_match(/write\(key, data\)/, doc)
+      refute_match(/read\(key\)/, doc)
+      refute_match(/exists\?\(key\)/, doc)
+      refute_match(/delete\(key\)/, doc)
+      assert_match(/`write\(data\)`/, doc)
+
+      source = doc.scan(/```ruby\n(.*?)```/m).flatten.find do |body|
+        body.match?(/class RedisStorage/)
+      end
+
+      refute_nil source, 'RedisStorage example is missing'
+
+      sandbox = Module.new
+      sandbox.module_eval(source, 'docs/persistence.md')
+      storage = sandbox.const_get(:RedisStorage).new(
+        redis: redis_double,
+        key: 'classifier:spam_filter'
+      )
+
+      classifier = Classifier::Bayes.new(:spam, :ham)
+      classifier.train(spam: 'cheap pills', ham: 'meeting tomorrow')
+      classifier.storage = storage
+      classifier.save
+
+      loaded = Classifier::Bayes.load(storage: storage)
+
+      assert_equal 'Spam', loaded.classify('pills')
+      assert_predicate storage, :exists?
+
+      storage.delete
+
+      refute_predicate storage, :exists?
+      assert_nil storage.read
+    end
+
+    def test_reload_raises_when_dirty_and_reload_bang_discards
+      storage = Classifier::Storage::Memory.new
+      classifier = Classifier::Bayes.new(:spam, :ham)
+      classifier.train(spam: 'cheap pills', ham: 'meeting tomorrow')
+      classifier.storage = storage
+      classifier.save
+      classifier.add_category(:promo)
+      classifier.train(promo: 'flash sale')
+
+      assert_raises(Classifier::UnsavedChangesError) { classifier.reload }
+      assert_includes classifier.categories, 'Promo'
+      assert_predicate classifier, :dirty?
+
+      classifier.reload!
+
+      assert_equal %w[Spam Ham], classifier.categories
+      refute_predicate classifier, :dirty?
+    end
+
+    def test_reload_and_reload_bang_raise_when_storage_is_empty
+      classifier = Classifier::Bayes.new(:spam, :ham)
+      classifier.storage = Classifier::Storage::Memory.new
+
+      assert_raises(Classifier::StorageError) { classifier.reload }
+      assert_raises(Classifier::StorageError) { classifier.reload! }
+    end
+
+    def test_reload_docs_match_the_api
+      persistence = File.read(File.expand_path('../../docs/persistence.md', __dir__))
+      configuration = File.read(File.expand_path('../../docs/configuration.md', __dir__))
+
+      assert_match(/`reload` reads the stored model again/, persistence)
+      assert_match(/raises `Classifier::UnsavedChangesError`/, persistence)
+      assert_match(/`reload!` discards unsaved changes/, persistence)
+      assert_match(/Both raise\s+`Classifier::StorageError`/, persistence)
+      refute_match(/`reload` discards unsaved changes/, persistence)
+
+      assert_match(/`Classifier::UnsavedChangesError` \| `reload` would discard/, configuration)
+      refute_match(/`reload!` would discard unsaved changes/, configuration)
+    end
+
     def test_marshal_round_trip
       restored = Marshal.load(Marshal.dump(trained_bayes))
 
@@ -389,6 +468,30 @@ module Docs
     end
 
     private
+
+    def redis_double
+      Class.new do
+        def initialize
+          @store = {}
+        end
+
+        def set(key, data)
+          @store[key] = data
+        end
+
+        def get(key)
+          @store[key]
+        end
+
+        def exists?(key)
+          @store.key?(key)
+        end
+
+        def del(key)
+          @store.delete(key)
+        end
+      end.new
+    end
 
     def trained_bayes
       classifier = Classifier::Bayes.new(:spam, :ham)

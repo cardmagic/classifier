@@ -87,7 +87,7 @@ Every error inherits from `Classifier::Error`.
 | Error | Raised when |
 |:--|:--|
 | `Classifier::NotFittedError` | A model is used before its fit. Logistic regression and TF-IDF |
-| `Classifier::UnsavedChangesError` | `reload!` would discard unsaved changes |
+| `Classifier::UnsavedChangesError` | `reload` would discard unsaved changes |
 | `Classifier::StorageError` | A storage backend operation fails |
 
 ```ruby

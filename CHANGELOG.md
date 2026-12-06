@@ -33,6 +33,17 @@
   memory, and all 11,314 20 Newsgroups training posts took 41 minutes with
   4.3 GB. Incremental mode and the pure Ruby backend keep the old dense
   path.
+- Fix the custom storage contract in `docs/persistence.md`. The
+  example used `write(key, data)`, `read(key)`, `exists?(key)`,
+  and `delete(key)`, which raises `ArgumentError` on `save`. The
+  real API is `write(data)`, `read`, `exists?`, and `delete`, with
+  the key chosen at initialize.
+- Fix `reload` and `reload!` in `docs/persistence.md` and the
+  `UnsavedChangesError` row in `docs/configuration.md`. `reload`
+  raises `UnsavedChangesError` when the model is dirty and leaves
+  those changes in place. `reload!` discards them. Both raise
+  `StorageError` when no stored model exists. The docs had the
+  two methods backwards and pinned the dirty error on `reload!`.
 
 ## 2.7.2 - 2026-11-30
 
