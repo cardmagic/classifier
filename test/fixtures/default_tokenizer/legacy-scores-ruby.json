@@ -1,0 +1,1778 @@
+{
+  "json": {
+    "bayes": [
+      {
+        "classify": "Spam",
+        "classifications": [
+          [
+            "Spam",
+            -15.303111640459539
+          ],
+          [
+            "Ham",
+            -18.360010587036726
+          ],
+          [
+            "Sports",
+            -19.05315776759667
+          ]
+        ]
+      },
+      {
+        "classify": "Ham",
+        "classifications": [
+          [
+            "Spam",
+            -19.397456202681642
+          ],
+          [
+            "Ham",
+            -16.280569045356888
+          ],
+          [
+            "Sports",
+            -18.360010587036726
+          ]
+        ]
+      },
+      {
+        "classify": "Sports",
+        "classifications": [
+          [
+            "Spam",
+            -14.822745224178258
+          ],
+          [
+            "Ham",
+            -14.564521397864528
+          ],
+          [
+            "Sports",
+            -12.485079856184694
+          ]
+        ]
+      },
+      {
+        "classify": "Spam",
+        "classifications": [
+          [
+            "Spam",
+            -12.337838574390258
+          ],
+          [
+            "Ham",
+            -14.564521397864528
+          ],
+          [
+            "Sports",
+            -14.564521397864528
+          ]
+        ]
+      },
+      {
+        "classify": "Ham",
+        "classifications": [
+          [
+            "Spam",
+            -23.972167181185025
+          ],
+          [
+            "Ham",
+            -23.54179413732881
+          ],
+          [
+            "Sports",
+            -23.54179413732881
+          ]
+        ]
+      },
+      {
+        "classify": "Ham",
+        "classifications": [
+          [
+            "Spam",
+            -5.673323267171493
+          ],
+          [
+            "Ham",
+            -5.58724865840025
+          ],
+          [
+            "Sports",
+            -5.58724865840025
+          ]
+        ]
+      },
+      {
+        "classify": "Ham",
+        "classifications": [
+          [
+            "Spam",
+            -10.248034245674875
+          ],
+          [
+            "Ham",
+            -10.075885028132388
+          ],
+          [
+            "Sports",
+            -10.075885028132388
+          ]
+        ]
+      },
+      {
+        "classify": "Spam",
+        "classifications": [
+          [
+            "Spam",
+            -1.0986122886681098
+          ],
+          [
+            "Ham",
+            -1.0986122886681098
+          ],
+          [
+            "Sports",
+            -1.0986122886681098
+          ]
+        ]
+      }
+    ],
+    "logistic_regression": [
+      {
+        "classify": "Spam",
+        "classifications": [
+          [
+            "Spam",
+            2.796383508441871
+          ],
+          [
+            "Ham",
+            -1.0896756573548527
+          ],
+          [
+            "Sports",
+            -1.706707851087018
+          ]
+        ],
+        "probabilities": [
+          [
+            "Spam",
+            0.9693672350131559
+          ],
+          [
+            "Ham",
+            0.019897306241113497
+          ],
+          [
+            "Sports",
+            0.010735458745730498
+          ]
+        ]
+      },
+      {
+        "classify": "Ham",
+        "classifications": [
+          [
+            "Spam",
+            -1.5156605437299646
+          ],
+          [
+            "Ham",
+            1.879932411617566
+          ],
+          [
+            "Sports",
+            -0.36427186788760146
+          ]
+        ],
+        "probabilities": [
+          [
+            "Spam",
+            0.02941616057212599
+          ],
+          [
+            "Ham",
+            0.877552829422455
+          ],
+          [
+            "Sports",
+            0.09303101000541901
+          ]
+        ]
+      },
+      {
+        "classify": "Sports",
+        "classifications": [
+          [
+            "Spam",
+            -1.0563681222398995
+          ],
+          [
+            "Ham",
+            -0.39713482505169756
+          ],
+          [
+            "Sports",
+            1.4535029472915966
+          ]
+        ],
+        "probabilities": [
+          [
+            "Spam",
+            0.0656312110370918
+          ],
+          [
+            "Ham",
+            0.12688544328267506
+          ],
+          [
+            "Sports",
+            0.8074833456802331
+          ]
+        ]
+      },
+      {
+        "classify": "Spam",
+        "classifications": [
+          [
+            "Spam",
+            0.742957293256753
+          ],
+          [
+            "Ham",
+            -0.31037592300417843
+          ],
+          [
+            "Sports",
+            -0.4325813702525748
+          ]
+        ],
+        "probabilities": [
+          [
+            "Spam",
+            0.6033452060982588
+          ],
+          [
+            "Ham",
+            0.21043068211049246
+          ],
+          [
+            "Sports",
+            0.18622411179124873
+          ]
+        ]
+      },
+      {
+        "classify": "Ham",
+        "classifications": [
+          [
+            "Spam",
+            -0.4242397398283275
+          ],
+          [
+            "Ham",
+            0.28413797585536876
+          ],
+          [
+            "Sports",
+            0.14010176397295895
+          ]
+        ],
+        "probabilities": [
+          [
+            "Spam",
+            0.20881256704741555
+          ],
+          [
+            "Ham",
+            0.42403447330423627
+          ],
+          [
+            "Sports",
+            0.3671529596483482
+          ]
+        ]
+      },
+      {
+        "classify": "Ham",
+        "classifications": [
+          [
+            "Spam",
+            -0.4242397398283275
+          ],
+          [
+            "Ham",
+            0.28413797585536876
+          ],
+          [
+            "Sports",
+            0.14010176397295895
+          ]
+        ],
+        "probabilities": [
+          [
+            "Spam",
+            0.20881256704741555
+          ],
+          [
+            "Ham",
+            0.42403447330423627
+          ],
+          [
+            "Sports",
+            0.3671529596483482
+          ]
+        ]
+      },
+      {
+        "classify": "Ham",
+        "classifications": [
+          [
+            "Spam",
+            -0.4242397398283275
+          ],
+          [
+            "Ham",
+            0.28413797585536876
+          ],
+          [
+            "Sports",
+            0.14010176397295895
+          ]
+        ],
+        "probabilities": [
+          [
+            "Spam",
+            0.20881256704741555
+          ],
+          [
+            "Ham",
+            0.42403447330423627
+          ],
+          [
+            "Sports",
+            0.3671529596483482
+          ]
+        ]
+      },
+      {
+        "classify": "Ham",
+        "classifications": [
+          [
+            "Spam",
+            -0.4242397398283275
+          ],
+          [
+            "Ham",
+            0.28413797585536876
+          ],
+          [
+            "Sports",
+            0.14010176397295895
+          ]
+        ],
+        "probabilities": [
+          [
+            "Spam",
+            0.20881256704741555
+          ],
+          [
+            "Ham",
+            0.42403447330423627
+          ],
+          [
+            "Sports",
+            0.3671529596483482
+          ]
+        ]
+      }
+    ],
+    "lsi": [
+      {
+        "classify": "Spam",
+        "vote": [
+          [
+            "Spam",
+            1.4605934866804433
+          ]
+        ],
+        "confidence": [
+          "Spam",
+          1.0
+        ],
+        "search": [
+          "Buy viagra cheap pills now!!!",
+          "Cheap meds, no prescription needed",
+          "Season tickets for the home games are on sale"
+        ],
+        "find_related": [
+          "Buy viagra cheap pills now!!!",
+          "Cheap meds, no prescription needed",
+          "Season tickets for the home games are on sale"
+        ]
+      },
+      {
+        "classify": "Ham",
+        "vote": [
+          [
+            "Ham",
+            0.6136341647524625
+          ],
+          [
+            "Sports",
+            0.35556727356791856
+          ]
+        ],
+        "confidence": [
+          "Ham",
+          0.6331337743533335
+        ],
+        "search": [
+          "Can't make lunch; let's reschedule for Friday",
+          "Season tickets for the home games are on sale",
+          "Quarterly report attached, please review"
+        ],
+        "find_related": [
+          "Can't make lunch; let's reschedule for Friday",
+          "Season tickets for the home games are on sale",
+          "Quarterly report attached, please review"
+        ]
+      },
+      {
+        "classify": "Sports",
+        "vote": [
+          [
+            "Sports",
+            0.7071067811865476
+          ],
+          [
+            "Spam",
+            0.0
+          ]
+        ],
+        "confidence": [
+          "Sports",
+          1.0
+        ],
+        "search": [
+          "Goal! The striker scored twice before half-time",
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match"
+        ],
+        "find_related": [
+          "Goal! The striker scored twice before half-time",
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match"
+        ]
+      },
+      {
+        "classify": "Spam",
+        "vote": [
+          [
+            "Spam",
+            0.7094233438519149
+          ]
+        ],
+        "confidence": [
+          "Spam",
+          1.0
+        ],
+        "search": [
+          "FREE entry: win a brand-new car, text WIN to 80082",
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match"
+        ],
+        "find_related": [
+          "FREE entry: win a brand-new car, text WIN to 80082",
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match"
+        ]
+      },
+      {
+        "classify": "Spam",
+        "vote": [
+          [
+            "Spam",
+            0.0
+          ]
+        ],
+        "confidence": [
+          null,
+          null
+        ],
+        "search": [
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match",
+          "Goal! The striker scored twice before half-time"
+        ],
+        "find_related": [
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match",
+          "Goal! The striker scored twice before half-time"
+        ]
+      },
+      {
+        "classify": "Spam",
+        "vote": [
+          [
+            "Spam",
+            0.0
+          ]
+        ],
+        "confidence": [
+          null,
+          null
+        ],
+        "search": [
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match",
+          "Goal! The striker scored twice before half-time"
+        ],
+        "find_related": [
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match",
+          "Goal! The striker scored twice before half-time"
+        ]
+      },
+      {
+        "classify": "Spam",
+        "vote": [
+          [
+            "Spam",
+            0.0
+          ]
+        ],
+        "confidence": [
+          null,
+          null
+        ],
+        "search": [
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match",
+          "Goal! The striker scored twice before half-time"
+        ],
+        "find_related": [
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match",
+          "Goal! The striker scored twice before half-time"
+        ]
+      },
+      {
+        "classify": "Spam",
+        "vote": [
+          [
+            "Spam",
+            0.0
+          ]
+        ],
+        "confidence": [
+          null,
+          null
+        ],
+        "search": [
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match",
+          "Goal! The striker scored twice before half-time"
+        ],
+        "find_related": [
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match",
+          "Goal! The striker scored twice before half-time"
+        ]
+      }
+    ],
+    "knn": [
+      {
+        "classify": "Spam",
+        "category": "Spam",
+        "confidence": 0.6666666666666666,
+        "neighbors": [
+          [
+            "Buy viagra cheap pills now!!!",
+            "Spam",
+            0.6309297535714576
+          ],
+          [
+            "Cheap meds, no prescription needed",
+            "Spam",
+            0.6309297535714575
+          ],
+          [
+            "Season tickets for the home games are on sale",
+            "Sports",
+            0.0
+          ]
+        ],
+        "votes": [
+          [
+            "Spam",
+            2.0
+          ],
+          [
+            "Sports",
+            1.0
+          ]
+        ]
+      },
+      {
+        "classify": "Ham",
+        "category": "Ham",
+        "confidence": 0.6666666666666666,
+        "neighbors": [
+          [
+            "Can't make lunch; let's reschedule for Friday",
+            "Ham",
+            0.28259844489103636
+          ],
+          [
+            "Season tickets for the home games are on sale",
+            "Sports",
+            0.26304521317465
+          ],
+          [
+            "Quarterly report attached, please review",
+            "Ham",
+            0.21533827903669644
+          ]
+        ],
+        "votes": [
+          [
+            "Ham",
+            2.0
+          ],
+          [
+            "Sports",
+            1.0
+          ]
+        ]
+      },
+      {
+        "classify": "Sports",
+        "category": "Sports",
+        "confidence": 1.0,
+        "neighbors": [
+          [
+            "Goal! The striker scored twice before half-time",
+            "Sports",
+            0.7322308390107476
+          ],
+          [
+            "Season tickets for the home games are on sale",
+            "Sports",
+            0.0
+          ],
+          [
+            "Coach praised the players after the match",
+            "Sports",
+            0.0
+          ]
+        ],
+        "votes": [
+          [
+            "Sports",
+            3.0
+          ]
+        ]
+      },
+      {
+        "classify": "Sports",
+        "category": "Sports",
+        "confidence": 0.6666666666666666,
+        "neighbors": [
+          [
+            "FREE entry: win a brand-new car, text WIN to 80082",
+            "Spam",
+            0.8224943662337874
+          ],
+          [
+            "Season tickets for the home games are on sale",
+            "Sports",
+            0.0
+          ],
+          [
+            "Coach praised the players after the match",
+            "Sports",
+            0.0
+          ]
+        ],
+        "votes": [
+          [
+            "Spam",
+            1.0
+          ],
+          [
+            "Sports",
+            2.0
+          ]
+        ]
+      },
+      {
+        "classify": "Sports",
+        "category": "Sports",
+        "confidence": 1.0,
+        "neighbors": [
+          [
+            "Season tickets for the home games are on sale",
+            "Sports",
+            0.0
+          ],
+          [
+            "Coach praised the players after the match",
+            "Sports",
+            0.0
+          ],
+          [
+            "Goal! The striker scored twice before half-time",
+            "Sports",
+            0.0
+          ]
+        ],
+        "votes": [
+          [
+            "Sports",
+            3.0
+          ]
+        ]
+      },
+      {
+        "classify": "Sports",
+        "category": "Sports",
+        "confidence": 1.0,
+        "neighbors": [
+          [
+            "Season tickets for the home games are on sale",
+            "Sports",
+            0.0
+          ],
+          [
+            "Coach praised the players after the match",
+            "Sports",
+            0.0
+          ],
+          [
+            "Goal! The striker scored twice before half-time",
+            "Sports",
+            0.0
+          ]
+        ],
+        "votes": [
+          [
+            "Sports",
+            3.0
+          ]
+        ]
+      },
+      {
+        "classify": "Sports",
+        "category": "Sports",
+        "confidence": 1.0,
+        "neighbors": [
+          [
+            "Season tickets for the home games are on sale",
+            "Sports",
+            0.0
+          ],
+          [
+            "Coach praised the players after the match",
+            "Sports",
+            0.0
+          ],
+          [
+            "Goal! The striker scored twice before half-time",
+            "Sports",
+            0.0
+          ]
+        ],
+        "votes": [
+          [
+            "Sports",
+            3.0
+          ]
+        ]
+      },
+      {
+        "classify": "Sports",
+        "category": "Sports",
+        "confidence": 1.0,
+        "neighbors": [
+          [
+            "Season tickets for the home games are on sale",
+            "Sports",
+            0.0
+          ],
+          [
+            "Coach praised the players after the match",
+            "Sports",
+            0.0
+          ],
+          [
+            "Goal! The striker scored twice before half-time",
+            "Sports",
+            0.0
+          ]
+        ],
+        "votes": [
+          [
+            "Sports",
+            3.0
+          ]
+        ]
+      }
+    ],
+    "tfidf": [
+      [
+        [
+          "cheap",
+          0.5190584835624306
+        ],
+        [
+          "pill",
+          0.6043915496769748
+        ],
+        [
+          "bui",
+          0.6043915496769748
+        ]
+      ],
+      [
+        [
+          "report",
+          0.5172566287016166
+        ],
+        [
+          "for",
+          0.4442260012569211
+        ],
+        [
+          "meet",
+          0.5172566287016166
+        ],
+        [
+          "fridai",
+          0.5172566287016166
+        ]
+      ],
+      [
+        [
+          "striker",
+          0.5773502691896257
+        ],
+        [
+          "score",
+          0.5773502691896257
+        ],
+        [
+          "goal",
+          0.5773502691896257
+        ]
+      ],
+      [
+        [
+          "win",
+          0.5773502691896257
+        ],
+        [
+          "free",
+          0.5773502691896257
+        ],
+        [
+          "car",
+          0.5773502691896257
+        ]
+      ],
+      [],
+      [],
+      [],
+      []
+    ]
+  },
+  "marshal": {
+    "bayes": [
+      {
+        "classify": "Spam",
+        "classifications": [
+          [
+            "Spam",
+            -15.303111640459539
+          ],
+          [
+            "Ham",
+            -18.360010587036726
+          ],
+          [
+            "Sports",
+            -19.05315776759667
+          ]
+        ]
+      },
+      {
+        "classify": "Ham",
+        "classifications": [
+          [
+            "Spam",
+            -19.397456202681642
+          ],
+          [
+            "Ham",
+            -16.280569045356888
+          ],
+          [
+            "Sports",
+            -18.360010587036726
+          ]
+        ]
+      },
+      {
+        "classify": "Sports",
+        "classifications": [
+          [
+            "Spam",
+            -14.822745224178258
+          ],
+          [
+            "Ham",
+            -14.564521397864528
+          ],
+          [
+            "Sports",
+            -12.485079856184694
+          ]
+        ]
+      },
+      {
+        "classify": "Spam",
+        "classifications": [
+          [
+            "Spam",
+            -12.337838574390258
+          ],
+          [
+            "Ham",
+            -14.564521397864528
+          ],
+          [
+            "Sports",
+            -14.564521397864528
+          ]
+        ]
+      },
+      {
+        "classify": "Ham",
+        "classifications": [
+          [
+            "Spam",
+            -23.972167181185025
+          ],
+          [
+            "Ham",
+            -23.54179413732881
+          ],
+          [
+            "Sports",
+            -23.54179413732881
+          ]
+        ]
+      },
+      {
+        "classify": "Ham",
+        "classifications": [
+          [
+            "Spam",
+            -5.673323267171493
+          ],
+          [
+            "Ham",
+            -5.58724865840025
+          ],
+          [
+            "Sports",
+            -5.58724865840025
+          ]
+        ]
+      },
+      {
+        "classify": "Ham",
+        "classifications": [
+          [
+            "Spam",
+            -10.248034245674875
+          ],
+          [
+            "Ham",
+            -10.075885028132388
+          ],
+          [
+            "Sports",
+            -10.075885028132388
+          ]
+        ]
+      },
+      {
+        "classify": "Spam",
+        "classifications": [
+          [
+            "Spam",
+            -1.0986122886681098
+          ],
+          [
+            "Ham",
+            -1.0986122886681098
+          ],
+          [
+            "Sports",
+            -1.0986122886681098
+          ]
+        ]
+      }
+    ],
+    "logistic_regression": [
+      {
+        "classify": "Spam",
+        "classifications": [
+          [
+            "Spam",
+            2.796383508441871
+          ],
+          [
+            "Ham",
+            -1.0896756573548527
+          ],
+          [
+            "Sports",
+            -1.706707851087018
+          ]
+        ],
+        "probabilities": [
+          [
+            "Spam",
+            0.9693672350131559
+          ],
+          [
+            "Ham",
+            0.019897306241113497
+          ],
+          [
+            "Sports",
+            0.010735458745730498
+          ]
+        ]
+      },
+      {
+        "classify": "Ham",
+        "classifications": [
+          [
+            "Spam",
+            -1.5156605437299646
+          ],
+          [
+            "Ham",
+            1.879932411617566
+          ],
+          [
+            "Sports",
+            -0.36427186788760146
+          ]
+        ],
+        "probabilities": [
+          [
+            "Spam",
+            0.02941616057212599
+          ],
+          [
+            "Ham",
+            0.877552829422455
+          ],
+          [
+            "Sports",
+            0.09303101000541901
+          ]
+        ]
+      },
+      {
+        "classify": "Sports",
+        "classifications": [
+          [
+            "Spam",
+            -1.0563681222398995
+          ],
+          [
+            "Ham",
+            -0.39713482505169756
+          ],
+          [
+            "Sports",
+            1.4535029472915966
+          ]
+        ],
+        "probabilities": [
+          [
+            "Spam",
+            0.0656312110370918
+          ],
+          [
+            "Ham",
+            0.12688544328267506
+          ],
+          [
+            "Sports",
+            0.8074833456802331
+          ]
+        ]
+      },
+      {
+        "classify": "Spam",
+        "classifications": [
+          [
+            "Spam",
+            0.742957293256753
+          ],
+          [
+            "Ham",
+            -0.31037592300417843
+          ],
+          [
+            "Sports",
+            -0.4325813702525748
+          ]
+        ],
+        "probabilities": [
+          [
+            "Spam",
+            0.6033452060982588
+          ],
+          [
+            "Ham",
+            0.21043068211049246
+          ],
+          [
+            "Sports",
+            0.18622411179124873
+          ]
+        ]
+      },
+      {
+        "classify": "Ham",
+        "classifications": [
+          [
+            "Spam",
+            -0.4242397398283275
+          ],
+          [
+            "Ham",
+            0.28413797585536876
+          ],
+          [
+            "Sports",
+            0.14010176397295895
+          ]
+        ],
+        "probabilities": [
+          [
+            "Spam",
+            0.20881256704741555
+          ],
+          [
+            "Ham",
+            0.42403447330423627
+          ],
+          [
+            "Sports",
+            0.3671529596483482
+          ]
+        ]
+      },
+      {
+        "classify": "Ham",
+        "classifications": [
+          [
+            "Spam",
+            -0.4242397398283275
+          ],
+          [
+            "Ham",
+            0.28413797585536876
+          ],
+          [
+            "Sports",
+            0.14010176397295895
+          ]
+        ],
+        "probabilities": [
+          [
+            "Spam",
+            0.20881256704741555
+          ],
+          [
+            "Ham",
+            0.42403447330423627
+          ],
+          [
+            "Sports",
+            0.3671529596483482
+          ]
+        ]
+      },
+      {
+        "classify": "Ham",
+        "classifications": [
+          [
+            "Spam",
+            -0.4242397398283275
+          ],
+          [
+            "Ham",
+            0.28413797585536876
+          ],
+          [
+            "Sports",
+            0.14010176397295895
+          ]
+        ],
+        "probabilities": [
+          [
+            "Spam",
+            0.20881256704741555
+          ],
+          [
+            "Ham",
+            0.42403447330423627
+          ],
+          [
+            "Sports",
+            0.3671529596483482
+          ]
+        ]
+      },
+      {
+        "classify": "Ham",
+        "classifications": [
+          [
+            "Spam",
+            -0.4242397398283275
+          ],
+          [
+            "Ham",
+            0.28413797585536876
+          ],
+          [
+            "Sports",
+            0.14010176397295895
+          ]
+        ],
+        "probabilities": [
+          [
+            "Spam",
+            0.20881256704741555
+          ],
+          [
+            "Ham",
+            0.42403447330423627
+          ],
+          [
+            "Sports",
+            0.3671529596483482
+          ]
+        ]
+      }
+    ],
+    "lsi": [
+      {
+        "classify": "Spam",
+        "vote": [
+          [
+            "Spam",
+            1.4605934866804433
+          ]
+        ],
+        "confidence": [
+          "Spam",
+          1.0
+        ],
+        "search": [
+          "Buy viagra cheap pills now!!!",
+          "Cheap meds, no prescription needed",
+          "Season tickets for the home games are on sale"
+        ],
+        "find_related": [
+          "Buy viagra cheap pills now!!!",
+          "Cheap meds, no prescription needed",
+          "Season tickets for the home games are on sale"
+        ]
+      },
+      {
+        "classify": "Ham",
+        "vote": [
+          [
+            "Ham",
+            0.6136341647524625
+          ],
+          [
+            "Sports",
+            0.35556727356791856
+          ]
+        ],
+        "confidence": [
+          "Ham",
+          0.6331337743533335
+        ],
+        "search": [
+          "Can't make lunch; let's reschedule for Friday",
+          "Season tickets for the home games are on sale",
+          "Quarterly report attached, please review"
+        ],
+        "find_related": [
+          "Can't make lunch; let's reschedule for Friday",
+          "Season tickets for the home games are on sale",
+          "Quarterly report attached, please review"
+        ]
+      },
+      {
+        "classify": "Sports",
+        "vote": [
+          [
+            "Sports",
+            0.7071067811865476
+          ],
+          [
+            "Spam",
+            0.0
+          ]
+        ],
+        "confidence": [
+          "Sports",
+          1.0
+        ],
+        "search": [
+          "Goal! The striker scored twice before half-time",
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match"
+        ],
+        "find_related": [
+          "Goal! The striker scored twice before half-time",
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match"
+        ]
+      },
+      {
+        "classify": "Spam",
+        "vote": [
+          [
+            "Spam",
+            0.7094233438519149
+          ]
+        ],
+        "confidence": [
+          "Spam",
+          1.0
+        ],
+        "search": [
+          "FREE entry: win a brand-new car, text WIN to 80082",
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match"
+        ],
+        "find_related": [
+          "FREE entry: win a brand-new car, text WIN to 80082",
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match"
+        ]
+      },
+      {
+        "classify": "Spam",
+        "vote": [
+          [
+            "Spam",
+            0.0
+          ]
+        ],
+        "confidence": [
+          null,
+          null
+        ],
+        "search": [
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match",
+          "Goal! The striker scored twice before half-time"
+        ],
+        "find_related": [
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match",
+          "Goal! The striker scored twice before half-time"
+        ]
+      },
+      {
+        "classify": "Spam",
+        "vote": [
+          [
+            "Spam",
+            0.0
+          ]
+        ],
+        "confidence": [
+          null,
+          null
+        ],
+        "search": [
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match",
+          "Goal! The striker scored twice before half-time"
+        ],
+        "find_related": [
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match",
+          "Goal! The striker scored twice before half-time"
+        ]
+      },
+      {
+        "classify": "Spam",
+        "vote": [
+          [
+            "Spam",
+            0.0
+          ]
+        ],
+        "confidence": [
+          null,
+          null
+        ],
+        "search": [
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match",
+          "Goal! The striker scored twice before half-time"
+        ],
+        "find_related": [
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match",
+          "Goal! The striker scored twice before half-time"
+        ]
+      },
+      {
+        "classify": "Spam",
+        "vote": [
+          [
+            "Spam",
+            0.0
+          ]
+        ],
+        "confidence": [
+          null,
+          null
+        ],
+        "search": [
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match",
+          "Goal! The striker scored twice before half-time"
+        ],
+        "find_related": [
+          "Season tickets for the home games are on sale",
+          "Coach praised the players after the match",
+          "Goal! The striker scored twice before half-time"
+        ]
+      }
+    ],
+    "knn": [
+      {
+        "classify": "Spam",
+        "category": "Spam",
+        "confidence": 0.6666666666666666,
+        "neighbors": [
+          [
+            "Buy viagra cheap pills now!!!",
+            "Spam",
+            0.6309297535714576
+          ],
+          [
+            "Cheap meds, no prescription needed",
+            "Spam",
+            0.6309297535714575
+          ],
+          [
+            "Season tickets for the home games are on sale",
+            "Sports",
+            0.0
+          ]
+        ],
+        "votes": [
+          [
+            "Spam",
+            2.0
+          ],
+          [
+            "Sports",
+            1.0
+          ]
+        ]
+      },
+      {
+        "classify": "Ham",
+        "category": "Ham",
+        "confidence": 0.6666666666666666,
+        "neighbors": [
+          [
+            "Can't make lunch; let's reschedule for Friday",
+            "Ham",
+            0.28259844489103636
+          ],
+          [
+            "Season tickets for the home games are on sale",
+            "Sports",
+            0.26304521317465
+          ],
+          [
+            "Quarterly report attached, please review",
+            "Ham",
+            0.21533827903669644
+          ]
+        ],
+        "votes": [
+          [
+            "Ham",
+            2.0
+          ],
+          [
+            "Sports",
+            1.0
+          ]
+        ]
+      },
+      {
+        "classify": "Sports",
+        "category": "Sports",
+        "confidence": 1.0,
+        "neighbors": [
+          [
+            "Goal! The striker scored twice before half-time",
+            "Sports",
+            0.7322308390107476
+          ],
+          [
+            "Season tickets for the home games are on sale",
+            "Sports",
+            0.0
+          ],
+          [
+            "Coach praised the players after the match",
+            "Sports",
+            0.0
+          ]
+        ],
+        "votes": [
+          [
+            "Sports",
+            3.0
+          ]
+        ]
+      },
+      {
+        "classify": "Sports",
+        "category": "Sports",
+        "confidence": 0.6666666666666666,
+        "neighbors": [
+          [
+            "FREE entry: win a brand-new car, text WIN to 80082",
+            "Spam",
+            0.8224943662337874
+          ],
+          [
+            "Season tickets for the home games are on sale",
+            "Sports",
+            0.0
+          ],
+          [
+            "Coach praised the players after the match",
+            "Sports",
+            0.0
+          ]
+        ],
+        "votes": [
+          [
+            "Spam",
+            1.0
+          ],
+          [
+            "Sports",
+            2.0
+          ]
+        ]
+      },
+      {
+        "classify": "Sports",
+        "category": "Sports",
+        "confidence": 1.0,
+        "neighbors": [
+          [
+            "Season tickets for the home games are on sale",
+            "Sports",
+            0.0
+          ],
+          [
+            "Coach praised the players after the match",
+            "Sports",
+            0.0
+          ],
+          [
+            "Goal! The striker scored twice before half-time",
+            "Sports",
+            0.0
+          ]
+        ],
+        "votes": [
+          [
+            "Sports",
+            3.0
+          ]
+        ]
+      },
+      {
+        "classify": "Sports",
+        "category": "Sports",
+        "confidence": 1.0,
+        "neighbors": [
+          [
+            "Season tickets for the home games are on sale",
+            "Sports",
+            0.0
+          ],
+          [
+            "Coach praised the players after the match",
+            "Sports",
+            0.0
+          ],
+          [
+            "Goal! The striker scored twice before half-time",
+            "Sports",
+            0.0
+          ]
+        ],
+        "votes": [
+          [
+            "Sports",
+            3.0
+          ]
+        ]
+      },
+      {
+        "classify": "Sports",
+        "category": "Sports",
+        "confidence": 1.0,
+        "neighbors": [
+          [
+            "Season tickets for the home games are on sale",
+            "Sports",
+            0.0
+          ],
+          [
+            "Coach praised the players after the match",
+            "Sports",
+            0.0
+          ],
+          [
+            "Goal! The striker scored twice before half-time",
+            "Sports",
+            0.0
+          ]
+        ],
+        "votes": [
+          [
+            "Sports",
+            3.0
+          ]
+        ]
+      },
+      {
+        "classify": "Sports",
+        "category": "Sports",
+        "confidence": 1.0,
+        "neighbors": [
+          [
+            "Season tickets for the home games are on sale",
+            "Sports",
+            0.0
+          ],
+          [
+            "Coach praised the players after the match",
+            "Sports",
+            0.0
+          ],
+          [
+            "Goal! The striker scored twice before half-time",
+            "Sports",
+            0.0
+          ]
+        ],
+        "votes": [
+          [
+            "Sports",
+            3.0
+          ]
+        ]
+      }
+    ],
+    "tfidf": [
+      [
+        [
+          "cheap",
+          0.5190584835624306
+        ],
+        [
+          "pill",
+          0.6043915496769748
+        ],
+        [
+          "bui",
+          0.6043915496769748
+        ]
+      ],
+      [
+        [
+          "report",
+          0.5172566287016166
+        ],
+        [
+          "for",
+          0.4442260012569211
+        ],
+        [
+          "meet",
+          0.5172566287016166
+        ],
+        [
+          "fridai",
+          0.5172566287016166
+        ]
+      ],
+      [
+        [
+          "striker",
+          0.5773502691896257
+        ],
+        [
+          "score",
+          0.5773502691896257
+        ],
+        [
+          "goal",
+          0.5773502691896257
+        ]
+      ],
+      [
+        [
+          "win",
+          0.5773502691896257
+        ],
+        [
+          "free",
+          0.5773502691896257
+        ],
+        [
+          "car",
+          0.5773502691896257
+        ]
+      ],
+      [],
+      [],
+      [],
+      []
+    ]
+  }
+}
