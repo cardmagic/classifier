@@ -21,17 +21,25 @@ module Classifier
     # @rbs @dirty: bool
     # @rbs @storage: Storage::Base?
     # @rbs @min_word_length: Integer
+    # @rbs @tokenizer: untyped
 
     attr_accessor :storage
+
+    # The custom tokenizer, or nil for the built-in String#word_hash pipeline.
+    attr_reader :tokenizer #: untyped
 
     # The class can be created with one or more categories, each of which will be
     # initialized and given a training method. E.g.,
     #      b = Classifier::Bayes.new 'Interesting', 'Uninteresting', 'Spam'
     #      b = Classifier::Bayes.new ['Interesting', 'Uninteresting', 'Spam']
     #      b = Classifier::Bayes.new 'Spam', min_word_length: 1
-    # @rbs (*String | Symbol | Array[String | Symbol], ?min_word_length: Integer) -> void
-    def initialize(*categories, min_word_length: Classifier.config.min_word_length)
+    #      b = Classifier::Bayes.new 'Spam', 'Ham', tokenizer: Classifier::Tokenizer::NGram.new(range: [1, 2])
+    # A +tokenizer:+ replaces the built-in pipeline, and min_word_length is
+    # then ignored (see Classifier::Tokenizer).
+    # @rbs (*String | Symbol | Array[String | Symbol], ?min_word_length: Integer, ?tokenizer: untyped) -> void
+    def initialize(*categories, min_word_length: Classifier.config.min_word_length, tokenizer: nil)
       super()
+      @tokenizer = Tokenizer.validate!(tokenizer)
       @categories = {}
       categories.flatten.each { |category| @categories[category.prepare_category_name] = {} }
       @total_words = 0
@@ -79,7 +87,7 @@ module Classifier
     #
     # @rbs (String) -> Hash[String, Float]
     def classifications(text)
-      words = text.word_hash(@min_word_length).keys
+      words = tokenize(text).keys
       synchronize do
         training_count = cached_training_count
         vocab_size = cached_vocab_size
@@ -122,7 +130,7 @@ module Classifier
         category_counts: @category_counts.transform_keys(&:to_s),
         category_word_count: @category_word_count.transform_keys(&:to_s),
         min_word_length: @min_word_length
-      }
+      }.tap { |data| data[:tokenizer] = Tokenizer.dump(@tokenizer) if @tokenizer }
     end
 
     # Serializes the classifier state to a JSON string.
@@ -285,8 +293,10 @@ module Classifier
     # Custom marshal serialization to exclude mutex state
     # @rbs () -> Array[untyped]
     def marshal_dump
-      [@categories, @total_words, @category_counts, @category_word_count, @dirty,
-       @min_word_length]
+      data = [@categories, @total_words, @category_counts, @category_word_count, @dirty,
+              @min_word_length]
+      data << @tokenizer if @tokenizer
+      data
     end
 
     # Custom marshal deserialization to recreate mutex
@@ -296,6 +306,7 @@ module Classifier
       @categories, @total_words, @category_counts, @category_word_count, @dirty,
         @min_word_length = data
       @min_word_length ||= Classifier.config.min_word_length
+      @tokenizer = data[6]
       @cached_training_count = nil
       @cached_vocab_size = nil
       @storage = nil
@@ -435,7 +446,7 @@ module Classifier
         invalidate_caches
         @dirty = true
         batch.each do |text|
-          word_hash = text.word_hash(@min_word_length)
+          word_hash = tokenize(text)
           @category_counts[category] += 1
           word_hash.each do |word, count|
             @categories[category][word] ||= 0
@@ -451,7 +462,7 @@ module Classifier
     # @rbs (String | Symbol, String) -> void
     def train_single(category, text)
       category = category.prepare_category_name
-      word_hash = text.word_hash(@min_word_length)
+      word_hash = tokenize(text)
       synchronize do
         raise ArgumentError, "No such category: #{category}" unless @categories.key?(category)
 
@@ -471,7 +482,7 @@ module Classifier
     # @rbs (String | Symbol, String) -> void
     def untrain_single(category, text)
       category = category.prepare_category_name
-      word_hash = text.word_hash(@min_word_length)
+      word_hash = tokenize(text)
       synchronize do
         raise ArgumentError, "No such category: #{category}" unless @categories.key?(category)
 
@@ -505,9 +516,16 @@ module Classifier
       end
     end
 
+    # Term counts of +text+: String#word_hash, or the custom tokenizer's terms.
+    # @rbs (String) -> Hash[Symbol, Integer]
+    def tokenize(text)
+      @tokenizer ? Tokenizer.term_counts(@tokenizer, text) : text.word_hash(@min_word_length)
+    end
+
     # Restores classifier state from a hash (used by from_json)
     # @rbs (Hash[String, untyped]) -> void
     def restore_state(data)
+      @tokenizer = Tokenizer.load(data['tokenizer']) # first, so a bad tokenizer changes nothing
       mu_initialize
       @categories = {} #: Hash[Symbol, Hash[Symbol, Integer]]
       @total_words = data['total_words']

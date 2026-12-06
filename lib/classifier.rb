@@ -27,6 +27,7 @@
 require 'rubygems'
 require 'classifier/version'
 require 'classifier/errors'
+require 'classifier/tokenizer'
 require 'classifier/storage'
 require 'classifier/streaming'
 require 'classifier/extensions/string'

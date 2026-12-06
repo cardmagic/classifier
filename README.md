@@ -256,6 +256,18 @@ classifier.train_from_stream(:spam, File.open("spam_corpus.txt"))
 
 [Learn more →](https://rubyclassifier.com/docs/tutorials/streaming-training)
 
+### Tokenizers
+
+```ruby
+tokenizer = Classifier::Tokenizer::NGram.new(range: [1, 2])
+classifier = Classifier::Bayes.new(:spam, :ham, tokenizer: tokenizer)
+```
+
+Every classifier takes `tokenizer:` for word n-grams, Japanese or Chinese
+text, or your own terms. Leave it out and nothing changes.
+
+[Tokenizers reference →](docs/tokenizers.md)
+
 ## Performance
 
 Native C extension provides 5-50x speedup for LSI operations:

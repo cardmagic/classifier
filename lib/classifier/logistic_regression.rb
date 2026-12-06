@@ -36,8 +36,12 @@ module Classifier
     # @rbs @storage: Storage::Base?
     # @rbs @min_word_length: Integer
     # @rbs @feature_scaling: Symbol
+    # @rbs @tokenizer: untyped
 
     attr_accessor :storage
+
+    # The custom tokenizer, or nil for the built-in String#word_hash pipeline.
+    attr_reader :tokenizer #: untyped
 
     DEFAULT_LEARNING_RATE = 0.1
     DEFAULT_REGULARIZATION = 0.01
@@ -64,18 +68,23 @@ module Classifier
     # - feature_scaling: :log_normalized (default) turns each document into
     #   log(1 + count) values scaled to length 1. :counts uses raw word
     #   counts, as classifier 2.7.2 did.
+    # - tokenizer: an object that responds to tokenize(text), such as
+    #   Classifier::Tokenizer::NGram.new(range: [1, 2]). It replaces the
+    #   built-in pipeline, and min_word_length is then ignored.
     #
     # @rbs (*String | Symbol | Array[String | Symbol], ?learning_rate: Float, ?regularization: Float,
     #       ?max_iterations: Integer, ?tolerance: Float, ?min_word_length: Integer,
-    #       ?feature_scaling: Symbol | String) -> void
+    #       ?feature_scaling: Symbol | String, ?tokenizer: untyped) -> void
     # rubocop:disable-next Metrics/ParameterLists
     def initialize(*categories, learning_rate: DEFAULT_LEARNING_RATE,
                    regularization: DEFAULT_REGULARIZATION,
                    max_iterations: DEFAULT_MAX_ITERATIONS,
                    tolerance: DEFAULT_TOLERANCE,
                    min_word_length: Classifier.config.min_word_length,
-                   feature_scaling: DEFAULT_FEATURE_SCALING)
+                   feature_scaling: DEFAULT_FEATURE_SCALING,
+                   tokenizer: nil)
       super()
+      @tokenizer = Tokenizer.validate!(tokenizer)
       @feature_scaling = validate_feature_scaling(feature_scaling)
       categories = categories.flatten
       @categories = categories.map { |c| c.to_s.prepare_category_name }
@@ -154,7 +163,7 @@ module Classifier
     def probabilities(text)
       raise NotFittedError, 'Model not fitted. Call fit() after training.' unless @fitted
 
-      features = text.word_hash(@min_word_length)
+      features = tokenize(text)
       synchronize do
         softmax(compute_scores(features))
       end
@@ -167,7 +176,7 @@ module Classifier
     def classifications(text)
       raise NotFittedError, 'Model not fitted. Call fit() after training.' unless @fitted
 
-      features = text.word_hash(@min_word_length)
+      features = tokenize(text)
       synchronize do
         compute_scores(features).transform_keys(&:to_s)
       end
@@ -266,7 +275,7 @@ module Classifier
         fitted: @fitted,
         min_word_length: @min_word_length,
         feature_scaling: @feature_scaling.to_s
-      }
+      }.tap { |data| data[:tokenizer] = Tokenizer.dump(@tokenizer) if @tokenizer }
     end
 
     # Serializes the classifier state to a JSON string.
@@ -361,8 +370,10 @@ module Classifier
     # @rbs () -> Array[untyped]
     def marshal_dump
       fit unless @fitted
-      [@categories, @weights, @bias, @vocabulary, @learning_rate, @regularization,
-       @max_iterations, @tolerance, @fitted, @min_word_length, @feature_scaling]
+      data = [@categories, @weights, @bias, @vocabulary, @learning_rate, @regularization,
+              @max_iterations, @tolerance, @fitted, @min_word_length, @feature_scaling]
+      data << @tokenizer if @tokenizer
+      data
     end
 
     # Custom marshal deserialization to recreate mutex.
@@ -374,6 +385,7 @@ module Classifier
         @max_iterations, @tolerance, @fitted, @min_word_length, feature_scaling = data
       # Models dumped by 2.7.2 have no scaling entry and were trained on raw counts.
       @feature_scaling = validate_feature_scaling(feature_scaling || :counts)
+      @tokenizer = data[11]
       @training_data = []
       @dirty = false
       @storage = nil
@@ -461,7 +473,7 @@ module Classifier
       reader.each_batch do |batch|
         synchronize do
           batch.each do |text|
-            features = text.word_hash(@min_word_length)
+            features = tokenize(text)
             features.each_key { |word| @vocabulary[word] = true }
             @training_data << { category: category, features: features }
           end
@@ -485,7 +497,7 @@ module Classifier
       documents.each_slice(batch_size) do |batch|
         synchronize do
           batch.each do |text|
-            features = text.word_hash(@min_word_length)
+            features = tokenize(text)
             features.each_key { |word| @vocabulary[word] = true }
             @training_data << { category: category, features: features }
           end
@@ -504,7 +516,7 @@ module Classifier
       category = category.to_s.prepare_category_name
       raise StandardError, "No such category: #{category}" unless @categories.include?(category)
 
-      features = text.word_hash(@min_word_length)
+      features = tokenize(text)
       synchronize do
         features.each_key { |word| @vocabulary[word] = true }
         @training_data << { category: category, features: features }
@@ -638,9 +650,16 @@ module Classifier
       restore_state(data, categories)
     end
 
+    # Term counts of +text+: String#word_hash, or the custom tokenizer's terms.
+    # @rbs (String) -> Hash[Symbol, Integer]
+    def tokenize(text)
+      @tokenizer ? Tokenizer.term_counts(@tokenizer, text) : text.word_hash(@min_word_length)
+    end
+
     # Restores classifier state from parsed JSON data.
     # @rbs (Hash[String, untyped], Array[Symbol]) -> void
     def restore_state(data, categories)
+      @tokenizer = Tokenizer.load(data['tokenizer']) # first, so a bad tokenizer changes nothing
       mu_initialize
       @categories = categories
       restore_weights_and_bias(data)

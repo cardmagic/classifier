@@ -25,7 +25,7 @@ module G4
                'Seed' => env[:seed], 'OS' => env[:os], 'CPU' => "#{env[:cpu]} (#{env[:cpus]} CPUs)",
                'Script git SHA' => "#{env[:script_git_sha]}#{' (uncommitted changes)' unless env[:script_tree_clean]}",
                'Total run time' => "#{format('%.1f', env[:total_seconds])} s" }
-      ['| Item | Value |', '| --- | --- |'] + rows.map { |k, v| "| #{k} | #{v} |" }
+      ['| Item | Value |', '| --- | --- |'] + rows.merge(TokenizerOption.row(env)).map { |k, v| "| #{k} | #{v} |" }
     end
 
     def dataset_section(dataset, options)
@@ -99,8 +99,8 @@ module G4
       return [] unless full
 
       lines = ['', '### LSI training size', '', lsi_sample_note(options[:lsi_train_cap]),
-               "A dense term-by-document matrix of the full training set would be #{full[:terms]} stems x " \
-               "#{full[:documents]} documents = " \
+               "A dense term-by-document matrix of the full training set would be #{full[:terms]} " \
+               "#{TokenizerOption.term_unit(options[:tokenizer])} x #{full[:documents]} documents = " \
                "#{full[:dense_cells]} dense cells (#{format('%.2f', full[:dense_float64_bytes] / 1e9)} GB as float64)."]
       return lines unless dataset[:lsi_scaling]
 

@@ -28,16 +28,24 @@ module Classifier
     # @rbs @storage: Storage::Base?
 
     attr_reader :k
+
+    # The custom tokenizer of the underlying LSI index, or nil for the default.
+    # @rbs () -> untyped
+    def tokenizer
+      @lsi.tokenizer
+    end
     attr_accessor :weighted, :storage
 
     # Creates a new kNN classifier.
-    # @rbs (?k: Integer, ?weighted: bool) -> void
-    def initialize(k: 5, weighted: false) # rubocop:disable Naming/MethodParameterName
+    # +tokenizer:+ is passed to the LSI index that stores the examples
+    # (see Classifier::Tokenizer).
+    # @rbs (?k: Integer, ?weighted: bool, ?tokenizer: untyped) -> void
+    def initialize(k: 5, weighted: false, tokenizer: nil) # rubocop:disable Naming/MethodParameterName
       super()
       validate_k!(k)
       @k = k
       @weighted = weighted
-      @lsi = LSI.new(auto_rebuild: true)
+      @lsi = tokenizer.nil? ? LSI.new(auto_rebuild: true) : LSI.new(auto_rebuild: true, tokenizer: tokenizer)
       @dirty = false
       @storage = nil
     end
@@ -338,13 +346,14 @@ module Classifier
       data = JSON.parse(json)
       raise ArgumentError, "Invalid classifier type: #{data['type']}" unless data['type'] == 'knn'
 
+      lsi_data = data['lsi'].dup
+      lsi_data['type'] = 'lsi'
+      lsi = LSI.from_json(lsi_data)
+
       synchronize do
         @k = data['k']
         @weighted = data['weighted']
-
-        lsi_data = data['lsi'].dup
-        lsi_data['type'] = 'lsi'
-        @lsi = LSI.from_json(lsi_data)
+        @lsi = lsi
         @dirty = false
       end
     end

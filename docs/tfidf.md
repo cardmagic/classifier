@@ -95,9 +95,15 @@ Classifier::TFIDF.new(
   max_df: 1.0,
   ngram_range: [1, 1],
   sublinear_tf: false,
-  min_word_length: 3
+  min_word_length: 3,
+  tokenizer: nil
 )
 ```
+
+`tokenizer:` replaces the built-in tokenizer and ignores `min_word_length`.
+It cannot be combined with an `ngram_range` other than `[1, 1]`; use
+`Classifier::Tokenizer::NGram` for n-grams instead. See
+[Tokenizers](tokenizers.md).
 
 ## Fit from a stream
 

@@ -73,6 +73,15 @@ knn = Classifier::KNN.new(k: 5, weighted: true)
 
 Set it later with `knn.weighted = true`.
 
+## Tokenizer
+
+`tokenizer:` is passed to the LSI index that KNN builds on, so examples and
+queries use it. See [Tokenizers](tokenizers.md).
+
+```ruby
+knn = Classifier::KNN.new(k: 3, tokenizer: Classifier::Tokenizer::NGram.new(range: [1, 2]))
+```
+
 ## Inspect the model
 
 ```ruby

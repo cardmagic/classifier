@@ -48,6 +48,28 @@ class ReportTest < Minitest::Test
     assert_includes markdown, '| classifier gem | 2.7.2 (this checkout, /repo) |'
   end
 
+  def test_has_no_tokenizer_row_or_term_wording_without_the_option
+    markdown = G4::Report.markdown(results)
+
+    refute_match(/Tokenizer/, markdown)
+    assert_match(/3 stems x 2 documents/, markdown)
+  end
+
+  def test_records_the_tokenizer_when_given
+    markdown = G4::Report.markdown(results(environment: { tokenizer: 'ngram:1-2' }, options: { tokenizer: 'ngram:1-2' }))
+
+    assert_match(/\| Tokenizer \| ngram:1-2 \(`Classifier::Tokenizer::NGram` over `Classifier::Tokenizer::Default`\) \|/,
+                 markdown)
+    assert_match(/3 tokenizer terms x 2 documents/, markdown)
+  end
+
+  def test_records_an_explicit_default_tokenizer
+    markdown = G4::Report.markdown(results(environment: { tokenizer: 'default' }, options: { tokenizer: 'default' }))
+
+    assert_match(/\| Tokenizer \| default \(the classifier's built-in pipeline\) \|/, markdown)
+    assert_match(/3 stems x 2 documents/, markdown)
+  end
+
   private
 
   def checkout
