@@ -16,6 +16,13 @@
   those changes in place. `reload!` discards them. Both raise
   `StorageError` when no stored model exists. The docs had the
   two methods backwards and pinned the dirty error on `reload!`.
+- Fix `Bayes#train` and `Bayes#untrain` so an unknown category
+  raises `ArgumentError, "No such category: ..."`, the same
+  message as the batch path, before any state changes. A typo
+  used to raise `NoMethodError` after recording a phantom
+  category count and marking the model dirty, or to record that
+  count with no error when the text had no words above
+  `min_word_length`.
 
 ## 2.7.2 - 2026-11-30
 

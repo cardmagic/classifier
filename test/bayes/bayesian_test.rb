@@ -9,6 +9,43 @@ class BayesianTest < Minitest::Test
     assert_raises(StandardError) { @classifier.train_no_category 'words' }
   end
 
+  def test_train_unknown_keyword_category_raises_and_does_not_mutate
+    assert_unknown_category_does_not_mutate(:train, spam: 'new training data')
+  end
+
+  def test_train_unknown_positional_category_raises_and_does_not_mutate
+    assert_unknown_category_does_not_mutate(:train, :spam, 'new training data')
+  end
+
+  def test_train_unknown_category_with_no_usable_words_raises_and_does_not_mutate
+    assert_unknown_category_does_not_mutate(:train, spam: 'hi')
+    assert_unknown_category_does_not_mutate(:train, :spam, '')
+  end
+
+  def test_train_unknown_category_on_a_clean_model_stays_clean
+    before = bayes_training_state(@classifier)
+
+    refute_predicate @classifier, :dirty?
+
+    error = assert_raises(ArgumentError) { @classifier.train(spam: 'new training data') }
+
+    assert_match(/No such category/, error.message)
+    assert_equal before, bayes_training_state(@classifier)
+    refute_predicate @classifier, :dirty?
+  end
+
+  def test_untrain_unknown_keyword_category_raises_and_does_not_mutate
+    assert_unknown_category_does_not_mutate(:untrain, spam: 'new training data')
+  end
+
+  def test_untrain_unknown_positional_category_raises_and_does_not_mutate
+    assert_unknown_category_does_not_mutate(:untrain, :spam, 'new training data')
+  end
+
+  def test_untrain_unknown_category_with_no_usable_words_raises_and_does_not_mutate
+    assert_unknown_category_does_not_mutate(:untrain, spam: 'hi')
+  end
+
   def test_bad_method
     assert_raises(NoMethodError) { @classifier.forget_everything_you_know '' }
   end
@@ -682,5 +719,31 @@ class BayesianTest < Minitest::Test
 
     assert_equal Classifier.config.min_word_length,
                  loaded.instance_variable_get(:@min_word_length)
+  end
+
+  private
+
+  def bayes_training_state(classifier)
+    {
+      dirty: classifier.dirty?,
+      categories: classifier.categories.dup,
+      category_counts: classifier.instance_variable_get(:@category_counts).dup,
+      category_word_count: classifier.instance_variable_get(:@category_word_count).dup,
+      total_words: classifier.instance_variable_get(:@total_words),
+      words: classifier.instance_variable_get(:@categories).transform_values(&:dup)
+    }
+  end
+
+  def assert_unknown_category_does_not_mutate(method, *args, **kwargs)
+    @classifier.train(interesting: 'some good text here')
+    before = bayes_training_state(@classifier)
+
+    error = assert_raises(ArgumentError) do
+      @classifier.public_send(method, *args, **kwargs)
+    end
+
+    assert_match(/No such category/, error.message)
+    assert_equal before, bayes_training_state(@classifier)
+    refute @classifier.instance_variable_get(:@category_counts).key?(:Spam)
   end
 end
