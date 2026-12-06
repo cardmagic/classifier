@@ -33,6 +33,32 @@ class BadConfigTestTokenizer
   def config = { 'pattern' => /\|/ }
 end
 
+# Its config contains itself.
+class CircularConfigTestTokenizer
+  include Classifier::Tokenizer
+
+  def tokenize(text) = text.split('|')
+
+  def config
+    config = { 'separator' => '|' }
+    config['self'] = config
+    config
+  end
+end
+
+# Its config repeats one array without containing itself.
+class SharedConfigTestTokenizer
+  include Classifier::Tokenizer
+
+  def initialize(left: nil, right: nil); end
+  def tokenize(text) = text.split('|')
+
+  def config
+    shared = %w[a b]
+    { 'left' => shared, 'right' => shared }
+  end
+end
+
 # Holds a Proc, so Marshal cannot dump it.
 class UnmarshalableTestTokenizer
   include Classifier::Tokenizer
@@ -421,6 +447,24 @@ class TokenizerTest < Minitest::Test
     assert_equal %w[york_time_big], Classifier::Tokenizer::NGram.new(range: [3, 3]).tokenize('New York Times big')
     assert_predicate tokenizer, :frozen?
     assert_predicate tokenizer.range, :frozen?
+  end
+
+  def test_circular_config_raises_tokenizer_error
+    error = assert_raises(Classifier::TokenizerError) { Classifier::Tokenizer.dump(CircularConfigTestTokenizer.new) }
+    assert_match(/CircularConfigTestTokenizer/, error.message)
+
+    model = Classifier::Bayes.new(:a, :b, tokenizer: CircularConfigTestTokenizer.new)
+    assert_raises(Classifier::TokenizerError) { model.to_json }
+  end
+
+  def test_config_may_repeat_a_value_that_is_not_circular
+    assert_equal({ 'class' => 'SharedConfigTestTokenizer', 'config' => { 'left' => %w[a b], 'right' => %w[a b] } },
+                 Classifier::Tokenizer.dump(SharedConfigTestTokenizer.new))
+  end
+
+  def test_ngram_rejects_a_nil_base
+    error = assert_raises(ArgumentError) { Classifier::Tokenizer::NGram.new(base: nil) }
+    assert_match(/base/, error.message)
   end
 
   def test_ngram_rejects_bad_ranges

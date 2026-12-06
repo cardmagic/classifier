@@ -90,7 +90,8 @@ module Classifier
         raise TokenizerError, 'Cannot save a tokenizer of an anonymous class' unless name
 
         config = tokenizer.config
-        unless config.is_a?(Hash) && json_safe?(config)
+        path = {} #: Hash[untyped, bool]
+        unless config.is_a?(Hash) && json_safe?(config, path.compare_by_identity)
           raise TokenizerError, "Cannot save tokenizer #{name}: config must be a Hash of JSON-safe values " \
                                 '(nil, true, false, numbers, strings, arrays, hashes)'
         end
@@ -130,15 +131,31 @@ module Classifier
         raise TokenizerError, "Saved tokenizer #{name} does not include Classifier::Tokenizer"
       end
 
-      # @rbs (untyped) -> bool
-      def json_safe?(value)
+      # +path+ holds the arrays and hashes being checked, so a config that
+      # contains itself is rejected instead of recursing forever.
+      # @rbs (untyped, Hash[untyped, bool]) -> bool
+      def json_safe?(value, path)
         case value
         when nil, true, false, String, Integer then true
         when Float then value.finite?
-        when Array then value.all? { |item| json_safe?(item) }
-        when Hash then value.all? { |key, item| (key.is_a?(String) || key.is_a?(Symbol)) && json_safe?(item) }
+        when Array, Hash then json_safe_container?(value, path)
         else false
         end
+      end
+
+      # @rbs (Array[untyped] | Hash[untyped, untyped], Hash[untyped, bool]) -> bool
+      def json_safe_container?(value, path)
+        return false if path.key?(value)
+
+        path[value] = true
+        safe =
+          if value.is_a?(Hash)
+            value.all? { |key, item| (key.is_a?(String) || key.is_a?(Symbol)) && json_safe?(item, path) }
+          else
+            value.all? { |item| json_safe?(item, path) }
+          end
+        path.delete(value)
+        safe
       end
     end
 
@@ -210,6 +227,8 @@ module Classifier
         unless range.is_a?(Array) && range.size == 2 && range.all?(Integer) && range[0].positive? && range[0] <= range[1]
           raise ArgumentError, 'range must be [min, max] with 1 <= min <= max'
         end
+
+        raise ArgumentError, 'base must be a tokenizer, not nil' if base.nil?
 
         @range = range.dup.freeze
         @base = Tokenizer.validate!(base)
