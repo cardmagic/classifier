@@ -15,7 +15,7 @@ module Classifier
   #   tfidf.fit(["Dogs are great pets", "Cats are independent"])
   #   tfidf.transform("Dogs are loyal")  # => {:dog=>0.7071..., :loyal=>0.7071...}
   #
-  class TFIDF
+  class TFIDF # rubocop:disable Metrics/ClassLength
     include Streaming
 
     # @rbs @min_df: Integer | Float
@@ -29,8 +29,12 @@ module Classifier
     # @rbs @dirty: bool
     # @rbs @storage: Storage::Base?
     # @rbs @min_word_length: Integer
+    # @rbs @tokenizer: untyped
 
     attr_reader :vocabulary, :idf, :num_documents, :min_df, :max_df
+
+    # The custom tokenizer, or nil for the built-in String#clean_word_hash pipeline.
+    attr_reader :tokenizer #: untyped
     attr_accessor :storage
 
     # Creates a new TF-IDF vectorizer.
@@ -39,13 +43,23 @@ module Classifier
     # - sublinear_tf: use 1 + log(tf) instead of raw term frequency
     # - min_word_length: minimum word length filter in tokenization
     #
+    # - tokenizer: an object that responds to tokenize(text). It replaces the
+    #   built-in pipeline (min_word_length is then ignored) and cannot be
+    #   combined with an ngram_range other than [1, 1]; use
+    #   Classifier::Tokenizer::NGram for n-grams instead.
+    #
     # @rbs (?min_df: Integer | Float, ?max_df: Integer | Float,
-    #       ?ngram_range: Array[Integer], ?sublinear_tf: bool, ?min_word_length: Integer) -> void
-    def initialize(min_df: 1, max_df: 1.0, ngram_range: [1, 1], sublinear_tf: false,
-                   min_word_length: Classifier.config.min_word_length)
+    #       ?ngram_range: Array[Integer], ?sublinear_tf: bool, ?min_word_length: Integer,
+    #       ?tokenizer: untyped) -> void
+    def initialize(min_df: 1, max_df: 1.0, ngram_range: [1, 1], sublinear_tf: false, # rubocop:disable Metrics/ParameterLists
+                   min_word_length: Classifier.config.min_word_length, tokenizer: nil)
       validate_df!(min_df, 'min_df')
       validate_df!(max_df, 'max_df')
       validate_ngram_range!(ngram_range)
+      @tokenizer = Tokenizer.validate!(tokenizer)
+      if @tokenizer && ngram_range != [1, 1]
+        raise ArgumentError, 'tokenizer: cannot be combined with ngram_range; use Classifier::Tokenizer::NGram instead'
+      end
 
       @min_df = min_df
       @max_df = max_df
@@ -198,7 +212,7 @@ module Classifier
 
     # @rbs (?untyped) -> Hash[Symbol, untyped]
     def as_json(_options = nil)
-      {
+      data = {
         version: 1,
         type: 'tfidf',
         min_df: @min_df,
@@ -210,7 +224,9 @@ module Classifier
         num_documents: @num_documents,
         fitted: @fitted,
         min_word_length: @min_word_length
-      }
+      } #: Hash[Symbol, untyped]
+      data[:tokenizer] = Tokenizer.dump(@tokenizer) if @tokenizer
+      data
     end
 
     # @rbs (?untyped) -> String
@@ -229,7 +245,8 @@ module Classifier
         max_df: data['max_df'],
         ngram_range: data['ngram_range'],
         sublinear_tf: data['sublinear_tf'],
-        min_word_length: data['min_word_length'] || Classifier.config.min_word_length
+        min_word_length: data['min_word_length'] || Classifier.config.min_word_length,
+        tokenizer: Tokenizer.load(data['tokenizer'])
       )
 
       instance.instance_variable_set(:@vocabulary, symbolize_keys(data['vocabulary']))
@@ -244,14 +261,17 @@ module Classifier
 
     # @rbs () -> Array[untyped]
     def marshal_dump
-      [@min_df, @max_df, @ngram_range, @sublinear_tf, @vocabulary, @idf, @num_documents, @fitted,
-       @min_word_length]
+      data = [@min_df, @max_df, @ngram_range, @sublinear_tf, @vocabulary, @idf, @num_documents, @fitted,
+              @min_word_length]
+      data << @tokenizer if @tokenizer
+      data
     end
 
     # @rbs (Array[untyped]) -> void
     def marshal_load(data)
       @min_df, @max_df, @ngram_range, @sublinear_tf, @vocabulary, @idf, @num_documents, @fitted,
         @min_word_length = data
+      @tokenizer = data[9]
       @dirty = false
       @storage = nil
     end
@@ -327,6 +347,7 @@ module Classifier
     # @rbs (String) -> void
     def restore_from_json(json)
       data = JSON.parse(json)
+      @tokenizer = Tokenizer.load(data['tokenizer'])
 
       @min_df = data['min_df']
       @max_df = data['max_df']
@@ -340,6 +361,8 @@ module Classifier
 
     # @rbs (String) -> Hash[Symbol, Integer]
     def extract_terms(document)
+      return Tokenizer.term_counts(@tokenizer, document) if @tokenizer
+
       result = Hash.new(0)
 
       if @ngram_range[0] <= 1

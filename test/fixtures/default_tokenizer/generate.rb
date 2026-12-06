@@ -13,10 +13,11 @@
 #   ruby -Ilib test/fixtures/default_tokenizer/generate.rb expected
 #   NATIVE_VECTOR=true ruby -Ilib test/fixtures/default_tokenizer/generate.rb expected
 
+require 'fileutils'
 require 'json'
 require_relative 'corpus'
 
-module DefaultTokenizerFixtures
+module DefaultTokenizerFixtures # rubocop:disable Metrics/ModuleLength
   DIR = __dir__
 
   module_function
@@ -66,7 +67,9 @@ module DefaultTokenizerFixtures
 
   def scores(models)
     {
-      'bayes' => QUERIES.map { |q| { 'classify' => models[:bayes].classify(q), 'classifications' => pairs(models[:bayes].classifications(q)) } },
+      'bayes' => QUERIES.map do |q|
+        { 'classify' => models[:bayes].classify(q), 'classifications' => pairs(models[:bayes].classifications(q)) }
+      end,
       'logistic_regression' => QUERIES.map do |q|
         lr = models[:logistic_regression]
         { 'classify' => lr.classify(q), 'classifications' => pairs(lr.classifications(q)), 'probabilities' => pairs(lr.probabilities(q)) }
@@ -99,7 +102,7 @@ module DefaultTokenizerFixtures
     require 'classifier'
     models = { bayes: bayes, logistic_regression: logistic_regression, lsi: lsi, knn: knn, tfidf: tfidf }
     dir = File.join(DIR, 'legacy-2.7.2')
-    Dir.mkdir(dir) unless Dir.exist?(dir)
+    FileUtils.mkdir_p(dir)
     models.each do |name, model|
       File.binwrite(File.join(dir, "#{name}.json"), model.to_json) if backend == 'ruby'
       File.binwrite(File.join(dir, "#{name}-#{backend}.marshal"), Marshal.dump(model))
@@ -118,7 +121,7 @@ module DefaultTokenizerFixtures
       [name, klass.from_json(File.read(File.join(dir, "#{name}.json")))]
     end
     from_marshal = model_classes.to_h do |name, _klass|
-      [name, Marshal.load(File.binread(File.join(dir, "#{name}-#{backend}.marshal")))] # rubocop:disable Security/MarshalLoad
+      [name, Marshal.load(File.binread(File.join(dir, "#{name}-#{backend}.marshal")))]
     end
     { 'json' => scores(from_json), 'marshal' => scores(from_marshal) }
   end
