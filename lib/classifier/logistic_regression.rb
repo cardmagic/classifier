@@ -96,7 +96,9 @@ module Classifier
     end
 
     # Fits the model to all accumulated training data.
-    # Called automatically during classify/probabilities if not already fitted.
+    # Call this after training and before classify or probabilities; those
+    # methods raise NotFittedError if the model is not already fitted.
+    # weights and Marshal serialization call fit automatically when needed.
     #
     # @rbs () -> self
     def fit
