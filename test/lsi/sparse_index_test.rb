@@ -96,6 +96,20 @@ class SparseIndexTest < Minitest::Test
     assert_equal [[5.0, 8.0, 0.0], [8.0, 25.0, 0.0], [0.0, 0.0, 0.0]], gram.to_a
   end
 
+  def test_native_sparse_gram_rejects_bad_arguments
+    skip 'native backend only' unless Classifier::LSI.native_available?
+
+    gram = Classifier::Linalg::Matrix.method(:sparse_gram)
+
+    assert_raises(ArgumentError) { gram.call([[0]], []) }
+    assert_raises(ArgumentError) { gram.call([[0, 1]], [[1.0]]) }
+    assert_raises(ArgumentError) { gram.call([[1, -1]], [[1.0, 2.0]]) }
+    assert_raises(TypeError) { gram.call([[0], 'x'], [[1.0], [1.0]]) }
+    assert_raises(TypeError) { gram.call([[0, 'a']], [[1.0, 2.0]]) }
+    assert_raises(TypeError) { gram.call([[0]], [['heavy']]) }
+    assert_equal [[9.0]], gram.call([[0]], [[3]]).to_a
+  end
+
   def test_native_symmetric_eigen_reconstructs_matrix
     skip 'native backend only' unless Classifier::LSI.native_available?
 

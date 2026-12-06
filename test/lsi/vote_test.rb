@@ -65,6 +65,24 @@ class LSIVoteTest < Minitest::Test
     assert_operator confidence, :<=, 1.0
   end
 
+  def test_single_item_index_classifies_as_that_item
+    lsi = Classifier::LSI.new
+    lsi.add_item('only', 'solo') { 'the only document here' }
+
+    assert_equal 'solo', lsi.classify('anything at all')
+    assert_equal({ 'solo' => 1.0 }, lsi.vote('anything at all'))
+    assert_equal ['solo', 1.0], lsi.classify_with_confidence('anything at all')
+  end
+
+  def test_window_that_rounds_to_zero_still_votes
+    lsi = Classifier::LSI.new
+    lsi.add_item('dog', 'dog') { 'dog puppy bark' }
+    lsi.add_item('cat', 'cat') { 'cat kitten meow' }
+
+    # 2 items * 0.1 rounds to 0, which uses the whole index, as the :sum rule does.
+    assert_equal 'dog', lsi.classify('puppy bark', 0.1)
+  end
+
   def test_rejects_invalid_vote_options
     assert_raises(ArgumentError) { Classifier::LSI.new(vote: :majority) }
     assert_raises(ArgumentError) { Classifier::LSI.new(vote_neighbors: 0) }

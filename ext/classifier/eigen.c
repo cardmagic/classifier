@@ -11,26 +11,14 @@
 
 #define EIGEN_MAX_ITERATIONS 64
 
-typedef struct {
-    long *indices;
-    double *values;
-    long length;
-} SparseColumn;
-
-static void free_sparse_columns(SparseColumn *columns, long count)
+/*
+ * Checks every document before anything is allocated, so a bad argument
+ * raises without leaking. Returns the total number of nonzero entries and
+ * sets *term_count to one past the largest term index.
+ */
+static long validate_sparse_columns(VALUE rb_indices, VALUE rb_values, long count, long *term_count)
 {
-    for (long i = 0; i < count; i++) {
-        free(columns[i].indices);
-        free(columns[i].values);
-    }
-    free(columns);
-}
-
-static SparseColumn *read_sparse_columns(VALUE rb_indices, VALUE rb_values, long count, long *term_count)
-{
-    SparseColumn *columns = calloc((size_t)count, sizeof(SparseColumn));
-    if (!columns) rb_raise(rb_eNoMemError, "failed to allocate sparse columns");
-
+    long total = 0;
     *term_count = 0;
     for (long j = 0; j < count; j++) {
         VALUE indices = rb_ary_entry(rb_indices, j);
@@ -39,30 +27,30 @@ static SparseColumn *read_sparse_columns(VALUE rb_indices, VALUE rb_values, long
         Check_Type(values, T_ARRAY);
         long length = RARRAY_LEN(indices);
         if (RARRAY_LEN(values) != length) {
-            free_sparse_columns(columns, count);
             rb_raise(rb_eArgError, "indices and values must have the same length");
         }
-        columns[j].length = length;
-        columns[j].indices = malloc(sizeof(long) * (size_t)(length > 0 ? length : 1));
-        columns[j].values = malloc(sizeof(double) * (size_t)(length > 0 ? length : 1));
         for (long a = 0; a < length; a++) {
-            long term = NUM2LONG(rb_ary_entry(indices, a));
-            if (term < 0) {
-                free_sparse_columns(columns, count);
-                rb_raise(rb_eArgError, "term indices must not be negative");
+            VALUE term = rb_ary_entry(indices, a);
+            VALUE value = rb_ary_entry(values, a);
+            if (!FIXNUM_P(term)) rb_raise(rb_eTypeError, "term indices must be Integers");
+            if (FIX2LONG(term) < 0) rb_raise(rb_eArgError, "term indices must not be negative");
+            if (!RB_INTEGER_TYPE_P(value) && !RB_FLOAT_TYPE_P(value)) {
+                rb_raise(rb_eTypeError, "term values must be Numeric");
             }
-            columns[j].indices[a] = term;
-            columns[j].values[a] = NUM2DBL(rb_ary_entry(values, a));
-            if (term + 1 > *term_count) *term_count = term + 1;
+            if (FIX2LONG(term) + 1 > *term_count) *term_count = FIX2LONG(term) + 1;
         }
+        total += length;
     }
-    return columns;
+    return total;
 }
 
 /*
  * Matrix.sparse_gram(indices, values) -> Matrix
  * indices[j] and values[j] hold the nonzero entries of document j.
  * The result is the symmetric matrix of document dot products.
+ *
+ * Work buffers come from ALLOCV, so Ruby frees them if an allocation
+ * raises NoMemoryError partway through.
  */
 static VALUE rb_cmatrix_s_sparse_gram(VALUE klass, VALUE rb_indices, VALUE rb_values)
 {
@@ -74,36 +62,50 @@ static VALUE rb_cmatrix_s_sparse_gram(VALUE klass, VALUE rb_indices, VALUE rb_va
     }
 
     long term_count = 0;
-    SparseColumn *columns = read_sparse_columns(rb_indices, rb_values, count, &term_count);
+    long total = validate_sparse_columns(rb_indices, rb_values, count, &term_count);
 
-    long *offsets = calloc((size_t)term_count + 1, sizeof(long));
-    long total = 0;
+    VALUE starts_buf, terms_buf, weights_buf, offsets_buf, documents_buf, values_buf, fill_buf;
+    long *starts = ALLOCV_N(long, starts_buf, (size_t)count + 1);
+    long *terms = ALLOCV_N(long, terms_buf, (size_t)(total > 0 ? total : 1));
+    double *weights = ALLOCV_N(double, weights_buf, (size_t)(total > 0 ? total : 1));
+    long *offsets = ALLOCV_N(long, offsets_buf, (size_t)term_count + 1);
+    long *posting_documents = ALLOCV_N(long, documents_buf, (size_t)(total > 0 ? total : 1));
+    double *posting_values = ALLOCV_N(double, values_buf, (size_t)(total > 0 ? total : 1));
+    long *fill = ALLOCV_N(long, fill_buf, (size_t)(term_count > 0 ? term_count : 1));
+
+    memset(offsets, 0, sizeof(long) * ((size_t)term_count + 1));
+    long position = 0;
     for (long j = 0; j < count; j++) {
-        for (long a = 0; a < columns[j].length; a++) offsets[columns[j].indices[a] + 1]++;
-        total += columns[j].length;
+        VALUE indices = rb_ary_entry(rb_indices, j);
+        VALUE values = rb_ary_entry(rb_values, j);
+        starts[j] = position;
+        for (long a = 0; a < RARRAY_LEN(indices); a++) {
+            terms[position] = FIX2LONG(rb_ary_entry(indices, a));
+            weights[position] = NUM2DBL(rb_ary_entry(values, a));
+            offsets[terms[position] + 1]++;
+            position++;
+        }
     }
+    starts[count] = position;
     for (long t = 0; t < term_count; t++) offsets[t + 1] += offsets[t];
 
-    long *posting_documents = malloc(sizeof(long) * (size_t)(total > 0 ? total : 1));
-    double *posting_values = malloc(sizeof(double) * (size_t)(total > 0 ? total : 1));
-    long *fill = malloc(sizeof(long) * (size_t)(term_count > 0 ? term_count : 1));
-    memcpy(fill, offsets, sizeof(long) * (size_t)term_count);
+    if (term_count > 0) memcpy(fill, offsets, sizeof(long) * (size_t)term_count);
     for (long j = 0; j < count; j++) {
-        for (long a = 0; a < columns[j].length; a++) {
-            long term = columns[j].indices[a];
+        for (long p = starts[j]; p < starts[j + 1]; p++) {
+            long term = terms[p];
             posting_documents[fill[term]] = j;
-            posting_values[fill[term]] = columns[j].values[a];
+            posting_values[fill[term]] = weights[p];
             fill[term]++;
         }
     }
-    free(fill);
 
     CMatrix *gram = cmatrix_alloc((size_t)count, (size_t)count);
+    VALUE rb_gram = TypedData_Wrap_Struct(cClassifierMatrix, &cmatrix_type, gram);
     for (long i = 0; i < count; i++) {
         double *row = gram->data + (size_t)i * (size_t)count;
-        for (long a = 0; a < columns[i].length; a++) {
-            long term = columns[i].indices[a];
-            double weight = columns[i].values[a];
+        for (long q = starts[i]; q < starts[i + 1]; q++) {
+            long term = terms[q];
+            double weight = weights[q];
             for (long p = offsets[term]; p < offsets[term + 1]; p++) {
                 long j = posting_documents[p];
                 if (j >= i) row[j] += weight * posting_values[p];
@@ -114,12 +116,14 @@ static VALUE rb_cmatrix_s_sparse_gram(VALUE klass, VALUE rb_indices, VALUE rb_va
         for (long j = i + 1; j < count; j++) MAT_AT(gram, j, i) = MAT_AT(gram, i, j);
     }
 
-    free(posting_documents);
-    free(posting_values);
-    free(offsets);
-    free_sparse_columns(columns, count);
-
-    return TypedData_Wrap_Struct(cClassifierMatrix, &cmatrix_type, gram);
+    ALLOCV_END(fill_buf);
+    ALLOCV_END(values_buf);
+    ALLOCV_END(documents_buf);
+    ALLOCV_END(offsets_buf);
+    ALLOCV_END(weights_buf);
+    ALLOCV_END(terms_buf);
+    ALLOCV_END(starts_buf);
+    return rb_gram;
 }
 
 #define V_AT(v, n, r, c) ((v)[(size_t)(c) * (n) + (r)])
@@ -291,8 +295,10 @@ static int compare_descending(const void *left, const void *right)
 
 static void permute_rows(double *data, size_t n, const size_t *order)
 {
-    char *placed = calloc(n, 1);
-    double *saved = malloc(sizeof(double) * n);
+    VALUE placed_buf, saved_buf;
+    char *placed = ALLOCV_N(char, placed_buf, n);
+    double *saved = ALLOCV_N(double, saved_buf, n);
+    memset(placed, 0, n);
     for (size_t start = 0; start < n; start++) {
         if (placed[start] || order[start] == start) {
             placed[start] = 1;
@@ -308,8 +314,8 @@ static void permute_rows(double *data, size_t n, const size_t *order)
         memcpy(data + current * n, saved, sizeof(double) * n);
         placed[current] = 1;
     }
-    free(saved);
-    free(placed);
+    ALLOCV_END(saved_buf);
+    ALLOCV_END(placed_buf);
 }
 
 /*
@@ -331,15 +337,16 @@ static VALUE rb_cmatrix_symmetric_eigen(VALUE self)
     if (n == 0) return rb_assoc_new(rb_values, rb_vectors);
 
     memcpy(vectors->data, m->data, sizeof(double) * n * n);
-    double *d = malloc(sizeof(double) * n);
-    double *e = malloc(sizeof(double) * n);
-    size_t *order = malloc(sizeof(size_t) * n);
+    VALUE d_buf, e_buf, order_buf;
+    double *d = ALLOCV_N(double, d_buf, n);
+    double *e = ALLOCV_N(double, e_buf, n);
+    size_t *order = ALLOCV_N(size_t, order_buf, n);
 
     tridiagonalize(vectors->data, n, d, e);
     if (!diagonalize(vectors->data, n, d, e)) {
-        free(d);
-        free(e);
-        free(order);
+        ALLOCV_END(order_buf);
+        ALLOCV_END(e_buf);
+        ALLOCV_END(d_buf);
         rb_raise(rb_eRuntimeError, "symmetric eigendecomposition did not converge");
     }
 
@@ -349,9 +356,9 @@ static VALUE rb_cmatrix_symmetric_eigen(VALUE self)
     permute_rows(vectors->data, n, order);
     for (size_t i = 0; i < n; i++) rb_ary_push(rb_values, DBL2NUM(d[order[i]]));
 
-    free(d);
-    free(e);
-    free(order);
+    ALLOCV_END(order_buf);
+    ALLOCV_END(e_buf);
+    ALLOCV_END(d_buf);
     return rb_assoc_new(rb_values, rb_vectors);
 }
 
@@ -376,6 +383,7 @@ static VALUE rb_cmatrix_scaled_rows(VALUE self, VALUE rb_indices, VALUE rb_scale
     }
 
     CMatrix *result = cmatrix_alloc((size_t)count, m->cols);
+    VALUE rb_result = TypedData_Wrap_Struct(cClassifierMatrix, &cmatrix_type, result);
     for (long r = 0; r < count; r++) {
         size_t source = (size_t)NUM2LONG(rb_ary_entry(rb_indices, r));
         double scale = NUM2DBL(rb_ary_entry(rb_scales, r));
@@ -383,7 +391,7 @@ static VALUE rb_cmatrix_scaled_rows(VALUE self, VALUE rb_indices, VALUE rb_scale
         double *to = result->data + (size_t)r * m->cols;
         for (size_t c = 0; c < m->cols; c++) to[c] = from[c] * scale;
     }
-    return TypedData_Wrap_Struct(cClassifierMatrix, &cmatrix_type, result);
+    return rb_result;
 }
 
 void Init_eigen(void)

@@ -902,15 +902,27 @@ module Classifier
     def vote_unlocked(doc, cutoff = 0.30, &)
       return sum_vote_unlocked(doc, cutoff, &) if @vote == :sum
 
-      window = [(@items.size * cutoff).round, @vote_neighbors].min
       votes = {}
-      proximity_norms_for_content_unlocked(doc, &).first(window).each do |item, similarity|
+      nearest_items_unlocked(doc, cutoff, &).each do |item, similarity|
         @items[item].categories.each do |category|
           votes[category] ||= 0.0
           votes[category] += [similarity, 0.0].max
         end
       end
       votes
+    end
+
+    # Items that vote under :nearest, most similar first. Like the :sum rule,
+    # a cutoff window that rounds to zero items uses the whole index, and a
+    # one-item index (which build_index leaves without vectors) returns that
+    # item with similarity 1.0.
+    # @rbs (String, Float) ?{ (String) -> String } -> Array[[untyped, Float]]
+    def nearest_items_unlocked(doc, cutoff, &)
+      return proximity_array_for_content_unlocked(doc, &) if @items.size == 1
+
+      window = (@items.size * cutoff).round
+      window = @items.size if window.zero?
+      proximity_norms_for_content_unlocked(doc, &).first([window, @vote_neighbors].min)
     end
 
     # The vote in 2.7.2 and earlier: raw similarity summed over the whole cutoff window.

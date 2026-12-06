@@ -13,9 +13,10 @@ not rerun; this change does not touch them.
 | `full-sum-vote-sms` | 1ea8b63 | full SMS split | `:sum` |
 | `full-sum-vote-20ng` | 1ea8b63 | full 20NG split | `:sum` |
 
-The full-split `:nearest` results are the headline files one directory up,
-`2026-12-06-classifier-checkout-8af43b6-sms` and `-20ng` (renamed from the
-harness's shared stem because SMS and 20NG ran as separate processes).
+The full-split `:nearest` SMS results are the headline files one directory
+up, `2026-12-06-classifier-checkout-8af43b6-sms.json` and `.md` (renamed from
+the harness's stem with an `-sms` suffix, because each dataset runs as its own
+process and both would get the same name).
 `full-sum-vote-sms` reports "uncommitted changes" because bundler had
 written untracked gem files under `benchmarks/` in that checkout; no tracked
 file differed from 1ea8b63.
