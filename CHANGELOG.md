@@ -27,7 +27,8 @@
 - `Classifier::LogisticRegression#fit` is much faster. With the native
   extension each training pass runs in C; without it, `fit` still avoids
   the per-word hash lookups of 2.7.2. Training on the 11,314 20 Newsgroups
-  posts took 16.77 s, against 1,834.88 s with 2.7.2.
+  posts took 16.77 s with the native extension and 396.49 s without it,
+  against 1,834.88 s with 2.7.2.
 - **Breaking:** `Classifier::LSI#classify`, `#vote`, and
   `#classify_with_confidence` now vote with the 3 indexed items nearest
   by cosine similarity (`Classifier::LSI::DEFAULT_VOTE_NEIGHBORS`).

@@ -98,18 +98,22 @@ static VALUE rb_cmatrix_softmax_sgd_epoch(VALUE self, VALUE rb_bias, VALUE rb_of
         rb_raise(rb_eArgError, "order must have one entry per sample");
     }
 
-    /* Copy and check every input before touching the weights. */
+    /*
+     * Copy and check every input before touching the weights. If a check
+     * raises, Ruby's GC frees the ALLOCV buffer, as it does after any raise.
+     */
     VALUE buffers = 0;
     size_t long_count = (size_t)(samples + 1) + (size_t)entries + 2 * (size_t)samples;
     size_t double_count = (size_t)entries + 2 * (size_t)categories;
-    char *memory = ALLOCV(buffers, long_count * sizeof(long) + double_count * sizeof(double));
-    long *offsets = (long *)memory;
+    /* Doubles first, so they stay aligned whatever the size of long. */
+    char *memory = ALLOCV(buffers, double_count * sizeof(double) + long_count * sizeof(long));
+    double *values = (double *)memory;
+    double *scores = values + entries;
+    double *exps = scores + categories;
+    long *offsets = (long *)(exps + categories);
     long *indices = offsets + samples + 1;
     long *labels = indices + entries;
     long *order = labels + samples;
-    double *values = (double *)(order + samples);
-    double *scores = values + entries;
-    double *exps = scores + categories;
 
     for (long i = 0; i <= samples; i++) {
         offsets[i] = fetch_index(rb_offsets, i, entries + 1, "offset");

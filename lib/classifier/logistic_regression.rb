@@ -552,7 +552,9 @@ module Classifier
       @categories.each { |cat| @weights[cat].each_key { |word| index[word] ||= index.size } }
       problem = TrainingProblem.new(index, dense_weights(index), @categories.map { |cat| @bias[cat] })
       @training_data.each do |sample|
-        problem.add_sample(scale_features(sample[:features]), @categories.index(sample[:category]) || 0)
+        label = @categories.index(sample[:category]) or
+          raise ArgumentError, "Training data has unknown category: #{sample[:category]}"
+        problem.add_sample(scale_features(sample[:features]), label)
       end
       problem
     end
