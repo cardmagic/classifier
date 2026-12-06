@@ -69,6 +69,12 @@
   those changes in place. `reload!` discards them. Both raise
   `StorageError` when no stored model exists. The docs had the
   two methods backwards and pinned the dirty error on `reload!`.
+- Fix `Classifier::TFIDF#reload` and `#reload!` so they restore
+  `min_word_length` from saved JSON, the same way `from_json`
+  does. A default `TFIDF.new` that reloads a model fitted with a
+  non-default minimum no longer tokenizes `transform` with 3.
+  JSON written before this field existed still loads with
+  `Classifier.config.min_word_length`.
 - Fix `Bayes#train` and `Bayes#untrain` so an unknown category
   raises `ArgumentError, "No such category: ..."`, the same
   message as the batch path, before any state changes. A typo
