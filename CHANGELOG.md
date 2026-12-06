@@ -45,6 +45,16 @@
   those changes in place. `reload!` discards them. Both raise
   `StorageError` when no stored model exists. The docs had the
   two methods backwards and pinned the dirty error on `reload!`.
+- Fix the README FAQ "Is classifier or classifier-reborn more
+  actively maintained?" so it no longer names 2.7.0 as the latest
+  release. It points to the RubyGems page and `CHANGELOG.md` for
+  the current version. The same answer now gives classifier-reborn's
+  last commit as 2022-10-04, not the repository's `pushed_at` of
+  2024-05-27.
+- Fix the `LogisticRegression#fit` comment. `classify` and
+  `probabilities` raise `NotFittedError` until you call `fit` after
+  training. They do not fit automatically. `weights` and Marshal
+  serialization still call `fit` when needed.
 
 ## 2.7.2 - 2026-11-30
 

@@ -60,12 +60,35 @@ module Docs
       assert_equal %w[Spam Ham], Classifier::Bayes.new(%i[spam ham]).categories
     end
 
+    def test_readme_faq_does_not_name_2_7_0_as_the_latest_release
+      readme = File.read(File.expand_path('../../README.md', __dir__))
+      pattern = %r{<summary><strong>Is classifier or classifier-reborn more actively maintained\?</strong></summary>\n\n(.*?</details>)}m
+      faq = readme[pattern, 1]
+
+      refute_nil faq, 'maintenance FAQ is missing'
+      refute_match(/released 2\.7\.0/, faq)
+      assert_includes faq, 'https://rubygems.org/gems/classifier'
+      assert_match(/released 2\.3\.0 on 2022-07-12/, faq)
+      assert_match(/2022-10-04/, faq)
+      refute_match(/2024-05-27/, faq)
+    end
+
     # --- README.md and docs/logistic-regression.md -------------------------
 
     def test_logistic_regression_requires_fit_before_classify
       classifier = untrained_logistic_regression
 
       assert_raises(Classifier::NotFittedError) { classifier.classify('I love it!') }
+      assert_raises(Classifier::NotFittedError) { classifier.probabilities('I love it!') }
+    end
+
+    def test_logistic_regression_fit_comment_matches_not_fitted_behavior
+      source = File.read(File.expand_path('../../lib/classifier/logistic_regression.rb', __dir__))
+      fit_docs = source[/# Fits the model to all accumulated training data\..*?def fit/m]
+
+      refute_nil fit_docs, 'LogisticRegression#fit doc comment is missing'
+      refute_match(/Called automatically during classify/, fit_docs)
+      assert_match(/NotFittedError/, fit_docs)
     end
 
     def test_logistic_regression_quick_start
