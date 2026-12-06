@@ -85,10 +85,19 @@ classifier = Classifier::Bayes.new(:spam, :ham, min_word_length: 2)
 See [Configuration](configuration.md) to change the default for every
 classifier.
 
+## Tokenizer
+
+`tokenizer:` replaces the built-in tokenizer, for example with word n-grams.
+A custom tokenizer ignores `min_word_length`. See [Tokenizers](tokenizers.md).
+
+```ruby
+Classifier::Bayes.new(:spam, :ham, tokenizer: Classifier::Tokenizer::NGram.new(range: [1, 2]))
+```
+
 ## Constructor
 
 ```ruby
-Classifier::Bayes.new(*categories, min_word_length: 3)
+Classifier::Bayes.new(*categories, min_word_length: 3, tokenizer: nil)
 ```
 
 An array of categories also works:

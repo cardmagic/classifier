@@ -29,6 +29,10 @@ global value:
 Classifier::Bayes.new(:spam, :ham, min_word_length: 2)
 ```
 
+Every classifier also takes `tokenizer:`, which replaces the tokenizer below
+with your own, for example word n-grams or a Japanese segmenter. A custom
+tokenizer ignores `min_word_length`. See [Tokenizers](tokenizers.md).
+
 ## Tokenization
 
 The tokenizer downcases the text, strips punctuation, drops the stop words in
@@ -89,6 +93,7 @@ Every error inherits from `Classifier::Error`.
 | `Classifier::NotFittedError` | A model is used before its fit. Logistic regression and TF-IDF |
 | `Classifier::UnsavedChangesError` | `reload` would discard unsaved changes |
 | `Classifier::StorageError` | A storage backend operation fails |
+| `Classifier::TokenizerError` | A model's tokenizer cannot be saved, or the tokenizer a saved model needs is not loaded. See [Tokenizers](tokenizers.md#save-and-load) |
 
 ```ruby
 begin

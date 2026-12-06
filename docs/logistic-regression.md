@@ -76,7 +76,9 @@ Classifier::LogisticRegression.new(
   regularization: 0.01,
   max_iterations: 100,
   tolerance: 1e-4,
-  feature_scaling: :log_normalized
+  feature_scaling: :log_normalized,
+  min_word_length: 3,
+  tokenizer: nil
 )
 ```
 
@@ -87,6 +89,8 @@ Classifier::LogisticRegression.new(
 | `max_iterations` | 100 | Passes over the training data during `fit` |
 | `tolerance` | 1e-4 | `fit` stops early when the training loss changes by less than this between passes |
 | `feature_scaling` | `:log_normalized` | How word counts become features. See below |
+| `min_word_length` | 3 | Drop words shorter than this |
+| `tokenizer` | `nil` | Your own tokenizer, such as `Classifier::Tokenizer::NGram`; it ignores `min_word_length`. See [Tokenizers](tokenizers.md) |
 
 ## Feature scaling
 
