@@ -498,21 +498,28 @@ module Classifier
       end
     end
 
-    # Optimizes weights using mini-batch SGD with L2 regularization.
+    # Optimizes weights with per-sample SGD and L2 regularization.
+    #
+    # Training runs on dense arrays indexed by word and category instead of
+    # the symbol-keyed hashes the model stores, then writes the result back.
+    # The arithmetic and its order match the hash-based loop exactly, so a
+    # given seed gives the same weights, only faster.
     # @rbs () -> void
     def optimize_weights
       return if @training_data.empty?
 
       initialize_weights
+      problem = build_training_problem
       prev_loss = Float::INFINITY
 
       @max_iterations.times do
-        total_loss = run_training_epoch
+        total_loss = run_training_epoch(problem)
         break if (prev_loss - total_loss).abs < @tolerance
 
         prev_loss = total_loss
       end
 
+      store_trained_weights(problem)
       @training_data = []
     end
 
@@ -523,38 +530,95 @@ module Classifier
       end
     end
 
-    # @rbs () -> Float
-    def run_training_epoch
-      total_loss = 0.0
-
-      @training_data.shuffle.each do |sample|
-        probs = softmax(compute_scores(sample[:features]))
-        update_weights(sample[:features], sample[:category], probs)
-        total_loss -= Math.log([probs[sample[:category].to_s], 1e-15].max)
+    # Copies the model and training data into arrays. Each category keeps its
+    # own word order so the L2 penalty adds terms in the same order as before.
+    # @rbs () -> Hash[Symbol, untyped]
+    def build_training_problem
+      index = {} #: Hash[Symbol, Integer]
+      @categories.each { |cat| @weights[cat].each_key { |word| index[word] ||= index.size } }
+      weights = @categories.map do |cat|
+        row = Array.new(index.size, 0.0)
+        @weights[cat].each { |word, value| row[index.fetch(word)] = value }
+        row
       end
-
-      total_loss + l2_penalty
+      samples = @training_data.map do |sample|
+        features = sample[:features]
+        [features.keys.map { |word| index.fetch(word) }, features.values, @categories.index(sample[:category])]
+      end
+      { index: index, weights: weights, bias: @categories.map { |cat| @bias[cat] }, samples: samples,
+        penalty_order: @categories.map { |cat| @weights[cat].keys.map { |word| index.fetch(word) } } }
     end
 
-    # @rbs (Hash[Symbol, Integer], Symbol, Hash[String, Float]) -> void
-    def update_weights(features, true_category, probs)
-      @categories.each do |cat|
-        error = probs[cat.to_s] - (cat == true_category ? 1.0 : 0.0)
-        @bias[cat] -= @learning_rate * error
+    # @rbs (Hash[Symbol, untyped]) -> void
+    def store_trained_weights(problem)
+      index = problem[:index]
+      @categories.each_with_index do |cat, c|
+        row = problem[:weights][c]
+        cat_weights = @weights[cat]
+        cat_weights.each_key { |word| cat_weights[word] = row[index.fetch(word)] }
+        @bias[cat] = problem[:bias][c]
+      end
+    end
 
-        features.each do |word, count|
-          gradient = (error * count) + (@regularization * (@weights[cat][word] || 0.0))
-          @weights[cat][word] ||= 0.0
-          @weights[cat][word] -= @learning_rate * gradient
+    # @rbs (Hash[Symbol, untyped]) -> Float
+    def run_training_epoch(problem)
+      total_loss = 0.0
+      samples = problem[:samples]
+
+      samples.shuffle.each do |indices, counts, true_category|
+        probs = sample_probabilities(problem, indices, counts)
+        update_sample_weights(problem, indices, counts, true_category, probs)
+        total_loss -= Math.log([probs[true_category], 1e-15].max)
+      end
+
+      total_loss + l2_penalty(problem)
+    end
+
+    # Softmax of the sample's scores, computed as #softmax does.
+    # @rbs (Hash[Symbol, untyped], Array[Integer], Array[Integer]) -> Array[Float]
+    def sample_probabilities(problem, indices, counts)
+      weights = problem[:weights]
+      bias = problem[:bias]
+      scores = Array.new(weights.size) do |c|
+        row = weights[c]
+        score = bias[c]
+        i = 0
+        while i < indices.size
+          score += row[indices[i]] * counts[i]
+          i += 1
+        end
+        score
+      end
+      max_score = scores.max
+      exps = scores.map { |score| Math.exp(score - max_score) }
+      sum = exps.sum.to_f
+      exps.map { |value| value / sum }
+    end
+
+    # @rbs (Hash[Symbol, untyped], Array[Integer], Array[Integer], Integer, Array[Float]) -> void
+    def update_sample_weights(problem, indices, counts, true_category, probs)
+      weights = problem[:weights]
+      bias = problem[:bias]
+      learning_rate = @learning_rate
+      regularization = @regularization
+      weights.each_with_index do |row, c|
+        error = probs[c] - (c == true_category ? 1.0 : 0.0)
+        bias[c] -= learning_rate * error
+        i = 0
+        while i < indices.size
+          word = indices[i]
+          row[word] -= learning_rate * ((error * counts[i]) + (regularization * row[word]))
+          i += 1
         end
       end
     end
 
-    # @rbs () -> Float
-    def l2_penalty
+    # @rbs (Hash[Symbol, untyped]) -> Float
+    def l2_penalty(problem)
       penalty = 0.0
-      @weights.each_value do |cat_weights|
-        cat_weights.each_value { |w| penalty += 0.5 * @regularization * w * w }
+      problem[:penalty_order].each_with_index do |order, c|
+        row = problem[:weights][c]
+        order.each { |word| penalty += 0.5 * @regularization * row[word] * row[word] }
       end
       penalty
     end
