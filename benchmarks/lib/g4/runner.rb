@@ -1,5 +1,6 @@
 require_relative 'metrics'
 require_relative 'models'
+require_relative 'peak_memory'
 require_relative 'split'
 
 module G4
@@ -7,10 +8,12 @@ module G4
   # test set exactly once per reported run. Nothing is scored on rows
   # the model was trained on.
   class Runner
-    def initialize(seed:, lsi_train_cap:, cv_folds:)
+    def initialize(seed:, lsi_train_cap:, cv_folds:, peak_memory: PeakMemory.new, models: Models::ALL)
       @seed = seed
       @lsi_train_cap = lsi_train_cap
       @cv_folds = cv_folds
+      @peak_memory = peak_memory
+      @models = models
     end
 
     # Returns one result hash per algorithm for the dataset.
@@ -38,13 +41,14 @@ module G4
 
     def evaluate(name, labels, train, test)
       train = capped(name, train)
-      model = Models::ALL.fetch(name).new(labels, @seed)
-      train_seconds = timed { model.train(train) }
+      model = @models.fetch(name).new(labels, @seed)
+      memory = nil
+      train_seconds = timed { memory = @peak_memory.measure { model.train(train) } }
       predicted = nil
       predict_seconds = timed { predicted = test.map { |_, text| model.predict(text) } }
       Metrics.score(test.map(&:first), predicted, labels).merge(
         train_size: train.size, test_size: test.size, train_seconds: train_seconds,
-        predict_seconds_per_item: predict_seconds / test.size
+        predict_seconds_per_item: predict_seconds / test.size, **memory
       )
     end
 

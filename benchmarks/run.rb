@@ -8,19 +8,20 @@
 require 'json'
 require 'optparse'
 require 'bundler/setup'
-require 'classifier'
 
 require_relative 'lib/g4/datasets'
 require_relative 'lib/g4/environment'
 require_relative 'lib/g4/report'
 require_relative 'lib/g4/runner'
+require_relative 'lib/g4/source'
 
 EXPECTED_VERSION = '2.7.2'.freeze
 ROOT = __dir__
+CHECKOUT_LIB = File.expand_path('../lib', ROOT)
 
 options = { seed: 42, datasets: %w[sms 20ng], algorithms: G4::Models::ALL.keys, lsi_train_cap: 500,
-            lsi_scaling: [250, 500, 1000], cv_folds: 5, data_dir: File.join(ROOT, 'data'),
-            out_dir: File.join(ROOT, 'results') }
+            lsi_scaling: [250, 500, 1000], cv_folds: 5, classifier_source: 'rubygems',
+            data_dir: File.join(ROOT, 'data'), out_dir: File.join(ROOT, 'results') }
 OptionParser.new do |opts|
   opts.on('--seed N', Integer) { |v| options[:seed] = v }
   opts.on('--datasets LIST', Array, 'sms,20ng') { |v| options[:datasets] = v }
@@ -31,18 +32,30 @@ OptionParser.new do |opts|
   opts.on('--lsi-scaling LIST', Array, 'SMS sample sizes to time LSI build_index on (none = skip)') do |v|
     options[:lsi_scaling] = v == ['none'] ? [] : v.map { |s| Integer(s) }
   end
+  opts.on('--load-checkout', "Load classifier from this repository's lib/ (branch comparisons only)") do
+    options[:classifier_source] = 'checkout'
+  end
   opts.on('--data-dir DIR') { |v| options[:data_dir] = v }
   opts.on('--out-dir DIR') { |v| options[:out_dir] = v }
 end.parse!
 
-# The published gem must be what is loaded: version 2.7.2 from a RubyGems
-# source, and not this checkout's lib/ (a path or git source would be).
-spec = Gem.loaded_specs.fetch('classifier')
-abort "Expected classifier #{EXPECTED_VERSION}, loaded #{spec.version}" unless spec.version.to_s == EXPECTED_VERSION
-abort "classifier comes from #{spec.source}, not RubyGems" if spec.respond_to?(:source) && !spec.source.is_a?(Bundler::Source::Rubygems)
-loaded = $LOADED_FEATURES.find { |path| path.end_with?('/classifier.rb') }.to_s
-if File.expand_path(spec.full_gem_path) == File.expand_path('..', ROOT) || !loaded.start_with?(spec.full_gem_path)
-  abort "classifier loaded from #{loaded}, not the published gem at #{spec.full_gem_path}"
+checkout = options[:classifier_source] == 'checkout'
+$LOAD_PATH.unshift(CHECKOUT_LIB) if checkout
+require 'classifier'
+
+if checkout
+  error = G4::Source.checkout_error(CHECKOUT_LIB, features: $LOADED_FEATURES, backend: Classifier::LSI.backend)
+  abort error if error
+else
+  # The published gem must be what is loaded: version 2.7.2 from a RubyGems
+  # source, and not this checkout's lib/ (a path or git source would be).
+  spec = Gem.loaded_specs.fetch('classifier')
+  abort "Expected classifier #{EXPECTED_VERSION}, loaded #{spec.version}" unless spec.version.to_s == EXPECTED_VERSION
+  abort "classifier comes from #{spec.source}, not RubyGems" if spec.respond_to?(:source) && !spec.source.is_a?(Bundler::Source::Rubygems)
+  loaded = $LOADED_FEATURES.find { |path| path.end_with?('/classifier.rb') }.to_s
+  if File.expand_path(spec.full_gem_path) == File.expand_path('..', ROOT) || !loaded.start_with?(spec.full_gem_path)
+    abort "classifier loaded from #{loaded}, not the published gem at #{spec.full_gem_path}"
+  end
 end
 
 # Rows and stems a full-size LSI index would need, measured, not estimated.
@@ -53,7 +66,7 @@ def lsi_matrix_size(train)
 end
 
 runner = G4::Runner.new(seed: options[:seed], lsi_train_cap: options[:lsi_train_cap], cv_folds: options[:cv_folds])
-results = { environment: G4::Environment.capture(seed: options[:seed]),
+results = { environment: G4::Environment.capture(seed: options[:seed], classifier_source: options[:classifier_source]),
             options: options.except(:data_dir, :out_dir), datasets: [] }
 lsi = options[:algorithms].include?('lsi')
 started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -80,7 +93,7 @@ if options[:datasets].include?('20ng')
 end
 
 results[:environment][:total_seconds] = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
-stem = File.join(options[:out_dir], "#{results[:environment][:date][0, 10]}-classifier-#{EXPECTED_VERSION}")
+stem = File.join(options[:out_dir], G4::Source.file_stem(results[:environment]))
 FileUtils.mkdir_p(options[:out_dir])
 File.write("#{stem}.json", "#{JSON.pretty_generate(results)}\n")
 File.write("#{stem}.md", G4::Report.markdown(results))

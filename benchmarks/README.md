@@ -24,7 +24,8 @@ The script downloads both datasets into `benchmarks/data/` (ignored by git),
 checks each archive against a pinned SHA-256, trains and scores every
 algorithm, and writes `results/YYYY-MM-DD-classifier-2.7.2.json` (every number
 at full precision) and a Markdown table with the same name. It refuses to run
-if the loaded gem is not 2.7.2 or was loaded from this repository.
+if the loaded gem is not 2.7.2 or was loaded from this repository, unless you
+pass `--load-checkout` (see "Branch comparisons" below).
 
 Useful options:
 
@@ -35,6 +36,7 @@ Useful options:
 | `--seed N` | `42` | Seed for the SMS split, CV folds, LSI sample, and logistic regression's shuffle |
 | `--lsi-train-cap N` | `500` | Stratified LSI training sample size; `0` uses the full training set (see below) |
 | `--lsi-scaling LIST` | `250,500,1000` | SMS sample sizes on which to time LSI `build_index`; `none` skips it |
+| `--load-checkout` | off | Load classifier from this repository's `lib/` instead of the published gem (branch comparisons only) |
 
 ## Protocol
 
@@ -64,6 +66,14 @@ This follows the G4 benchmark protocol approved for the 2.7.2 baseline.
   reported as unclassified.
 - **Timing**: training time and prediction time per item, measured on one
   machine in one process. They are indicative only.
+- **Memory**: on Linux, each training run records the peak resident set size
+  (RSS) of the process. Before training, the script writes `5` to
+  `/proc/self/clear_refs` to reset the peak, then reads `VmHWM` from
+  `/proc/self/status` after training. `peak_rss_bytes` includes memory that
+  was already in use, such as the loaded dataset; `start_rss_bytes` shows
+  that amount. If the reset fails, `peak_rss_since` is `process_start` and
+  the peak can come from an earlier step. On other systems the fields are
+  `null` and the Markdown shows `n/a`.
 
 ### LSI training size
 
@@ -76,6 +86,25 @@ a full index would need, so the gap is visible rather than hidden. LSI's
 numbers are therefore not directly comparable with Bayes and logistic
 regression, which train on the full training set. Pass `--lsi-train-cap 0` to
 attempt a full-size index.
+
+### Branch comparisons
+
+`--load-checkout` is the exception to the published-gem check. It loads
+`Classifier` from this repository's `lib/` so that a branch can be measured
+with the same datasets, splits, seed, and scoring. The script aborts if the
+Ruby code or the native extension comes from somewhere else. Compile the
+extension in the repository root first, or set `NATIVE_VECTOR=true` to
+measure the pure Ruby backend:
+
+```bash
+bundle install && bundle exec rake compile
+cd benchmarks
+bundle install
+bundle exec ruby run.rb --load-checkout --lsi-train-cap 0
+```
+
+The results files are named `YYYY-MM-DD-classifier-checkout-<commit>`, and
+they record `classifier_source: "checkout"`.
 
 ### Reproducibility
 

@@ -29,6 +29,32 @@ lsi.classify_with_confidence("My puppy barks")
 
 The second value runs from 0.0 to 1.0.
 
+## Voting
+
+`classify`, `vote`, and `classify_with_confidence` pick a category from the
+indexed items most similar to the text. By default each of the nearest
+`vote_neighbors` items (`Classifier::LSI::DEFAULT_VOTE_NEIGHBORS`) adds its
+cosine similarity to its categories, so a category with many loosely related
+items does not win on size alone. The `cutoff` argument (default `0.30`) still
+caps the neighbors at that fraction of the index.
+
+```ruby
+lsi = Classifier::LSI.new(vote_neighbors: 10)
+lsi.vote_neighbors
+# => 10
+```
+
+`vote: :sum` restores the rule of classifier 2.7.2 and earlier, which sums the
+raw similarity of every item in the top `cutoff` fraction of the index:
+
+```ruby
+lsi = Classifier::LSI.new(vote: :sum)
+lsi.vote_rule
+# => :sum
+```
+
+Both settings are saved with the index by `to_json` and `save`.
+
 ## Search
 
 ```ruby
