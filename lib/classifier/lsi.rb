@@ -81,6 +81,10 @@ module Classifier
     # @rbs @max_rank: Integer
     # @rbs @initial_vocab_size: Integer?
     # @rbs @min_word_length: Integer
+    # @rbs @projection: untyped
+    # @rbs @postings: Array[[Array[Integer], Array[Float]]]?
+    # @rbs @vote: Symbol
+    # @rbs @vote_neighbors: Integer
 
     attr_reader :word_list, :singular_values
     attr_accessor :auto_rebuild, :storage
@@ -88,12 +92,25 @@ module Classifier
     # Default maximum rank for incremental SVD
     DEFAULT_MAX_RANK = 100
 
+    # How #classify, #vote, and #classify_with_confidence combine neighbors.
+    # :nearest sums the cosine similarity of the closest vote_neighbors items.
+    # :sum is the rule in 2.7.2 and earlier: it sums the raw similarity of every item
+    # inside the cutoff window, so the category with the most items tends to win.
+    VOTE_RULES = %i[nearest sum].freeze
+
+    # Number of nearest neighbors the :nearest vote counts.
+    DEFAULT_VOTE_NEIGHBORS = 3
+
     # Create a fresh index.
     # If you want to call #build_index manually, use
     #      Classifier::LSI.new auto_rebuild: false
     #
     # For incremental SVD mode (adds documents without full rebuild):
     #      Classifier::LSI.new incremental: true, max_rank: 100
+    #
+    # Classification votes with the nearest vote_neighbors items by default.
+    # To restore the voting rule of 2.7.2 and earlier:
+    #      Classifier::LSI.new vote: :sum
     #
     # @rbs (?Hash[Symbol, untyped]) -> void
     def initialize(options = {})
@@ -112,7 +129,17 @@ module Classifier
       @u_matrix = nil
       @initial_vocab_size = nil
       @min_word_length = options[:min_word_length] || Classifier.config.min_word_length
+      @vote = validated_vote_rule(options.fetch(:vote, :nearest))
+      @vote_neighbors = validated_vote_neighbors(options.fetch(:vote_neighbors, DEFAULT_VOTE_NEIGHBORS))
     end
+
+    # The voting rule (:nearest or :sum) used by #classify, #vote, and
+    # #classify_with_confidence.
+    # @rbs () -> Symbol
+    def vote_rule = @vote
+
+    # How many nearest items the :nearest vote counts.
+    attr_reader :vote_neighbors #: Integer
 
     # Returns true if the index needs to be rebuilt.  The index needs
     # to be built after all informaton is added, but before you start
@@ -305,28 +332,12 @@ module Classifier
         return unless force || needs_rebuild_unlocked?
 
         make_word_list
+        @projection = nil
+        @postings = nil
 
         doc_list = @items.values
-        tda = doc_list.collect { |node| node.raw_vector_with(@word_list) }
-
-        if self.class.native_available?
-          # Convert vectors to arrays for matrix construction
-          tda_arrays = tda.map { |v| v.respond_to?(:to_a) ? v.to_a : v }
-          tdm = self.class.matrix_class.alloc(*tda_arrays).trans
-          ntdm, u_mat = build_reduced_matrix_with_u(tdm, cutoff)
-          assign_native_ext_lsi_vectors(ntdm, doc_list)
-        else
-          tdm = Matrix.rows(tda).trans
-          ntdm, u_mat = build_reduced_matrix_with_u(tdm, cutoff)
-          assign_ruby_lsi_vectors(ntdm, doc_list)
-        end
-
-        # Store U matrix for incremental mode
-        if @incremental_mode
-          @u_matrix = u_mat
-          @initial_vocab_size = @word_list.size
-        end
-
+        build_sparse_index(doc_list, cutoff) if self.class.native_available? && !@incremental_mode
+        build_dense_index(doc_list, cutoff) unless @projection
         @built_at_version = @version
       end
     end
@@ -425,6 +436,11 @@ module Classifier
     # find_related function to find related documents, then returns the
     # most obvious category from this list.
     #
+    # With the default vote: :nearest, the vote_neighbors most similar items
+    # (by cosine similarity, capped at the top cutoff fraction of the index)
+    # each add their similarity to their categories. With vote: :sum, every
+    # item in the top cutoff fraction adds its raw similarity, as in 2.7.2 and earlier.
+    #
     # @rbs (String, ?Float) ?{ (String) -> String } -> String | Symbol
     def classify(doc, cutoff = 0.30, &block)
       validate_cutoff!(cutoff)
@@ -479,7 +495,7 @@ module Classifier
       synchronize do
         raise 'Requested stem ranking on non-indexed content!' unless @items[doc]
 
-        arr = node_for_content_unlocked(doc).lsi_vector.to_a
+        arr = @projection ? reconstructed_term_weights(@items[doc]) : @items[doc].lsi_vector.to_a
         top_indices = arr.each_index.sort_by { |index| -arr[index] }.first(count)
         top_indices.collect { |index| @word_list.word_for_index(index) }
       end
@@ -488,7 +504,8 @@ module Classifier
     # Custom marshal serialization to exclude mutex state
     # @rbs () -> Array[untyped]
     def marshal_dump
-      [@auto_rebuild, @word_list, @items, @version, @built_at_version, @dirty, @min_word_length]
+      [@auto_rebuild, @word_list, @items, @version, @built_at_version, @dirty, @min_word_length,
+       @projection, @postings, @vote, @vote_neighbors]
     end
 
     # Custom marshal deserialization to recreate mutex
@@ -496,7 +513,9 @@ module Classifier
     def marshal_load(data)
       mu_initialize
       @auto_rebuild, @word_list, @items, @version, @built_at_version, @dirty,
-        @min_word_length = data
+        @min_word_length, @projection, @postings, @vote, @vote_neighbors = data
+      @vote ||= :nearest
+      @vote_neighbors ||= DEFAULT_VOTE_NEIGHBORS
       @storage = nil
     end
 
@@ -518,6 +537,8 @@ module Classifier
         type: 'lsi',
         auto_rebuild: @auto_rebuild,
         min_word_length: @min_word_length,
+        vote: @vote.to_s,
+        vote_neighbors: @vote_neighbors,
         items: items_data
       }
     end
@@ -531,6 +552,13 @@ module Classifier
       as_json.to_json
     end
 
+    # Vote settings stored by #as_json; files written by 2.7.2 and earlier have none.
+    # @rbs (Hash[String, untyped]) -> Hash[Symbol, untyped]
+    def self.vote_options(data)
+      { vote: data['vote'] || :nearest, vote_neighbors: data['vote_neighbors'] || DEFAULT_VOTE_NEIGHBORS }
+    end
+    private_class_method :vote_options
+
     # Loads an LSI index from a JSON string or Hash created by #to_json or #as_json.
     # The index will be rebuilt after loading.
     #
@@ -542,7 +570,8 @@ module Classifier
       # Create instance with auto_rebuild disabled during loading
       instance = new(
         auto_rebuild: false,
-        min_word_length: data['min_word_length'] || Classifier.config.min_word_length
+        min_word_length: data['min_word_length'] || Classifier.config.min_word_length,
+        **vote_options(data)
       )
 
       # Restore items (categories stay as strings, matching original storage)
@@ -767,6 +796,8 @@ module Classifier
         # Restore settings
         @auto_rebuild = data['auto_rebuild']
         @min_word_length = data['min_word_length'] || Classifier.config.min_word_length
+        @vote = validated_vote_rule(data['vote'] || :nearest)
+        @vote_neighbors = validated_vote_neighbors(data['vote_neighbors'] || DEFAULT_VOTE_NEIGHBORS)
         @version += 1
         @built_at_version = -1
         @word_list = WordList.new
@@ -775,6 +806,21 @@ module Classifier
 
       # Rebuild the index
       build_index
+    end
+
+    # @rbs (untyped) -> Symbol
+    def validated_vote_rule(rule)
+      symbol = rule.to_s.to_sym
+      return symbol if VOTE_RULES.include?(symbol)
+
+      raise ArgumentError, "vote must be one of #{VOTE_RULES.join(', ')}, got #{rule.inspect}"
+    end
+
+    # @rbs (untyped) -> Integer
+    def validated_vote_neighbors(count)
+      return count if count.is_a?(Integer) && count.positive?
+
+      raise ArgumentError, "vote_neighbors must be a positive Integer, got #{count.inspect}"
     end
 
     # @rbs (Float) -> void
@@ -824,7 +870,7 @@ module Classifier
       result =
         @items.keys.collect do |item|
           val = if self.class.native_available?
-                  content_node.search_vector * @items[item].search_vector.col
+                  content_node.search_vector * @items[item].search_vector
                 else
                   (Matrix[content_node.search_vector] * @items[item].search_vector)[0]
                 end
@@ -842,7 +888,7 @@ module Classifier
       result =
         @items.keys.collect do |item|
           val = if self.class.native_available?
-                  content_node.search_norm * @items[item].search_norm.col
+                  content_node.search_norm * @items[item].search_norm
                 else
                   (Matrix[content_node.search_norm] * @items[item].search_norm)[0]
                 end
@@ -854,6 +900,49 @@ module Classifier
     # Unlocked version of vote for internal use
     # @rbs (String, ?Float) ?{ (String) -> String } -> Hash[String | Symbol, Float]
     def vote_unlocked(doc, cutoff = 0.30, &)
+      return sum_vote_unlocked(doc, cutoff, &) if @vote == :sum
+
+      votes = {}
+      nearest_items_unlocked(doc, cutoff, &).each do |item, similarity|
+        @items[item].categories.each do |category|
+          votes[category] ||= 0.0
+          votes[category] += [similarity, 0.0].max
+        end
+      end
+      votes
+    end
+
+    # Items that vote under :nearest, most similar first, with their cosine
+    # similarity. Cosine scores equal to 9 decimal places (as in a rank-1
+    # index, where every item points the same way) are ordered by raw
+    # similarity, so float noise does not pick the winner. Like the :sum rule,
+    # a cutoff window that rounds to zero items uses the whole index, and a
+    # one-item index (which build_index leaves without vectors) returns that
+    # item with similarity 1.0.
+    # @rbs (String, Float) ?{ (String) -> String } -> Array[[untyped, Float]]
+    def nearest_items_unlocked(doc, cutoff, &)
+      return proximity_array_for_content_unlocked(doc, &) if @items.size == 1
+      return [] if needs_rebuild_unlocked?
+
+      window = (@items.size * cutoff).round
+      window = @items.size if window.zero?
+      query = node_for_content_unlocked(doc, &)
+      scored = @items.map do |item, node|
+        [item, dot_product(query.search_norm, node.search_norm), dot_product(query.search_vector, node.search_vector)]
+      end
+      scored.sort_by { |_, cosine, raw| [-cosine.round(9), -raw] }
+            .first([window, @vote_neighbors].min)
+            .map { |item, cosine, _| [item, cosine] }
+    end
+
+    # @rbs (untyped, untyped) -> Float
+    def dot_product(left, right)
+      self.class.native_available? ? left * right : (Matrix[left] * right)[0]
+    end
+
+    # The vote in 2.7.2 and earlier: raw similarity summed over the whole cutoff window.
+    # @rbs (String, Float) ?{ (String) -> String } -> Hash[String | Symbol, Float]
+    def sum_vote_unlocked(doc, cutoff, &)
       icutoff = (@items.size * cutoff).round
       carry = proximity_array_for_content_unlocked(doc, &)
       carry = carry[0..(icutoff - 1)]
@@ -875,9 +964,113 @@ module Classifier
 
       clean_word_hash = block ? block.call(item).clean_word_hash : item.to_s.clean_word_hash
       cn = ContentNode.new(clean_word_hash, &block)
+      return project_query(cn) if @projection && !needs_rebuild_unlocked?
+
       cn.raw_vector_with(@word_list) unless needs_rebuild_unlocked?
       assign_lsi_vector_incremental(cn) if incremental_enabled?
       cn
+    end
+
+    # @rbs (Array[ContentNode], Float) -> void
+    def build_sparse_index(doc_list, cutoff)
+      sparse_docs = doc_list.map { |node| node.sparse_raw_vector_with(@word_list) }
+      singular_values, eigenvectors = document_singular_values(sparse_docs)
+      kept = kept_singular_indices(singular_values, cutoff)
+      basis = usable_singular_indices(singular_values, kept)
+      return if basis.empty?
+
+      scales = singular_values.values_at(*basis)
+      @singular_values = singular_values.values_at(*kept)
+      assign_reduced_vectors(doc_list, eigenvectors.scaled_rows(basis, scales))
+      @projection = eigenvectors.scaled_rows(basis, scales.map { |value| 1.0 / value })
+      @postings = build_postings(sparse_docs)
+    end
+
+    # @rbs (Array[ContentNode], Float) -> void
+    def build_dense_index(doc_list, cutoff)
+      tda = doc_list.collect { |node| node.raw_vector_with(@word_list) }
+
+      if self.class.native_available?
+        tda_arrays = tda.map { |v| v.respond_to?(:to_a) ? v.to_a : v }
+        tdm = self.class.matrix_class.alloc(*tda_arrays).trans
+        ntdm, u_mat = build_reduced_matrix_with_u(tdm, cutoff)
+        assign_native_ext_lsi_vectors(ntdm, doc_list)
+      else
+        tdm = Matrix.rows(tda).trans
+        ntdm, u_mat = build_reduced_matrix_with_u(tdm, cutoff)
+        assign_ruby_lsi_vectors(ntdm, doc_list)
+      end
+      return unless @incremental_mode
+
+      @u_matrix = u_mat
+      @initial_vocab_size = @word_list.size
+    end
+
+    # @rbs (Array[[Array[Integer], Array[Float]]]) -> [Array[Float], untyped]
+    def document_singular_values(sparse_docs)
+      gram = self.class.matrix_class.sparse_gram(sparse_docs.map(&:first), sparse_docs.map(&:last))
+      eigenvalues, eigenvectors = gram.symmetric_eigen
+      rank = [@word_list.size, sparse_docs.size].min
+      [eigenvalues.first(rank).map { |value| Math.sqrt([value, 0.0].max) }, eigenvectors]
+    end
+
+    # @rbs (Array[Float], Float) -> Array[Integer]
+    def kept_singular_indices(singular_values, cutoff)
+      return [] if singular_values.empty?
+
+      threshold = singular_values[[(singular_values.size * cutoff).round - 1, 0].max]
+      singular_values.each_index.select { |index| singular_values[index] >= threshold }
+    end
+
+    # @rbs (Array[Float], Array[Integer]) -> Array[Integer]
+    def usable_singular_indices(singular_values, kept)
+      tolerance = singular_values.first.to_f * singular_values.size * Float::EPSILON
+      kept.select { |index| singular_values[index] > tolerance }
+    end
+
+    # @rbs (Array[ContentNode], untyped) -> void
+    def assign_reduced_vectors(doc_list, document_matrix)
+      doc_list.each_with_index do |node, column|
+        vector = document_matrix.column(column).row
+        node.lsi_vector = vector
+        node.lsi_norm = vector.normalize
+      end
+    end
+
+    # @rbs (Array[[Array[Integer], Array[Float]]]) -> Array[[Array[Integer], Array[Float]]]
+    def build_postings(sparse_docs)
+      postings = Array.new(@word_list.size) { [[], []] }
+      sparse_docs.each_with_index do |(indices, values), document|
+        indices.each_with_index do |term, position|
+          postings[term][0] << document
+          postings[term][1] << values[position]
+        end
+      end
+      postings
+    end
+
+    # @rbs (ContentNode) -> ContentNode
+    def project_query(node)
+      indices, values = node.sparse_raw_vector_with(@word_list)
+      document_scores = Array.new(@projection.column_size, 0.0)
+      indices.each_with_index do |term, position|
+        documents, weights = @postings[term]
+        weight = values[position]
+        documents.each_with_index { |document, offset| document_scores[document] += weight * weights[offset] }
+      end
+      projected = (@projection * self.class.vector_class.alloc(document_scores)).row
+      raw_magnitude = Math.sqrt(values.sum { |value| value * value })
+      node.lsi_vector = projected
+      node.lsi_norm = raw_magnitude.positive? ? projected * (1.0 / raw_magnitude) : projected
+      node
+    end
+
+    # @rbs (ContentNode) -> Array[Float]
+    def reconstructed_term_weights(node)
+      document_weights = (@projection.trans * node.lsi_vector).to_a
+      @postings.map do |documents, weights|
+        documents.each_with_index.sum { |document, offset| weights[offset] * document_weights[document] }
+      end
     end
 
     # @rbs (untyped, ?Float) -> untyped

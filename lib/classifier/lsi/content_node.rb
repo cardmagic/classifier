@@ -45,6 +45,20 @@ module Classifier
       @lsi_norm || @raw_norm
     end
 
+    # Returns this node's weighted term vector over word_list in sparse
+    # form: sorted term indices and their weights, with the same weighting
+    # as raw_vector_with.
+    #
+    # @rbs (WordList) -> [Array[Integer], Array[Float]]
+    def sparse_raw_vector_with(word_list)
+      pairs = @word_hash.filter_map do |word, count|
+        index = word_list[word]
+        [index, count.to_f] if index && count.positive?
+      end
+      pairs.sort_by!(&:first)
+      [pairs.map(&:first), weighted_values(pairs.map(&:last))]
+    end
+
     # Creates the raw vector out of word_hash using word_list as the
     # key for mapping the vector space.
     #
@@ -91,6 +105,23 @@ module Classifier
         @raw_norm   = Vector[*vec].normalize
         @raw_vector = Vector[*vec]
       end
+    end
+
+    private
+
+    # @rbs (Array[Float]) -> Array[Float]
+    def weighted_values(counts)
+      total_words = counts.sum
+      return counts unless total_words > 1.0 && counts.size > 1
+
+      weighted_total = counts.sum do |term|
+        term_over_total = term / total_words
+        value = term_over_total * Math.log(term_over_total)
+        value.nan? ? 0.0 : value
+      end
+      sign = weighted_total.negative? ? 1.0 : -1.0
+      divisor = sign * [weighted_total.abs, Vector::EPSILON].max
+      counts.map { |count| Math.log(count + 1) / divisor }
     end
   end
 end

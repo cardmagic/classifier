@@ -1,0 +1,766 @@
+{
+  "environment": {
+    "date": "2026-12-06T03:59:21Z",
+    "seed": 42,
+    "ruby": "ruby 3.3.14 (2026-11-19 revision f4c37f481b) [x86_64-linux]",
+    "classifier_source": "checkout",
+    "classifier_gem": "2.7.2",
+    "classifier_gem_path": "/workspace/classifier-214-oldvote",
+    "fast_stemmer_gem": "1.0.2",
+    "lsi_backend": "native",
+    "os": "Debian GNU/Linux 13 (trixie), Linux 6.12.113+ x86_64",
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "cpus": 8,
+    "script_git_sha": "1ea8b635b09c316b9844eb8e6839e9da60eaf222",
+    "script_tree_clean": true,
+    "total_seconds": 15.221405454998603
+  },
+  "options": {
+    "seed": 42,
+    "datasets": [
+      "sms",
+      "20ng"
+    ],
+    "algorithms": [
+      "lsi"
+    ],
+    "lsi_train_cap": 500,
+    "lsi_scaling": [
+
+    ],
+    "cv_folds": 5,
+    "classifier_source": "checkout"
+  },
+  "datasets": [
+    {
+      "name": "sms_spam",
+      "archive_sha256": "1587ea43e58e82b14ff1f5425c88e17f8496bfcdb67a583dbff9eefaf9963ce3",
+      "source": "https://archive.ics.uci.edu/static/public/228/sms+spam+collection.zip",
+      "split": "stratified 80/20, seed 42",
+      "train_size": 4460,
+      "test_size": 1114,
+      "duplicate_texts_across_split": 110,
+      "lsi_full_matrix": {
+        "documents": 4460,
+        "terms": 7029,
+        "dense_cells": 31349340,
+        "dense_float64_bytes": 250794720
+      },
+      "results": [
+        {
+          "algorithm": "lsi",
+          "test": {
+            "accuracy": 0.8833034111310593,
+            "macro_f1": 0.5990054049264576,
+            "per_class": {
+              "ham": {
+                "precision": 0.8840846366145354,
+                "recall": 0.9958549222797928,
+                "f1": 0.9366471734892787,
+                "support": 965
+              },
+              "spam": {
+                "precision": 0.8518518518518519,
+                "recall": 0.15436241610738255,
+                "f1": 0.2613636363636364,
+                "support": 149
+              }
+            },
+            "confusion": {
+              "ham": {
+                "ham": 961,
+                "spam": 4,
+                "(none)": 0
+              },
+              "spam": {
+                "ham": 126,
+                "spam": 23,
+                "(none)": 0
+              }
+            },
+            "unclassified": 0,
+            "train_size": 500,
+            "test_size": 1114,
+            "train_seconds": 0.11264704800851177,
+            "predict_seconds_per_item": 0.0004922024452482197,
+            "start_rss_bytes": 33468416,
+            "peak_rss_bytes": 45326336,
+            "peak_rss_since": "training_start"
+          },
+          "cross_validation": {
+            "folds": 5,
+            "accuracy": {
+              "mean": 0.8944017998606334,
+              "sd": 0.009716331418322531,
+              "values": [
+                0.8824188129899216,
+                0.8857782754759238,
+                0.9035874439461884,
+                0.9023569023569024,
+                0.8978675645342312
+              ]
+            },
+            "macro_f1": {
+              "mean": 0.6550583405246362,
+              "sd": 0.05728560870662481,
+              "values": [
+                0.5793122013594454,
+                0.6098231726123162,
+                0.708057420346775,
+                0.6996128762250201,
+                0.6784860320796241
+              ]
+            },
+            "per_class_f1": {
+              "ham": {
+                "mean": 0.9423603650448473,
+                "sd": 0.004884425401654635,
+                "values": [
+                  0.9364021804966687,
+                  0.9379562043795621,
+                  0.9469790382244143,
+                  0.9463955637707949,
+                  0.9440688383527965
+                ]
+              },
+              "spam": {
+                "mean": 0.36775631600442504,
+                "sd": 0.10970547674567122,
+                "values": [
+                  0.2222222222222222,
+                  0.2816901408450704,
+                  0.4691358024691357,
+                  0.45283018867924524,
+                  0.4129032258064516
+                ]
+              }
+            },
+            "train_size": [
+              500,
+              500,
+              500,
+              500,
+              500
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "20_newsgroups",
+      "archive_sha256": "8f1b2514ca22a5ade8fbb9cfa5727df95fa587f4c87b786e15c759fa66d95610",
+      "source": "http://qwone.com/~jason/20Newsgroups/20news-bydate.tar.gz",
+      "split": "bydate (20news-bydate-train / 20news-bydate-test, as published)",
+      "text_handling": "header block removed (everything before the first blank line); body, quoted replies, and signatures kept",
+      "train_size": 11314,
+      "test_size": 7532,
+      "lsi_full_matrix": {
+        "documents": 11314,
+        "terms": 110654,
+        "dense_cells": 1251939356,
+        "dense_float64_bytes": 10015514848
+      },
+      "results": [
+        {
+          "algorithm": "lsi",
+          "test": {
+            "accuracy": 0.3187732342007435,
+            "macro_f1": 0.2754390165116402,
+            "per_class": {
+              "alt.atheism": {
+                "precision": 0.43452380952380953,
+                "recall": 0.22884012539184953,
+                "f1": 0.2997946611909651,
+                "support": 319
+              },
+              "comp.graphics": {
+                "precision": 0.5454545454545454,
+                "recall": 0.030848329048843187,
+                "f1": 0.05839416058394161,
+                "support": 389
+              },
+              "comp.os.ms-windows.misc": {
+                "precision": 0.3056930693069307,
+                "recall": 0.6269035532994924,
+                "f1": 0.41098169717138106,
+                "support": 394
+              },
+              "comp.sys.ibm.pc.hardware": {
+                "precision": 0.3614457831325301,
+                "recall": 0.07653061224489796,
+                "f1": 0.12631578947368421,
+                "support": 392
+              },
+              "comp.sys.mac.hardware": {
+                "precision": 0.7647058823529411,
+                "recall": 0.033766233766233764,
+                "f1": 0.06467661691542288,
+                "support": 385
+              },
+              "comp.windows.x": {
+                "precision": 0.47512437810945274,
+                "recall": 0.4835443037974684,
+                "f1": 0.47929736511919696,
+                "support": 395
+              },
+              "misc.forsale": {
+                "precision": 0.8011049723756906,
+                "recall": 0.3717948717948718,
+                "f1": 0.5078809106830122,
+                "support": 390
+              },
+              "rec.autos": {
+                "precision": 0.734375,
+                "recall": 0.11868686868686869,
+                "f1": 0.20434782608695654,
+                "support": 396
+              },
+              "rec.motorcycles": {
+                "precision": 0.21207177814029363,
+                "recall": 0.6532663316582915,
+                "f1": 0.3201970443349753,
+                "support": 398
+              },
+              "rec.sport.baseball": {
+                "precision": 0.9166666666666666,
+                "recall": 0.027707808564231738,
+                "f1": 0.05378973105134475,
+                "support": 397
+              },
+              "rec.sport.hockey": {
+                "precision": 0.8053097345132744,
+                "recall": 0.45614035087719296,
+                "f1": 0.5824,
+                "support": 399
+              },
+              "sci.crypt": {
+                "precision": 0.46904761904761905,
+                "recall": 0.49747474747474746,
+                "f1": 0.4828431372549019,
+                "support": 396
+              },
+              "sci.electronics": {
+                "precision": 0.7142857142857143,
+                "recall": 0.01272264631043257,
+                "f1": 0.024999999999999998,
+                "support": 393
+              },
+              "sci.med": {
+                "precision": 0.41566265060240964,
+                "recall": 0.3484848484848485,
+                "f1": 0.37912087912087916,
+                "support": 396
+              },
+              "sci.space": {
+                "precision": 0.8571428571428571,
+                "recall": 0.015228426395939087,
+                "f1": 0.029925187032418952,
+                "support": 394
+              },
+              "soc.religion.christian": {
+                "precision": 0.5901162790697675,
+                "recall": 0.5100502512562815,
+                "f1": 0.5471698113207547,
+                "support": 398
+              },
+              "talk.politics.guns": {
+                "precision": 0.3546099290780142,
+                "recall": 0.5494505494505495,
+                "f1": 0.4310344827586207,
+                "support": 364
+              },
+              "talk.politics.mideast": {
+                "precision": 0.17117117117117117,
+                "recall": 0.8590425531914894,
+                "f1": 0.28546177640300485,
+                "support": 376
+              },
+              "talk.politics.misc": {
+                "precision": 0.15485564304461943,
+                "recall": 0.38064516129032255,
+                "f1": 0.2201492537313433,
+                "support": 310
+              },
+              "talk.religion.misc": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 251
+              }
+            },
+            "confusion": {
+              "alt.atheism": {
+                "alt.atheism": 73,
+                "comp.graphics": 0,
+                "comp.os.ms-windows.misc": 2,
+                "comp.sys.ibm.pc.hardware": 0,
+                "comp.sys.mac.hardware": 0,
+                "comp.windows.x": 0,
+                "misc.forsale": 0,
+                "rec.autos": 0,
+                "rec.motorcycles": 19,
+                "rec.sport.baseball": 0,
+                "rec.sport.hockey": 2,
+                "sci.crypt": 6,
+                "sci.electronics": 0,
+                "sci.med": 2,
+                "sci.space": 0,
+                "soc.religion.christian": 41,
+                "talk.politics.guns": 13,
+                "talk.politics.mideast": 120,
+                "talk.politics.misc": 41,
+                "talk.religion.misc": 0,
+                "(none)": 0
+              },
+              "comp.graphics": {
+                "alt.atheism": 2,
+                "comp.graphics": 12,
+                "comp.os.ms-windows.misc": 101,
+                "comp.sys.ibm.pc.hardware": 6,
+                "comp.sys.mac.hardware": 2,
+                "comp.windows.x": 74,
+                "misc.forsale": 3,
+                "rec.autos": 1,
+                "rec.motorcycles": 61,
+                "rec.sport.baseball": 0,
+                "rec.sport.hockey": 1,
+                "sci.crypt": 14,
+                "sci.electronics": 0,
+                "sci.med": 37,
+                "sci.space": 0,
+                "soc.religion.christian": 3,
+                "talk.politics.guns": 14,
+                "talk.politics.mideast": 32,
+                "talk.politics.misc": 26,
+                "talk.religion.misc": 0,
+                "(none)": 0
+              },
+              "comp.os.ms-windows.misc": {
+                "alt.atheism": 2,
+                "comp.graphics": 3,
+                "comp.os.ms-windows.misc": 247,
+                "comp.sys.ibm.pc.hardware": 5,
+                "comp.sys.mac.hardware": 0,
+                "comp.windows.x": 19,
+                "misc.forsale": 0,
+                "rec.autos": 0,
+                "rec.motorcycles": 26,
+                "rec.sport.baseball": 0,
+                "rec.sport.hockey": 1,
+                "sci.crypt": 7,
+                "sci.electronics": 0,
+                "sci.med": 9,
+                "sci.space": 0,
+                "soc.religion.christian": 1,
+                "talk.politics.guns": 5,
+                "talk.politics.mideast": 43,
+                "talk.politics.misc": 26,
+                "talk.religion.misc": 0,
+                "(none)": 0
+              },
+              "comp.sys.ibm.pc.hardware": {
+                "alt.atheism": 1,
+                "comp.graphics": 0,
+                "comp.os.ms-windows.misc": 164,
+                "comp.sys.ibm.pc.hardware": 30,
+                "comp.sys.mac.hardware": 0,
+                "comp.windows.x": 23,
+                "misc.forsale": 3,
+                "rec.autos": 0,
+                "rec.motorcycles": 74,
+                "rec.sport.baseball": 0,
+                "rec.sport.hockey": 1,
+                "sci.crypt": 23,
+                "sci.electronics": 0,
+                "sci.med": 14,
+                "sci.space": 0,
+                "soc.religion.christian": 1,
+                "talk.politics.guns": 5,
+                "talk.politics.mideast": 40,
+                "talk.politics.misc": 13,
+                "talk.religion.misc": 0,
+                "(none)": 0
+              },
+              "comp.sys.mac.hardware": {
+                "alt.atheism": 4,
+                "comp.graphics": 1,
+                "comp.os.ms-windows.misc": 70,
+                "comp.sys.ibm.pc.hardware": 13,
+                "comp.sys.mac.hardware": 13,
+                "comp.windows.x": 23,
+                "misc.forsale": 6,
+                "rec.autos": 2,
+                "rec.motorcycles": 94,
+                "rec.sport.baseball": 0,
+                "rec.sport.hockey": 0,
+                "sci.crypt": 18,
+                "sci.electronics": 1,
+                "sci.med": 26,
+                "sci.space": 0,
+                "soc.religion.christian": 3,
+                "talk.politics.guns": 13,
+                "talk.politics.mideast": 66,
+                "talk.politics.misc": 32,
+                "talk.religion.misc": 0,
+                "(none)": 0
+              },
+              "comp.windows.x": {
+                "alt.atheism": 1,
+                "comp.graphics": 2,
+                "comp.os.ms-windows.misc": 100,
+                "comp.sys.ibm.pc.hardware": 2,
+                "comp.sys.mac.hardware": 0,
+                "comp.windows.x": 191,
+                "misc.forsale": 8,
+                "rec.autos": 1,
+                "rec.motorcycles": 24,
+                "rec.sport.baseball": 0,
+                "rec.sport.hockey": 0,
+                "sci.crypt": 13,
+                "sci.electronics": 0,
+                "sci.med": 12,
+                "sci.space": 0,
+                "soc.religion.christian": 2,
+                "talk.politics.guns": 4,
+                "talk.politics.mideast": 23,
+                "talk.politics.misc": 12,
+                "talk.religion.misc": 0,
+                "(none)": 0
+              },
+              "misc.forsale": {
+                "alt.atheism": 1,
+                "comp.graphics": 0,
+                "comp.os.ms-windows.misc": 52,
+                "comp.sys.ibm.pc.hardware": 15,
+                "comp.sys.mac.hardware": 1,
+                "comp.windows.x": 7,
+                "misc.forsale": 145,
+                "rec.autos": 8,
+                "rec.motorcycles": 57,
+                "rec.sport.baseball": 0,
+                "rec.sport.hockey": 4,
+                "sci.crypt": 19,
+                "sci.electronics": 0,
+                "sci.med": 10,
+                "sci.space": 0,
+                "soc.religion.christian": 4,
+                "talk.politics.guns": 11,
+                "talk.politics.mideast": 44,
+                "talk.politics.misc": 12,
+                "talk.religion.misc": 0,
+                "(none)": 0
+              },
+              "rec.autos": {
+                "alt.atheism": 3,
+                "comp.graphics": 0,
+                "comp.os.ms-windows.misc": 5,
+                "comp.sys.ibm.pc.hardware": 0,
+                "comp.sys.mac.hardware": 0,
+                "comp.windows.x": 5,
+                "misc.forsale": 4,
+                "rec.autos": 47,
+                "rec.motorcycles": 162,
+                "rec.sport.baseball": 1,
+                "rec.sport.hockey": 0,
+                "sci.crypt": 13,
+                "sci.electronics": 0,
+                "sci.med": 9,
+                "sci.space": 0,
+                "soc.religion.christian": 2,
+                "talk.politics.guns": 23,
+                "talk.politics.mideast": 86,
+                "talk.politics.misc": 36,
+                "talk.religion.misc": 0,
+                "(none)": 0
+              },
+              "rec.motorcycles": {
+                "alt.atheism": 4,
+                "comp.graphics": 0,
+                "comp.os.ms-windows.misc": 3,
+                "comp.sys.ibm.pc.hardware": 0,
+                "comp.sys.mac.hardware": 0,
+                "comp.windows.x": 2,
+                "misc.forsale": 1,
+                "rec.autos": 0,
+                "rec.motorcycles": 260,
+                "rec.sport.baseball": 0,
+                "rec.sport.hockey": 0,
+                "sci.crypt": 6,
+                "sci.electronics": 0,
+                "sci.med": 2,
+                "sci.space": 0,
+                "soc.religion.christian": 0,
+                "talk.politics.guns": 23,
+                "talk.politics.mideast": 58,
+                "talk.politics.misc": 39,
+                "talk.religion.misc": 0,
+                "(none)": 0
+              },
+              "rec.sport.baseball": {
+                "alt.atheism": 6,
+                "comp.graphics": 1,
+                "comp.os.ms-windows.misc": 2,
+                "comp.sys.ibm.pc.hardware": 0,
+                "comp.sys.mac.hardware": 0,
+                "comp.windows.x": 2,
+                "misc.forsale": 0,
+                "rec.autos": 1,
+                "rec.motorcycles": 60,
+                "rec.sport.baseball": 11,
+                "rec.sport.hockey": 31,
+                "sci.crypt": 6,
+                "sci.electronics": 1,
+                "sci.med": 8,
+                "sci.space": 0,
+                "soc.religion.christian": 4,
+                "talk.politics.guns": 19,
+                "talk.politics.mideast": 166,
+                "talk.politics.misc": 79,
+                "talk.religion.misc": 0,
+                "(none)": 0
+              },
+              "rec.sport.hockey": {
+                "alt.atheism": 1,
+                "comp.graphics": 0,
+                "comp.os.ms-windows.misc": 0,
+                "comp.sys.ibm.pc.hardware": 2,
+                "comp.sys.mac.hardware": 0,
+                "comp.windows.x": 0,
+                "misc.forsale": 0,
+                "rec.autos": 0,
+                "rec.motorcycles": 33,
+                "rec.sport.baseball": 0,
+                "rec.sport.hockey": 182,
+                "sci.crypt": 3,
+                "sci.electronics": 0,
+                "sci.med": 2,
+                "sci.space": 0,
+                "soc.religion.christian": 5,
+                "talk.politics.guns": 12,
+                "talk.politics.mideast": 128,
+                "talk.politics.misc": 31,
+                "talk.religion.misc": 0,
+                "(none)": 0
+              },
+              "sci.crypt": {
+                "alt.atheism": 3,
+                "comp.graphics": 0,
+                "comp.os.ms-windows.misc": 10,
+                "comp.sys.ibm.pc.hardware": 1,
+                "comp.sys.mac.hardware": 0,
+                "comp.windows.x": 5,
+                "misc.forsale": 2,
+                "rec.autos": 0,
+                "rec.motorcycles": 20,
+                "rec.sport.baseball": 0,
+                "rec.sport.hockey": 0,
+                "sci.crypt": 197,
+                "sci.electronics": 0,
+                "sci.med": 9,
+                "sci.space": 0,
+                "soc.religion.christian": 1,
+                "talk.politics.guns": 27,
+                "talk.politics.mideast": 75,
+                "talk.politics.misc": 46,
+                "talk.religion.misc": 0,
+                "(none)": 0
+              },
+              "sci.electronics": {
+                "alt.atheism": 2,
+                "comp.graphics": 2,
+                "comp.os.ms-windows.misc": 38,
+                "comp.sys.ibm.pc.hardware": 5,
+                "comp.sys.mac.hardware": 1,
+                "comp.windows.x": 24,
+                "misc.forsale": 3,
+                "rec.autos": 2,
+                "rec.motorcycles": 138,
+                "rec.sport.baseball": 0,
+                "rec.sport.hockey": 1,
+                "sci.crypt": 40,
+                "sci.electronics": 5,
+                "sci.med": 24,
+                "sci.space": 0,
+                "soc.religion.christian": 3,
+                "talk.politics.guns": 15,
+                "talk.politics.mideast": 63,
+                "talk.politics.misc": 27,
+                "talk.religion.misc": 0,
+                "(none)": 0
+              },
+              "sci.med": {
+                "alt.atheism": 9,
+                "comp.graphics": 0,
+                "comp.os.ms-windows.misc": 3,
+                "comp.sys.ibm.pc.hardware": 1,
+                "comp.sys.mac.hardware": 0,
+                "comp.windows.x": 8,
+                "misc.forsale": 3,
+                "rec.autos": 1,
+                "rec.motorcycles": 61,
+                "rec.sport.baseball": 0,
+                "rec.sport.hockey": 0,
+                "sci.crypt": 10,
+                "sci.electronics": 0,
+                "sci.med": 138,
+                "sci.space": 0,
+                "soc.religion.christian": 4,
+                "talk.politics.guns": 21,
+                "talk.politics.mideast": 93,
+                "talk.politics.misc": 44,
+                "talk.religion.misc": 0,
+                "(none)": 0
+              },
+              "sci.space": {
+                "alt.atheism": 7,
+                "comp.graphics": 1,
+                "comp.os.ms-windows.misc": 8,
+                "comp.sys.ibm.pc.hardware": 0,
+                "comp.sys.mac.hardware": 0,
+                "comp.windows.x": 13,
+                "misc.forsale": 1,
+                "rec.autos": 0,
+                "rec.motorcycles": 97,
+                "rec.sport.baseball": 0,
+                "rec.sport.hockey": 0,
+                "sci.crypt": 14,
+                "sci.electronics": 0,
+                "sci.med": 14,
+                "sci.space": 6,
+                "soc.religion.christian": 5,
+                "talk.politics.guns": 31,
+                "talk.politics.mideast": 146,
+                "talk.politics.misc": 51,
+                "talk.religion.misc": 0,
+                "(none)": 0
+              },
+              "soc.religion.christian": {
+                "alt.atheism": 19,
+                "comp.graphics": 0,
+                "comp.os.ms-windows.misc": 0,
+                "comp.sys.ibm.pc.hardware": 1,
+                "comp.sys.mac.hardware": 0,
+                "comp.windows.x": 4,
+                "misc.forsale": 0,
+                "rec.autos": 0,
+                "rec.motorcycles": 11,
+                "rec.sport.baseball": 0,
+                "rec.sport.hockey": 0,
+                "sci.crypt": 8,
+                "sci.electronics": 0,
+                "sci.med": 3,
+                "sci.space": 0,
+                "soc.religion.christian": 203,
+                "talk.politics.guns": 15,
+                "talk.politics.mideast": 106,
+                "talk.politics.misc": 28,
+                "talk.religion.misc": 0,
+                "(none)": 0
+              },
+              "talk.politics.guns": {
+                "alt.atheism": 2,
+                "comp.graphics": 0,
+                "comp.os.ms-windows.misc": 1,
+                "comp.sys.ibm.pc.hardware": 1,
+                "comp.sys.mac.hardware": 0,
+                "comp.windows.x": 0,
+                "misc.forsale": 1,
+                "rec.autos": 1,
+                "rec.motorcycles": 8,
+                "rec.sport.baseball": 0,
+                "rec.sport.hockey": 0,
+                "sci.crypt": 11,
+                "sci.electronics": 0,
+                "sci.med": 5,
+                "sci.space": 0,
+                "soc.religion.christian": 2,
+                "talk.politics.guns": 200,
+                "talk.politics.mideast": 91,
+                "talk.politics.misc": 41,
+                "talk.religion.misc": 0,
+                "(none)": 0
+              },
+              "talk.politics.mideast": {
+                "alt.atheism": 3,
+                "comp.graphics": 0,
+                "comp.os.ms-windows.misc": 1,
+                "comp.sys.ibm.pc.hardware": 1,
+                "comp.sys.mac.hardware": 0,
+                "comp.windows.x": 0,
+                "misc.forsale": 0,
+                "rec.autos": 0,
+                "rec.motorcycles": 4,
+                "rec.sport.baseball": 0,
+                "rec.sport.hockey": 1,
+                "sci.crypt": 5,
+                "sci.electronics": 0,
+                "sci.med": 2,
+                "sci.space": 0,
+                "soc.religion.christian": 0,
+                "talk.politics.guns": 13,
+                "talk.politics.mideast": 323,
+                "talk.politics.misc": 23,
+                "talk.religion.misc": 0,
+                "(none)": 0
+              },
+              "talk.politics.misc": {
+                "alt.atheism": 3,
+                "comp.graphics": 0,
+                "comp.os.ms-windows.misc": 0,
+                "comp.sys.ibm.pc.hardware": 0,
+                "comp.sys.mac.hardware": 0,
+                "comp.windows.x": 0,
+                "misc.forsale": 1,
+                "rec.autos": 0,
+                "rec.motorcycles": 5,
+                "rec.sport.baseball": 0,
+                "rec.sport.hockey": 0,
+                "sci.crypt": 5,
+                "sci.electronics": 0,
+                "sci.med": 4,
+                "sci.space": 0,
+                "soc.religion.christian": 2,
+                "talk.politics.guns": 68,
+                "talk.politics.mideast": 104,
+                "talk.politics.misc": 118,
+                "talk.religion.misc": 0,
+                "(none)": 0
+              },
+              "talk.religion.misc": {
+                "alt.atheism": 22,
+                "comp.graphics": 0,
+                "comp.os.ms-windows.misc": 1,
+                "comp.sys.ibm.pc.hardware": 0,
+                "comp.sys.mac.hardware": 0,
+                "comp.windows.x": 2,
+                "misc.forsale": 0,
+                "rec.autos": 0,
+                "rec.motorcycles": 12,
+                "rec.sport.baseball": 0,
+                "rec.sport.hockey": 2,
+                "sci.crypt": 2,
+                "sci.electronics": 0,
+                "sci.med": 2,
+                "sci.space": 1,
+                "soc.religion.christian": 58,
+                "talk.politics.guns": 32,
+                "talk.politics.mideast": 80,
+                "talk.politics.misc": 37,
+                "talk.religion.misc": 0,
+                "(none)": 0
+              }
+            },
+            "unclassified": 0,
+            "train_size": 499,
+            "test_size": 7532,
+            "train_seconds": 0.2173202070116531,
+            "predict_seconds_per_item": 0.0010759278050978798,
+            "start_rss_bytes": 107827200,
+            "peak_rss_bytes": 117239808,
+            "peak_rss_since": "training_start"
+          }
+        }
+      ]
+    }
+  ]
+}

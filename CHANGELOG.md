@@ -5,6 +5,35 @@
 - **Breaking:** require Ruby 3.2 or newer. The gem no longer installs
   on Ruby 3.1. Callers still on 3.1 should upgrade Ruby, or stay on
   classifier 2.7.2 until they can.
+- **Breaking:** `Classifier::LSI#classify`, `#vote`, and
+  `#classify_with_confidence` now vote with the 3 indexed items nearest
+  by cosine similarity (`Classifier::LSI::DEFAULT_VOTE_NEIGHBORS`).
+  Before, every item in the top 30% of the index added its raw
+  similarity, so the category with the most items usually won. On an
+  unchanged index, `classify` can return a different category, `vote`
+  returns at most 3 items' worth of votes, and `classify_with_confidence`
+  reports a different share. The method signatures and the default
+  `cutoff` of `0.30` are unchanged, and `cutoff` still caps how many
+  items can vote. Callers who need the old results must create the index
+  with `Classifier::LSI.new(vote: :sum)`; `vote_neighbors: 10` counts
+  more items. Both settings are saved by `to_json`, and an index saved by
+  2.7.2 loads with the new rule. On the G4 benchmarks with full training
+  splits, SMS Spam spam F1 rose from 0.3388 to 0.8409 and 20 Newsgroups
+  accuracy from 0.2616 to 0.6413.
+- Fix `Classifier::LSI` on the native backend so that `build_index` keeps
+  the largest singular directions. The old native SVD did not converge, so
+  it kept an arbitrary subspace. Native scores, `classify` results,
+  `singular_values`, and `highest_ranked_stems` change, and they now match
+  the pure Ruby backend. `Classifier::KNN`, which ranks neighbors through
+  LSI, can also return different results.
+- Make `Classifier::LSI#build_index` on the native backend usable on large
+  corpora. It no longer builds a dense term-by-document matrix or stores a
+  vocabulary-sized vector for each item. Training on 1,000 SMS Spam
+  messages took 0.72 s with 64 MB peak memory, against 139 s and 241 MB
+  with 2.7.2. All 4,460 training messages took 50 s with 695 MB peak
+  memory, and all 11,314 20 Newsgroups training posts took 41 minutes with
+  4.3 GB. Incremental mode and the pure Ruby backend keep the old dense
+  path.
 - Fix the custom storage contract in `docs/persistence.md`. The
   example used `write(key, data)`, `read(key)`, `exists?(key)`,
   and `delete(key)`, which raises `ArgumentError` on `save`. The
@@ -16,6 +45,16 @@
   those changes in place. `reload!` discards them. Both raise
   `StorageError` when no stored model exists. The docs had the
   two methods backwards and pinned the dirty error on `reload!`.
+- Fix the README FAQ "Is classifier or classifier-reborn more
+  actively maintained?" so it no longer names 2.7.0 as the latest
+  release. It points to the RubyGems page and `CHANGELOG.md` for
+  the current version. The same answer now gives classifier-reborn's
+  last commit as 2022-10-04, not the repository's `pushed_at` of
+  2024-05-27.
+- Fix the `LogisticRegression#fit` comment. `classify` and
+  `probabilities` raise `NotFittedError` until you call `fit` after
+  training. They do not fit automatically. `weights` and Marshal
+  serialization still call `fit` when needed.
 - Note in the README `keywords` section that the `0.58` scores assume
   a fitted corpus in which those three terms have equal document
   frequency, so a reader can reproduce the example.
