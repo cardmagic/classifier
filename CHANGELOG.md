@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.8.0 - 2026-12-07
+
 - **Breaking:** require Ruby 3.2 or newer. The gem no longer installs
   on Ruby 3.1. Callers still on 3.1 should upgrade Ruby, or stay on
   classifier 2.7.2 until they can.
