@@ -54,13 +54,20 @@ lsi:
 | ham | 961 | 4 | 0 |
 | spam | 38 | 111 | 0 |
 
+### 5-fold stratified cross-validation (training portion only)
+
+| Algorithm | Fold train docs | Accuracy mean ± sd | Spam F1 mean ± sd |
+| --- | --- | --- | --- |
+| bayes | 3567, 3567, 3568, 3569, 3569 | 0.9794 ± 0.0044 | 0.9257 ± 0.0153 |
+| logistic_regression | 3567, 3567, 3568, 3569, 3569 | 0.9814 ± 0.0058 | 0.9251 ± 0.0248 |
+| lsi | 3567, 3567, 3568, 3569, 3569 | 0.9673 ± 0.0064 | 0.8639 ± 0.0303 |
 
 ### Calibration (held-out test set)
 
 - Computed once on the held-out test set, from the same trained models as the test table. Confidence is the probability of the predicted label. ECE uses 10 equal-width confidence bins.
 - Probabilities: bayes is the softmax of `Bayes#classifications`; logistic_regression is `LogisticRegression#probabilities`; lsi is each label's share of `LSI#vote` (cutoff 0.30). The LSI vote share is not a model probability.
 - Brier is the multiclass score over all labels (0 to 2). With two labels, as in SMS, it is twice the usual binary Brier score.
-- No probability counts rows left out of N, ECE, Brier, and the bins (LSI rows whose votes sum to zero); accuracy still counts them wrong. Top label not arg-max counts rows whose predicted label does not have the highest probability.
+- No probability counts rows left out of N, ECE, Brier, and the bins (LSI rows whose votes sum to zero); accuracy scores them as before. Top label not arg-max counts rows whose predicted label does not have the highest probability.
 - `knn` is not in this harness; its calibration is not reported.
 
 | Algorithm | N | No probability | Top label not arg-max | ECE | Brier |
@@ -113,13 +120,6 @@ lsi reliability:
 | [0.7, 0.8) | 7 | 0.7478 | 0.8571 |
 | [0.8, 0.9) | 7 | 0.8320 | 1.0000 |
 | [0.9, 1.0] | 1048 | 1.0000 | 0.9733 |
-### 5-fold stratified cross-validation (training portion only)
-
-| Algorithm | Fold train docs | Accuracy mean ± sd | Spam F1 mean ± sd |
-| --- | --- | --- | --- |
-| bayes | 3567, 3567, 3568, 3569, 3569 | 0.9794 ± 0.0044 | 0.9257 ± 0.0153 |
-| logistic_regression | 3567, 3567, 3568, 3569, 3569 | 0.9814 ± 0.0058 | 0.9251 ± 0.0248 |
-| lsi | 3567, 3567, 3568, 3569, 3569 | 0.9673 ± 0.0064 | 0.8639 ± 0.0303 |
 
 ### LSI training size
 

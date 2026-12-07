@@ -96,7 +96,19 @@ class ReportTest < Minitest::Test
 
     assert_includes markdown, 'The LSI vote share is not a model probability.'
     assert_includes markdown, 'twice the usual binary Brier score'
+    assert_includes markdown, 'accuracy scores them as before'
     assert_includes markdown, '`knn` is not in this harness; its calibration is not reported.'
+  end
+
+  def test_puts_one_blank_line_between_the_calibration_section_and_its_neighbours
+    data = results(test: { calibration: calibration })
+    stat = { mean: 0.5, sd: 0.0 }
+    data[:datasets][0][:results][0][:cross_validation] = { train_size: [1, 1], accuracy: stat, per_class_f1: { 'spam' => stat } }
+
+    markdown = G4::Report.markdown(data)
+
+    refute_match(/\|\n###/, markdown)
+    refute_match(/\n\n\n/, markdown)
   end
 
   def test_says_not_reported_for_a_model_without_probabilities

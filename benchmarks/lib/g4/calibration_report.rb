@@ -14,7 +14,7 @@ module G4
       'Brier is the multiclass score over all labels (0 to 2). With two labels, as in SMS, it is twice the usual ' \
       'binary Brier score.',
       'No probability counts rows left out of N, ECE, Brier, and the bins (LSI rows whose votes sum to zero); ' \
-      'accuracy still counts them wrong. Top label not arg-max counts rows whose predicted label does not have ' \
+      'accuracy scores them as before. Top label not arg-max counts rows whose predicted label does not have ' \
       'the highest probability.',
       '`knn` is not in this harness; its calibration is not reported.'
     ].freeze

@@ -144,7 +144,7 @@ the cross-validation folds.
   share of `LSI#vote` at the default cutoff 0.30. The LSI vote share is not a
   model probability. When the LSI votes sum to zero, the row has no
   probability: it is left out of N, ECE, Brier, and the bins and counted in
-  `no_probability`, and accuracy still counts it wrong. KNN is not in this
+  `no_probability`, and accuracy scores it as before. KNN is not in this
   harness, so its calibration is not reported.
 
 The JSON adds a `calibration` object to each test result: `bins`, `n`,

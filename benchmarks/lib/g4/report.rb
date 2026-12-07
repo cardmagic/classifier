@@ -39,8 +39,8 @@ module G4
       end
       lines.push('', '### Test set', '', *test_table(dataset))
       lines.concat(confusion_tables(dataset)) if spam?(dataset)
-      lines.concat(CalibrationReport.section(dataset))
       lines.concat(cv_table(dataset)) if dataset[:results].first&.key?(:cross_validation)
+      lines.concat(CalibrationReport.section(dataset))
       lines.concat(lsi_notes(dataset, options))
     end
 
