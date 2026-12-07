@@ -145,7 +145,7 @@ A dense term-by-document matrix of the full training set would be 7029 stems x 4
 - Computed once on the held-out test set, from the same trained models as the test table. Confidence is the probability of the predicted label. ECE uses 10 equal-width confidence bins.
 - Probabilities: bayes is the softmax of `Bayes#classifications`; logistic_regression is `LogisticRegression#probabilities`; lsi is each label's share of `LSI#vote` (cutoff 0.30). The LSI vote share is not a model probability.
 - Brier is the multiclass score over all labels (0 to 2). With two labels, as in SMS, it is twice the usual binary Brier score.
-- No probability counts rows left out of N, ECE, Brier, and the bins (LSI rows whose votes sum to zero); accuracy still counts them wrong. Top label not arg-max counts rows whose predicted label does not have the highest probability.
+- No probability counts rows left out of N, ECE, Brier, and the bins (LSI rows whose votes sum to zero); accuracy scores them as before. Top label not arg-max counts rows whose predicted label does not have the highest probability.
 - `knn` is not in this harness; its calibration is not reported.
 
 | Algorithm | N | No probability | Top label not arg-max | ECE | Brier |
