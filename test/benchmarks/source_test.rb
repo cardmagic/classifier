@@ -32,6 +32,16 @@ class SourceTest < Minitest::Test
     assert_equal 'G4 results: classifier 2.7.2 checkout abcdef1, tokenizer ngram:1-2', G4::Source.title(environment)
   end
 
+  def test_ends_calibration_result_file_names_with_calibration
+    published = { date: '2026-12-05T00:00:00Z', classifier_source: 'rubygems', classifier_gem: '2.7.2' }
+    checkout = { date: '2026-12-05T00:00:00Z', classifier_source: 'checkout', script_git_sha: 'abcdef1234567' }
+
+    assert_equal '2026-12-05-classifier-2.7.2-calibration', G4::Source.file_stem(published, calibration: true)
+    assert_equal '2026-12-05-classifier-checkout-abcdef1-calibration', G4::Source.file_stem(checkout, calibration: true)
+    assert_equal '2026-12-05-classifier-checkout-abcdef1-tokenizer-ngram-1-2-calibration',
+                 G4::Source.file_stem(checkout.merge(tokenizer: 'ngram:1-2'), calibration: true)
+  end
+
   def test_accepts_ruby_and_native_code_from_the_checkout
     features = ["#{LIB}/classifier.rb", "#{LIB}/classifier/classifier_ext.bundle"]
 

@@ -38,6 +38,7 @@ Useful options:
 | `--lsi-scaling LIST` | `250,500,1000` | SMS sample sizes on which to time LSI `build_index`; `none` skips it |
 | `--load-checkout` | off | Load classifier from this repository's `lib/` instead of the published gem (branch comparisons only) |
 | `--tokenizer NAME` | not set | With `--load-checkout` only: `default` (the built-in pipeline) or `ngram:MIN-MAX` (`Classifier::Tokenizer::NGram` over `Classifier::Tokenizer::Default`, passed as `tokenizer:` to every model) |
+| `--calibration` | off | Also report ECE, multiclass Brier score, and a 10-bin reliability table for the held-out test set (see "Calibration" below). Probabilities: Bayes, softmax of `Bayes#classifications`; logistic regression, `LogisticRegression#probabilities`; LSI, share of `LSI#vote` (cutoff 0.30). The LSI vote share is not a probability. KNN: not reported |
 
 ## Protocol
 
@@ -120,6 +121,41 @@ keeps the usual file names. Any other tokenizer adds a suffix, for example
 
 ```bash
 bundle exec ruby run.rb --load-checkout --tokenizer ngram:1-2
+```
+
+### Calibration
+
+`--calibration` measures how closely the probability of each predicted label
+matches how often that label is correct. It is report-only and changes no
+other number. The script computes it once, on the held-out test set, from the
+same trained model that gives the accuracy numbers. It does not compute it on
+the cross-validation folds.
+
+- **Confidence** is the probability of the label that `predict` returns. If
+  that label does not have the highest probability, the row counts in
+  `top_label_not_argmax`.
+- **ECE** uses 10 equal-width bins on [0, 1]; confidence 1.0 goes in the last
+  bin.
+- **Brier** is the multiclass score over all labels, from 0 to 2. With two
+  labels (SMS), it is twice the usual binary Brier score.
+- **Probability sources**: Bayes uses the softmax of the
+  `Bayes#classifications` log scores (as the CLI `-p` option does). Logistic
+  regression uses `LogisticRegression#probabilities`. LSI uses each label's
+  share of `LSI#vote` at the default cutoff 0.30. The LSI vote share is not a
+  model probability. When the LSI votes sum to zero, the row has no
+  probability: it is left out of N, ECE, Brier, and the bins and counted in
+  `no_probability`, and accuracy still counts it wrong. KNN is not in this
+  harness, so its calibration is not reported.
+
+The JSON adds a `calibration` object to each test result: `bins`, `n`,
+`no_probability`, `top_label_not_argmax`, `ece`, `brier`, and `reliability`
+(one entry per bin with `lower`, `upper`, `count`, `mean_confidence`, and
+`accuracy`). `calibration` is `null` for a model that gives no probabilities.
+The Markdown adds a "Calibration" section to each dataset. The file names end
+in `-calibration`, so a calibration run does not overwrite other results:
+
+```bash
+bundle exec ruby run.rb --load-checkout --calibration --lsi-train-cap 0 --lsi-scaling none
 ```
 
 ### Reproducibility

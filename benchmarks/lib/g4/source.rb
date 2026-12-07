@@ -8,11 +8,14 @@ module G4
       env[:classifier_source] == 'checkout'
     end
 
-    def file_stem(env)
-      return "#{env[:date][0, 10]}-classifier-#{env[:classifier_gem]}" unless checkout?(env)
+    # +options+ are the run's options; with calibration: the stem ends in
+    # -calibration, so the committed results files are never overwritten.
+    def file_stem(env, options = {})
+      calibration = 'calibration' if options[:calibration]
+      return ["#{env[:date][0, 10]}-classifier-#{env[:classifier_gem]}", calibration].compact.join('-') unless checkout?(env)
 
       suffix = TokenizerOption.file_suffix(env[:tokenizer])
-      ["#{env[:date][0, 10]}-classifier-checkout-#{env[:script_git_sha][0, 7]}", suffix].compact.join('-')
+      ["#{env[:date][0, 10]}-classifier-checkout-#{env[:script_git_sha][0, 7]}", suffix, calibration].compact.join('-')
     end
 
     def title(env)
