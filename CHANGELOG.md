@@ -113,6 +113,21 @@
 - Note in the README `keywords` section that the `0.58` scores assume
   a fitted corpus in which those three terms have equal document
   frequency, so a reader can reproduce the example.
+- Add a `--calibration` option to the benchmark script
+  `benchmarks/run.rb`. It reports the expected calibration error (ECE),
+  the multiclass Brier score, and a 10-bin reliability table for each
+  algorithm on the held-out test set. Bayes uses the softmax of
+  `Classifier::Bayes#classifications`, and logistic regression uses
+  `Classifier::LogisticRegression#probabilities`. LSI uses each
+  category's share of `Classifier::LSI#vote`, which is not a
+  probability. The results go to files whose names end in
+  `-calibration`. Without the option, the output and the file names do
+  not change. The gem does not change. See `benchmarks/README.md`:
+
+  ```bash
+  cd benchmarks
+  bundle exec ruby run.rb --load-checkout --calibration
+  ```
 
 ## 2.7.2 - 2026-11-30
 
