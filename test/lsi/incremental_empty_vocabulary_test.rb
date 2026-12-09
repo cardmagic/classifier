@@ -99,6 +99,14 @@ class IncrementalEmptyVocabularyTest < Minitest::Test
     assert_equal ruby, native
   end
 
+  def test_child_output_keeps_stdout_and_stderr
+    program = "$stdout.write('o' * 100_000); $stdout.flush; warn 'stderr line'"
+    _, text = self.class.spawn_child(:ruby, program, [], PROCESS_DEADLINE)
+
+    assert_includes text, 'o' * 100_000
+    assert_includes text, 'stderr line'
+  end
+
   class << self
     def reports
       @reports ||= {}
@@ -124,7 +132,7 @@ class IncrementalEmptyVocabularyTest < Minitest::Test
       env = { 'SUPPRESS_LSI_WARNING' => 'true', 'NATIVE_VECTOR' => backend == :ruby ? 'true' : nil }
       Tempfile.create('lsi-incremental-empty-vocabulary') do |output|
         pid = Process.spawn(env, RbConfig.ruby, '-I', LIB_DIR, '-e', program, '--', *arguments,
-                            out: output.path, err: output.path)
+                            out: output.path, err: %i[child out])
         [wait_or_kill(pid, deadline), File.read(output.path)]
       end
     end
