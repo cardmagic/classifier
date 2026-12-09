@@ -46,7 +46,7 @@ end.parse!
 
 checkout = options[:classifier_source] == 'checkout'
 if options.key?(:tokenizer)
-  abort '--tokenizer needs --load-checkout: the published 2.7.2 gem has no tokenizer: option' unless checkout
+  abort '--tokenizer needs --load-checkout: the published-gem run measures default settings only' unless checkout
   error = G4::TokenizerOption.error(options[:tokenizer])
   abort error if error
 end
