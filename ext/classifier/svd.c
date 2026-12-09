@@ -100,7 +100,7 @@ void jacobi_svd(CMatrix *a, CMatrix **u_out, CMatrix **v_out, CVector **s_out)
     /* Jacobi iteration */
     for (int sweep = 0; sweep < SVD_MAX_SWEEPS; sweep++) {
         /* Apply rotations to diagonalize Q */
-        for (size_t p = 0; p < size - 1; p++) {
+        for (size_t p = 0; p + 1 < size; p++) {
             for (size_t r = p + 1; r < size; r++) {
                 double qpr = MAT_AT(q, p, r);
                 double qpp = MAT_AT(q, p, p);

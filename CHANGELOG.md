@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Fix `Classifier::LSI#build_index` on the native backend so it returns
+  when no indexed document has an indexable term, for example two
+  documents made only of skip words, short words, punctuation, or
+  whitespace. Before, `lsi.add(a: 'the and of', b: 'to is in')` never
+  returned and used a full CPU core. The index now gets the same empty
+  result as the pure Ruby backend. `Classifier::Linalg::Matrix#SV_decomp`
+  also returns empty singular values for a matrix with no rows or no
+  columns, where it did not return before.
+
 ## 3.0.0 - 2026-12-08
 
 - **Breaking:** requires Ruby 3.3+ (drops 3.2). The gem no longer installs
