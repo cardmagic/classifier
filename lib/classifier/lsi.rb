@@ -197,8 +197,10 @@ module Classifier
     #
     # @rbs () -> void
     def disable_incremental_mode!
-      expand_to_term_space(@items.values) if incremental_enabled?
-      drop_incremental_state
+      synchronize do
+        expand_to_term_space(@items.values) if incremental_enabled?
+        drop_incremental_state
+      end
     end
 
     # Enables incremental mode with optional max_rank setting.

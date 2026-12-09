@@ -130,6 +130,20 @@ class LSIIncrementalQueryTest < Minitest::Test
     end
   end
 
+  def test_disable_incremental_mode_waits_for_the_index_lock
+    lsi = two_documents(incremental: true)
+    disabler = nil
+    lsi.synchronize do
+      disabler = Thread.new { lsi.disable_incremental_mode! }
+
+      assert_nil disabler.join(0.2)
+      assert_predicate lsi, :incremental_enabled?
+    end
+    disabler.join(5)
+
+    refute_predicate lsi, :incremental_enabled?
+  end
+
   def test_marshal_copy_answers_non_indexed_queries_like_a_full_index
     each_backend do
       incremental = two_documents(incremental: true)
