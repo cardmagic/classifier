@@ -1,3 +1,5 @@
+require_relative 'calibration'
+
 module G4
   # Thin adapters so every algorithm in the published gem is trained and
   # queried the same way. Each adapter maps the gem's category names back
@@ -19,6 +21,11 @@ module G4
       def predict(text)
         @names[@model.classify(text)]
       end
+
+      # Softmax of the Laplace log scores, as the CLI -p option shows them.
+      def predict_proba(text)
+        Calibration.softmax(@model.classifications(text)).transform_keys { |name| @names.fetch(name.to_s) }
+      end
     end
 
     # Classifier::LogisticRegression with its default settings. Its fit
@@ -35,12 +42,17 @@ module G4
         Kernel.srand(@seed)
         @model.fit
       end
+
+      def predict_proba(text)
+        @model.probabilities(text).transform_keys { |name| @names.fetch(name.to_s) }
+      end
     end
 
     # Classifier::LSI with default cutoffs. Items get unique keys so
     # duplicate messages are all indexed instead of overwriting each other.
     class LSI
-      def initialize(_labels, _seed, **)
+      def initialize(labels, _seed, **)
+        @labels = labels
         @model = Classifier::LSI.new(auto_rebuild: false, **)
       end
 
@@ -51,6 +63,12 @@ module G4
 
       def predict(text)
         @model.classify(text)
+      end
+
+      # Share of the default-cutoff vote: not a model probability. Nil
+      # when the votes sum to zero.
+      def predict_proba(text)
+        Calibration.vote_share(@model.vote(text), @labels)
       end
     end
 

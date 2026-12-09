@@ -37,6 +37,9 @@ OptionParser.new do |opts|
     options[:classifier_source] = 'checkout'
   end
   opts.on('--tokenizer NAME', 'default or ngram:MIN-MAX; needs --load-checkout') { |v| options[:tokenizer] = v }
+  opts.on('--calibration', 'Add ECE, Brier, and reliability bins for the held-out test set') do
+    options[:calibration] = true
+  end
   opts.on('--data-dir DIR') { |v| options[:data_dir] = v }
   opts.on('--out-dir DIR') { |v| options[:out_dir] = v }
 end.parse!
@@ -79,7 +82,7 @@ def lsi_matrix_size(train, tokenizer)
 end
 
 runner = G4::Runner.new(seed: options[:seed], lsi_train_cap: options[:lsi_train_cap], cv_folds: options[:cv_folds],
-                        model_options: model_options)
+                        model_options: model_options, calibration: options[:calibration] && G4::Calibration)
 results = { environment: G4::Environment.capture(seed: options[:seed], classifier_source: options[:classifier_source],
                                                  tokenizer: options[:tokenizer]),
             options: options.except(:data_dir, :out_dir), datasets: [] }
@@ -108,7 +111,7 @@ if options[:datasets].include?('20ng')
 end
 
 results[:environment][:total_seconds] = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
-stem = File.join(options[:out_dir], G4::Source.file_stem(results[:environment]))
+stem = File.join(options[:out_dir], G4::Source.file_stem(results[:environment], options))
 FileUtils.mkdir_p(options[:out_dir])
 File.write("#{stem}.json", "#{JSON.pretty_generate(results)}\n")
 File.write("#{stem}.md", G4::Report.markdown(results))

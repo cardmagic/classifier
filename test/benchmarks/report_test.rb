@@ -70,7 +70,65 @@ class ReportTest < Minitest::Test
     assert_match(/3 stems x 2 documents/, markdown)
   end
 
+  def test_has_no_calibration_section_without_calibration_results
+    refute_match(/Calibration/, G4::Report.markdown(results))
+  end
+
+  def test_shows_the_calibration_summary_for_each_algorithm
+    markdown = G4::Report.markdown(results(test: { calibration: calibration }))
+
+    assert_includes markdown, "### Calibration (held-out test set)\n"
+    assert_includes markdown, '| Algorithm | N | No probability | Top label not arg-max | ECE | Brier |'
+    assert_includes markdown, '| lsi | 3 | 1 | 0 | 0.3250 | 0.3550 |'
+  end
+
+  def test_lists_every_reliability_bin_and_leaves_empty_means_blank
+    markdown = G4::Report.markdown(results(test: { calibration: calibration }))
+
+    assert_includes markdown, "lsi reliability:\n\n| Confidence bin | Count | Mean confidence | Accuracy |"
+    assert_includes markdown, '| [0.0, 0.1) | 0 |  |  |'
+    assert_includes markdown, '| [0.7, 0.8) | 3 | 0.7500 | 0.6667 |'
+    assert_includes markdown, '| [0.9, 1.0] | 0 |  |  |'
+  end
+
+  def test_names_the_probability_sources_and_their_limits
+    markdown = G4::Report.markdown(results(test: { calibration: calibration }))
+
+    assert_includes markdown, 'The LSI vote share is not a model probability.'
+    assert_includes markdown, 'twice the usual binary Brier score'
+    assert_includes markdown, 'accuracy scores them as before'
+    assert_includes markdown, '`knn` is not in this harness; its calibration is not reported.'
+  end
+
+  def test_puts_one_blank_line_between_the_calibration_section_and_its_neighbours
+    data = results(test: { calibration: calibration })
+    stat = { mean: 0.5, sd: 0.0 }
+    data[:datasets][0][:results][0][:cross_validation] = { train_size: [1, 1], accuracy: stat, per_class_f1: { 'spam' => stat } }
+
+    markdown = G4::Report.markdown(data)
+
+    assert_match(/\|\n\n### Calibration \(held-out test set\)\n/, markdown)
+    assert_match(/\[0\.9, 1\.0\][^\n]*\n\n### LSI training size\n/, markdown)
+    refute_match(/\n\n\n/, markdown)
+  end
+
+  def test_says_not_reported_for_a_model_without_probabilities
+    markdown = G4::Report.markdown(results(test: { calibration: nil }))
+
+    assert_includes markdown, '| lsi | not reported |  |  |  |  |'
+    refute_includes markdown, 'lsi reliability:'
+  end
+
   private
+
+  def calibration
+    reliability = Array.new(10) do |bin|
+      count = bin == 7 ? 3 : 0
+      { lower: bin / 10.0, upper: (bin + 1) / 10.0, count: count, mean_confidence: count.zero? ? nil : 0.75,
+        accuracy: count.zero? ? nil : 2 / 3.0 }
+    end
+    { bins: 10, n: 3, no_probability: 1, top_label_not_argmax: 0, ece: 0.325, brier: 0.355, reliability: reliability }
+  end
 
   def checkout
     { classifier_source: 'checkout', classifier_gem_path: '/repo' }

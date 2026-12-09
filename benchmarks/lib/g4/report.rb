@@ -1,3 +1,4 @@
+require_relative 'calibration_report'
 require_relative 'source'
 
 module G4
@@ -36,10 +37,10 @@ module G4
       if dataset.key?(:duplicate_texts_across_split)
         lines << "- Distinct message texts present in both train and test: #{dataset[:duplicate_texts_across_split]}"
       end
-      lines.push('', '### Test set', '')
-      lines.concat(test_table(dataset))
+      lines.push('', '### Test set', '', *test_table(dataset))
       lines.concat(confusion_tables(dataset)) if spam?(dataset)
       lines.concat(cv_table(dataset)) if dataset[:results].first&.key?(:cross_validation)
+      lines.concat(CalibrationReport.section(dataset))
       lines.concat(lsi_notes(dataset, options))
     end
 
