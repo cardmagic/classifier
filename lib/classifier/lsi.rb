@@ -505,7 +505,7 @@ module Classifier
       synchronize do
         raise 'Requested stem ranking on non-indexed content!' unless @items[doc]
 
-        arr = @projection ? reconstructed_term_weights(@items[doc]) : @items[doc].lsi_vector.to_a
+        arr = term_weights(@items[doc])
         top_indices = arr.each_index.sort_by { |index| -arr[index] }.first(count)
         top_indices.collect { |index| @word_list.word_for_index(index) }
       end
@@ -1027,6 +1027,7 @@ module Classifier
 
       @u_matrix = u_mat
       @initial_vocab_size = @word_list.size
+      reproject_all_documents
     end
 
     # @rbs (Array[[Array[Integer], Array[Float]]]) -> [Array[Float], untyped]
@@ -1089,6 +1090,16 @@ module Classifier
     end
 
     # @rbs (ContentNode) -> Array[Float]
+    def term_weights(node)
+      return reconstructed_term_weights(node) if @projection
+
+      u_matrix = @u_matrix
+      return node.lsi_vector.to_a unless @incremental_mode && u_matrix
+
+      (u_matrix * Vector[*node.lsi_vector.to_a]).to_a
+    end
+
+    # @rbs (ContentNode) -> Array[Float]
     def reconstructed_term_weights(node)
       document_weights = (@projection.trans * node.lsi_vector).to_a
       @postings.map do |documents, weights|
@@ -1126,7 +1137,8 @@ module Classifier
       @singular_values = kept_singular_values.sort.reverse
       result = u * self.class.matrix_class.diag(s) * v.trans
       result = result.trans if result.row_size != matrix.row_size
-      u_reduced = extract_reduced_u(u, kept_indices, s)
+      term_basis = matrix.row_size >= matrix.column_size ? u : v
+      u_reduced = extract_reduced_u(term_basis, kept_indices, s)
 
       [result, u_reduced]
     end

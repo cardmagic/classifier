@@ -162,6 +162,20 @@ class NativeExtTest < Minitest::Test
     end
   end
 
+  def test_svd_singular_values_match_pure_ruby
+    rows = [[1.0, 2.0, 0.0], [2.0, 1.0, 1.0], [0.0, 1.0, 3.0], [1.0, 0.0, 1.0]]
+    u, _v, s = Classifier::Linalg::Matrix.alloc(*rows).SV_decomp
+    _ruby_u, _ruby_v, ruby_s = Matrix.rows(rows).SV_decomp
+
+    ruby_s.sort.reverse.zip(s.to_a.sort.reverse).each do |expected, actual|
+      assert_in_delta expected, actual, 1e-9
+    end
+    gram = u.trans * u
+    3.times do |i|
+      3.times { |j| assert_in_delta(i == j ? 1.0 : 0.0, gram[i, j], 1e-9) }
+    end
+  end
+
   def test_svd_rectangular_tall
     # More rows than columns
     m = Classifier::Linalg::Matrix.alloc([1.0, 2.0], [3.0, 4.0], [5.0, 6.0])

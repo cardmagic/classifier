@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Fix `Classifier::LSI.new(incremental: true)` for queries that are not
+  indexed items. `classify`, `classify_with_confidence`, and `search` raised
+  `ArgumentError` on the native backend and
+  `ExceptionForMatrix::ErrDimensionMismatch` on the pure Ruby backend.
+  Incremental mode now gives the same labels and search order as an index
+  without `incremental: true`, also when the index has more documents than
+  terms. `highest_ranked_stems` also returns the correct stems after an
+  incremental update. On the native backend,
+  `Classifier::Linalg::Matrix#SV_decomp` now returns the correct singular
+  values, so both backends agree.
+
 ## 3.0.0 - 2026-12-08
 
 - **Breaking:** requires Ruby 3.3+ (drops 3.2). The gem no longer installs

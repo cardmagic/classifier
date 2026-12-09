@@ -1,0 +1,159 @@
+require_relative '../test_helper'
+
+class LSIIncrementalQueryTest < Minitest::Test
+  DOCUMENTS = {
+    c0: 'ruby programming language tutorial',
+    c1: 'python programming language guide'
+  }.freeze
+  FRAMEWORK_DOCUMENT = 'ruby rails web framework'.freeze
+  NEW_WORDS_DOCUMENT = 'javascript browser scripting frameworks'.freeze
+  OVERLAP_DOCUMENT = 'ruby language guide'.freeze
+  QUERY = 'ruby tutorial'.freeze
+  WIDE_CUTOFF = 0.9
+
+  def test_two_documents_answer_non_indexed_queries_like_a_full_index
+    each_backend do
+      incremental = two_documents(incremental: true)
+      reference = two_documents(incremental: false)
+
+      assert_predicate incremental, :incremental_enabled?
+      assert_same_answers reference, incremental, QUERY
+    end
+  end
+
+  def test_manual_build_of_two_documents_answers_non_indexed_queries_like_a_full_index
+    each_backend do
+      incremental = manual_build(DOCUMENTS, incremental: true)
+      reference = manual_build(DOCUMENTS, incremental: false)
+
+      assert_predicate incremental, :incremental_enabled?
+      assert_same_answers reference, incremental, QUERY
+    end
+  end
+
+  def test_manual_build_of_three_documents_answers_non_indexed_queries_like_a_full_index
+    documents = DOCUMENTS.merge(c2: FRAMEWORK_DOCUMENT)
+    each_backend do
+      incremental = manual_build(documents, incremental: true)
+      reference = manual_build(documents, incremental: false)
+
+      assert_predicate incremental, :incremental_enabled?
+      assert_equal 2, incremental.instance_variable_get(:@u_matrix).column_size
+      assert_same_answers reference, incremental, QUERY
+    end
+  end
+
+  def test_more_documents_than_terms_answers_non_indexed_queries_like_a_full_index
+    documents = { fruit: ['apple banana', 'apple apple'], yellow: 'banana banana banana' }
+    each_backend do
+      incremental = manual_build(documents, incremental: true)
+      reference = manual_build(documents, incremental: false)
+
+      assert_predicate incremental, :incremental_enabled?
+      assert_same_answers reference, incremental, 'banana'
+    end
+  end
+
+  def test_indexed_queries_answer_like_a_full_index
+    documents = DOCUMENTS.merge(c2: FRAMEWORK_DOCUMENT)
+    each_backend do
+      incremental = manual_build(documents, incremental: true)
+      reference = manual_build(documents, incremental: false)
+
+      documents.each_value { |document| assert_same_answers reference, incremental, document }
+    end
+  end
+
+  def test_highest_ranked_stems_match_a_full_index
+    documents = { dog: 'dog dog dog puppy puppy bark', cat: 'cat cat purr', bird: 'bird bird bird bird sing dog' }
+    each_backend do
+      incremental = manual_build(documents, incremental: true)
+      reference = manual_build(documents, incremental: false)
+
+      documents.each_value do |document|
+        assert_equal reference.highest_ranked_stems(document, 2), incremental.highest_ranked_stems(document, 2)
+      end
+    end
+  end
+
+  def test_new_words_disable_incremental_mode_and_keep_full_index_answers
+    each_backend do
+      incremental = two_documents(incremental: true)
+      incremental.add(c2: NEW_WORDS_DOCUMENT)
+      reference = two_documents(incremental: false)
+      reference.add(c2: NEW_WORDS_DOCUMENT)
+
+      refute_predicate incremental, :incremental_enabled?
+      assert_same_answers reference, incremental, QUERY
+    end
+  end
+
+  def test_ten_documents_added_one_by_one_keep_full_index_answers
+    each_backend do
+      incremental = ten_documents(incremental: true)
+      reference = ten_documents(incremental: false)
+
+      refute_predicate incremental, :incremental_enabled?
+      assert_same_answers reference, incremental, 'topic1 words'
+    end
+  end
+
+  def test_incremental_update_with_overlapping_words_answers_non_indexed_queries
+    each_backend do
+      incremental = two_documents(incremental: true)
+      incremental.add(c2: OVERLAP_DOCUMENT)
+
+      assert_predicate incremental, :incremental_enabled?
+      assert_equal 3, incremental.instance_variable_get(:@u_matrix).column_size
+      assert_equal 'c0', incremental.classify(QUERY)
+      assert_equal 'c0', incremental.classify_with_confidence(QUERY).first
+      assert_equal [DOCUMENTS[:c0], OVERLAP_DOCUMENT, DOCUMENTS[:c1]], incremental.search(QUERY)
+    end
+  end
+
+  private
+
+  def each_backend
+    backends = defined?(Classifier::Linalg::Matrix) ? %i[native ruby] : %i[ruby]
+    previous = Classifier::LSI.backend
+    backends.each do |backend|
+      Classifier::LSI.backend = backend
+      yield
+    end
+  ensure
+    Classifier::LSI.backend = previous
+  end
+
+  def two_documents(incremental:)
+    lsi = Classifier::LSI.new(incremental: incremental)
+    lsi.add(**DOCUMENTS)
+    lsi
+  end
+
+  def manual_build(documents, incremental:)
+    lsi = Classifier::LSI.new(incremental: incremental, auto_rebuild: false)
+    lsi.add(**documents)
+    lsi.build_index
+    lsi
+  end
+
+  def ten_documents(incremental:)
+    lsi = Classifier::LSI.new(incremental: incremental)
+    10.times { |index| lsi.add_item("topic#{index} shared words number#{index}", "c#{index % 3}") }
+    lsi
+  end
+
+  def assert_same_answers(reference, incremental, query)
+    message = "backend #{Classifier::LSI.backend}, query #{query.inspect}"
+
+    assert_equal reference.classify(query), incremental.classify(query), message
+    assert_equal reference.search(query), incremental.search(query), message
+    [LSIIncrementalQueryTest::WIDE_CUTOFF, 0.3].each do |cutoff|
+      expected_label, expected_confidence = reference.classify_with_confidence(query, cutoff)
+      label, confidence = incremental.classify_with_confidence(query, cutoff)
+
+      assert_equal expected_label, label, message
+      assert_in_delta expected_confidence, confidence, 1e-6, message
+    end
+  end
+end
