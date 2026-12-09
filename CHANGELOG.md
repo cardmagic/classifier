@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add `Classifier::Evaluation.cross_validate`, a stratified k-fold helper
+  that shows how much accuracy, macro-F1, and F1 for each label change from
+  fold to fold. A block trains a new model for each fold, so it works with
+  `Classifier::Bayes`, `Classifier::LogisticRegression`, `Classifier::LSI`,
+  and `Classifier::KNN`. See `docs/evaluation.md`.
+
 ## 3.0.0 - 2026-12-08
 
 - **Breaking:** requires Ruby 3.3+ (drops 3.2). The gem no longer installs

@@ -35,6 +35,7 @@ The [README](../README.md) gives the short tour. These pages give the detail.
 | [Streaming](streaming.md) | Training on data larger than memory |
 | [Configuration](configuration.md) | Global settings and the native extension |
 | [Tokenizers](tokenizers.md) | Word n-grams, Japanese and Chinese text, and your own tokenizer |
+| [Cross-validation](evaluation.md) | Stratified k-fold scores and their spread for any classifier |
 
 ## Which classifier
 
