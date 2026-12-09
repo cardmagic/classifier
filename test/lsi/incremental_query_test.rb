@@ -93,6 +93,19 @@ class LSIIncrementalQueryTest < Minitest::Test
     end
   end
 
+  def test_incremental_build_skips_term_space_document_vectors
+    each_backend do
+      lsi = Classifier::LSI.new(incremental: true, auto_rebuild: false)
+      lsi.add(**DOCUMENTS)
+      %i[assign_native_ext_lsi_vectors assign_ruby_lsi_vectors].each do |name|
+        lsi.define_singleton_method(name) { |*| raise "#{name} builds vectors that incremental mode discards" }
+      end
+      lsi.build_index
+
+      assert_equal 2, lsi.instance_variable_get(:@items).values.first.lsi_vector.size
+    end
+  end
+
   def test_new_words_disable_incremental_mode_and_keep_full_index_answers
     each_backend do
       incremental = two_documents(incremental: true)

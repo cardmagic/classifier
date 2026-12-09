@@ -1011,20 +1011,24 @@ module Classifier
 
     # @rbs (Array[ContentNode], Float) -> void
     def build_dense_index(doc_list, cutoff)
+      ntdm, u_mat = build_reduced_matrix_with_u(dense_term_document_matrix(doc_list), cutoff)
+      return store_incremental_basis(u_mat) if @incremental_mode
+      return assign_native_ext_lsi_vectors(ntdm, doc_list) if self.class.native_available?
+
+      assign_ruby_lsi_vectors(ntdm, doc_list)
+    end
+
+    # @rbs (Array[ContentNode]) -> untyped
+    def dense_term_document_matrix(doc_list)
       tda = doc_list.collect { |node| node.raw_vector_with(@word_list) }
+      return Matrix.rows(tda).trans unless self.class.native_available?
 
-      if self.class.native_available?
-        tda_arrays = tda.map { |v| v.respond_to?(:to_a) ? v.to_a : v }
-        tdm = self.class.matrix_class.alloc(*tda_arrays).trans
-        ntdm, u_mat = build_reduced_matrix_with_u(tdm, cutoff)
-        assign_native_ext_lsi_vectors(ntdm, doc_list)
-      else
-        tdm = Matrix.rows(tda).trans
-        ntdm, u_mat = build_reduced_matrix_with_u(tdm, cutoff)
-        assign_ruby_lsi_vectors(ntdm, doc_list)
-      end
-      return unless @incremental_mode
+      tda_arrays = tda.map { |v| v.respond_to?(:to_a) ? v.to_a : v }
+      self.class.matrix_class.alloc(*tda_arrays).trans
+    end
 
+    # @rbs (Matrix) -> void
+    def store_incremental_basis(u_mat)
       @u_matrix = u_mat
       @initial_vocab_size = @word_list.size
       reproject_all_documents
