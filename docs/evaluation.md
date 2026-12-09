@@ -77,7 +77,9 @@ never changes the global random number generator.
 
 The folds are always stratified. For each label, in sorted label order,
 `cross_validate` shuffles the rows of that label with `Random.new(seed)`. It
-then deals the rows to the folds in turn, starting at fold 0. Thus:
+then deals the rows to the folds in turn, starting at fold 0. If Ruby cannot
+compare the labels, for example `:spam` and `"ham"`, `cross_validate` sorts
+the labels by their string form. Thus:
 
 - Each example is in exactly one validation fold.
 - In each validation fold, the count of each label is within 1 of the label

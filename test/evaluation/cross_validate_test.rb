@@ -233,6 +233,38 @@ class CrossValidateTest < Minitest::Test
     assert_in_delta(0.0, mapped_accuracy(['', 'spam']) { |_label| nil })
   end
 
+  def test_labels_of_different_types_sort_by_their_string_form
+    rows = labeled(:spam, 4) + labeled('ham', 4) + labeled(:eggs, 4)
+    by_text = rows.to_h { |row| [row.last, row] }
+    harness = G4::Split.stratified_folds(rows.map { |label, text| [label.to_s, text] }, folds: 2, seed: 42)
+    expected = harness.map { |parts| parts.map { |part| part.map { |_, text| by_text.fetch(text) } } }
+    result = Classifier::Evaluation.cross_validate(rows, folds: 2, seed: 42) { oracle(rows) }
+
+    assert_equal expected, observed_folds(rows, folds: 2, seed: 42)
+    assert_equal [:eggs, 'ham', :spam], result.per_class_f1.keys
+    assert_equal [1.0, 1.0], result.macro_f1[:values]
+  end
+
+  def test_labels_that_ruby_can_sort_keep_their_natural_order
+    rows = labeled(10, 3) + labeled(2, 3)
+    result = Classifier::Evaluation.cross_validate(rows, folds: 3, seed: 42) { oracle(rows) }
+
+    assert_equal G4::Split.stratified_folds(rows, folds: 3, seed: 42), observed_folds(rows, folds: 3, seed: 42)
+    assert_equal [2, 10], result.per_class_f1.keys
+  end
+
+  def test_bayes_with_labels_of_different_types
+    rows = word_rows(per_label: 10).map { |label, text| [label == :ham ? 'ham' : label, text] }
+    result = Classifier::Evaluation.cross_validate(rows, folds: 5, seed: 42) do |train_rows|
+      model = Classifier::Bayes.new(:spam, 'ham', :sports)
+      train_rows.each { |label, text| model.train(label, text) }
+      model
+    end
+
+    assert_equal ['ham', :spam, :sports], result.per_class_f1.keys
+    assert_equal [1.0] * 5, result.macro_f1[:values]
+  end
+
   def test_labels_with_the_same_category_name_raise_before_training
     [%w[spam Spam], [:spam, 'spam'], [:foo_bar, 'Foo bar']].each do |first, second|
       rows = labeled(first, 3) + labeled(second, 3)
@@ -333,10 +365,13 @@ class CrossValidateTest < Minitest::Test
   end
 
   def cross_validate_words(per_label: 10, folds: 5, &)
-    rows = WORDS.flat_map do |label, words|
+    Classifier::Evaluation.cross_validate(word_rows(per_label: per_label), folds: folds, seed: 42, &)
+  end
+
+  def word_rows(per_label:)
+    WORDS.flat_map do |label, words|
       (0...per_label).map { |i| [label, words.rotate(i).first(4).join(' ')] }
     end
-    Classifier::Evaluation.cross_validate(rows, folds: folds, seed: 42, &)
   end
 
   def assert_perfect(result)

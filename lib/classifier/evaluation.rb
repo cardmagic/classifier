@@ -41,21 +41,22 @@ module Classifier
     # and values.
     class Result
       # @rbs @folds: Array[Fold]
-      # @rbs @accuracy: Hash[Symbol, untyped]
-      # @rbs @macro_f1: Hash[Symbol, untyped]
-      # @rbs @per_class_f1: Hash[untyped, Hash[Symbol, untyped]]
+      # @rbs @accuracy: { mean: Float, sd: Float, values: Array[Float] }
+      # @rbs @macro_f1: { mean: Float, sd: Float, values: Array[Float] }
+      # @rbs @per_class_f1: Hash[untyped, { mean: Float, sd: Float, values: Array[Float] }]
       # @rbs @seed: Integer
       # @rbs @fold_count: Integer
 
       attr_reader :folds #: Array[Fold]
-      attr_reader :accuracy #: Hash[Symbol, untyped]
-      attr_reader :macro_f1 #: Hash[Symbol, untyped]
-      attr_reader :per_class_f1 #: Hash[untyped, Hash[Symbol, untyped]]
+      attr_reader :accuracy #: { mean: Float, sd: Float, values: Array[Float] }
+      attr_reader :macro_f1 #: { mean: Float, sd: Float, values: Array[Float] }
+      attr_reader :per_class_f1 #: Hash[untyped, { mean: Float, sd: Float, values: Array[Float] }]
       attr_reader :seed #: Integer
       attr_reader :fold_count #: Integer
 
-      # @rbs (folds: Array[Fold], accuracy: Hash[Symbol, untyped], macro_f1: Hash[Symbol, untyped],
-      #       per_class_f1: Hash[untyped, Hash[Symbol, untyped]], seed: Integer) -> void
+      # @rbs (folds: Array[Fold], accuracy: { mean: Float, sd: Float, values: Array[Float] },
+      #       macro_f1: { mean: Float, sd: Float, values: Array[Float] },
+      #       per_class_f1: Hash[untyped, { mean: Float, sd: Float, values: Array[Float] }], seed: Integer) -> void
       def initialize(folds:, accuracy:, macro_f1:, per_class_f1:, seed:)
         @folds = folds.freeze
         @accuracy = accuracy
@@ -75,24 +76,28 @@ module Classifier
       # @rbs (Array[[untyped, String]], folds: Integer, seed: Integer) { (Array[[untyped, String]]) -> untyped } -> Result
       def cross_validate(examples, folds:, seed:)
         validate_examples!(examples, folds)
-        labels = examples.map(&:first).uniq
-        names = category_names(labels)
-        labels = labels.sort
-        scored = stratified_folds(examples, folds, seed).each_with_index.map do |(train_rows, validation_rows), index|
+        distinct_labels = examples.map(&:first).uniq
+        names = category_names(distinct_labels)
+        labels = sorted_labels(distinct_labels)
+        scored = stratified_folds(examples, labels, folds, seed).each_with_index.map do |(train_rows, validation_rows), index|
           score(index, yield(train_rows), validation_rows, labels, names)
         end
+        per_class_f1 = labels.to_h do |label|
+          values = scored.map { |fold| fold.per_class_f1.fetch(label) }
+          [label, summary(values)] #: [untyped, { mean: Float, sd: Float, values: Array[Float] }]
+        end
         Result.new(folds: scored, accuracy: summary(scored.map(&:accuracy)), macro_f1: summary(scored.map(&:macro_f1)),
-                   per_class_f1: labels.to_h { |label| [label, summary(scored.map { |f| f.per_class_f1.fetch(label) })] },
-                   seed: seed)
+                   per_class_f1: per_class_f1, seed: seed)
       end
 
       private
 
-      # @rbs (Array[Float]) -> Hash[Symbol, untyped]
+      # @rbs (Array[Float]) -> { mean: Float, sd: Float, values: Array[Float] }
       def summary(values)
-        mean = values.sum(0.0) / values.size
-        variance = values.sum(0.0) { |value| (value - mean)**2 } / (values.size - 1)
-        { mean: mean, sd: Math.sqrt(variance), values: values.freeze }.freeze
+        mean = values.sum / values.size
+        variance = values.sum { |value| (value - mean)**2 } / (values.size - 1)
+        spread = { mean: mean, sd: Math.sqrt(variance), values: values.freeze } #: { mean: Float, sd: Float, values: Array[Float] }
+        spread.freeze
       end
 
       # @rbs (Array[[untyped, String]], untyped) -> void
@@ -110,21 +115,31 @@ module Classifier
 
       # @rbs (Array[untyped]) -> Hash[String, untyped]
       def category_names(labels)
-        labels.group_by { |label| label.prepare_category_name.to_s }.each_with_object({}) do |(name, group), names|
+        names = {} #: Hash[String, untyped]
+        labels.group_by { |label| label.prepare_category_name.to_s }.each do |name, group|
           raise ArgumentError, "labels #{group.map(&:inspect).join(', ')} have the same category name #{name.inspect}" if group.size > 1
 
           label = group.first
           names[label.to_s] = label
           names[name] = label
         end
+        names
       end
 
-      # @rbs (Array[[untyped, String]], Integer, Integer) -> Array[[Array[[untyped, String]], Array[[untyped, String]]]]
-      def stratified_folds(examples, folds, seed)
+      # @rbs (Array[untyped]) -> Array[untyped]
+      def sorted_labels(labels)
+        labels.sort
+      rescue ArgumentError
+        labels.sort_by(&:to_s)
+      end
+
+      # @rbs (Array[[untyped, String]], Array[untyped], Integer, Integer) -> Array[[Array[[untyped, String]], Array[[untyped, String]]]]
+      def stratified_folds(examples, labels, folds, seed)
         random = Random.new(seed)
+        groups = examples.group_by(&:first)
         assignment = Array.new(folds) { [] } #: Array[Array[[untyped, String]]]
-        examples.group_by(&:first).sort.each do |_label, group|
-          group.shuffle(random: random).each_with_index { |row, i| assignment.fetch(i % folds) << row }
+        labels.each do |label|
+          groups.fetch(label).shuffle(random: random).each_with_index { |row, i| assignment.fetch(i % folds) << row }
         end
         Array.new(folds) do |k|
           [assignment.reject.with_index { |_, i| i == k }.flatten(1), assignment.fetch(k)]
@@ -135,10 +150,12 @@ module Classifier
       def score(index, model, validation_rows, labels, names)
         gold = validation_rows.map(&:first)
         predicted = validation_rows.map { |_, text| gold_label(model.classify(text), names) }
-        per_class_f1 = labels.to_h { |label| [label, f1(gold, predicted, label)] }
+        per_class_f1 = labels.to_h do |label|
+          [label, f1(gold, predicted, label)] #: [untyped, Float]
+        end
         Fold.new(index: index, validation_size: validation_rows.size,
                  accuracy: gold.zip(predicted).count { |g, p| g == p }.fdiv(gold.size),
-                 macro_f1: per_class_f1.values.sum(0.0) / labels.size, per_class_f1: per_class_f1)
+                 macro_f1: per_class_f1.values.sum / labels.size, per_class_f1: per_class_f1)
       end
 
       # @rbs (untyped, Hash[String, untyped]) -> untyped
