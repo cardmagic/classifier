@@ -12,9 +12,11 @@ module DeadlineRuby
     command = [RbConfig.ruby, '-I', LIB_DIRECTORY, '-e', code, *arguments]
     Open3.popen3({ 'SUPPRESS_LSI_WARNING' => 'true' }, *command) do |input, output, errors, waiter|
       input.close
+      output_reader = Thread.new { output.read }
+      errors_reader = Thread.new { errors.read }
       finished = !waiter.join(DEADLINE_SECONDS).nil?
       Process.kill(:KILL, waiter.pid) unless finished
-      Outcome.new(finished:, output: output.read, errors: errors.read)
+      Outcome.new(finished:, output: output_reader.value, errors: errors_reader.value)
     end
   end
 
