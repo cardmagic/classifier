@@ -76,6 +76,23 @@ class LSIIncrementalQueryTest < Minitest::Test
     end
   end
 
+  def test_highest_ranked_stems_after_an_incremental_update_match_a_full_index
+    documents = { dog: 'dog dog dog puppy puppy bark', cat: 'cat cat purr', bird: 'bird bird bird bird sing dog' }
+    update = 'bark bark dog cat'
+    each_backend do
+      incremental = manual_build(documents, incremental: true)
+      incremental.add(dog: update)
+      reference = manual_build(documents.merge(update: update), incremental: false)
+
+      assert_predicate incremental, :incremental_enabled?
+      assert_equal 3, incremental.instance_variable_get(:@u_matrix).column_size
+      documents.each_value do |document|
+        assert_equal reference.highest_ranked_stems(document, 2), incremental.highest_ranked_stems(document, 2)
+      end
+      assert_empty incremental.highest_ranked_stems(update, 2) - %i[bark dog cat]
+    end
+  end
+
   def test_new_words_disable_incremental_mode_and_keep_full_index_answers
     each_backend do
       incremental = two_documents(incremental: true)
