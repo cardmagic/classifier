@@ -145,11 +145,97 @@ module Classifier
     #
     # @rbs (String) -> String
     def classify(text)
-      probs = probabilities(text)
-      best = probs.max_by { |_, v| v }
-      raise StandardError, 'No classifications available' unless best
+      LogisticRegression.best_label(probabilities(text))
+    end
 
-      best.first
+    # Classifies many texts and returns the labels #classify returns, one per
+    # text, in input order.
+    #
+    #   classifier.classify_batch(texts)                 # same as texts.map { |t| classifier.classify(t) }
+    #   classifier.classify_batch(texts, parallel: true) # spreads the batch across Ractors
+    #
+    # +parallel: false+ (the default) never creates a Ractor. +parallel: true+
+    # uses Ractors on Ruby 3.3 and newer, for batches of at least
+    # Classifier::ParallelBatch::MIN_PARALLEL_BATCH texts. A tokenizer that is
+    # Ractor-shareable and works in a Ractor runs in the workers (full
+    # parallel). The built-in pipeline and other tokenizers run in the calling
+    # Ractor while the workers score (hybrid). Anything else, including a
+    # Ruby without a usable Ractor, runs serially. Every path returns the same
+    # labels as #classify, and errors are raised in the caller as #classify
+    # raises them, so an unfitted model raises NotFittedError. +workers:+
+    # caps the number of Ractors; the default is the processor count, at most
+    # Classifier::ParallelBatch::MAX_DEFAULT_WORKERS.
+    #
+    # Workers score a frozen copy of the model taken when the call starts, so
+    # training during the call does not change its result. Workers never
+    # build, load, or restore a model or tokenizer, and never read
+    # Classifier.config. Ruby prints a one-time "Ractor is experimental"
+    # warning the first time a Ractor starts in a process.
+    #
+    # @rbs (Array[String], ?parallel: bool, ?workers: Integer?) -> Array[String]
+    def classify_batch(texts, parallel: false, workers: nil)
+      ParallelBatch.classify(texts, parallel: parallel, workers: workers, scorer: LogisticRegression,
+                                    tokenizer: @tokenizer, snapshot: -> { batch_snapshot }) { |text| classify(text) }
+    end
+
+    class << self
+      # Raw scores (logits) of +features+ for each category. With
+      # :log_normalized scaling, words the model has no weights for are
+      # dropped before scaling, as they were absent from the training
+      # vectors. #probabilities and the classify_batch workers both score
+      # with this method.
+      # @rbs (Hash[Symbol, Integer], Array[Symbol], Hash[Symbol, Hash[Symbol, Float]], Hash[Symbol, Float], Symbol)
+      #   -> Hash[Symbol, Float]
+      def compute_scores(features, categories, weights, bias, feature_scaling)
+        unless feature_scaling == :counts
+          known = features.select { |word, _| weights.each_value.any? { |cat_weights| cat_weights.key?(word) } }
+          features = scale_features(known, feature_scaling)
+        end
+        categories.to_h do |cat|
+          score = bias[cat]
+          features.each { |word, value| score += (weights[cat][word] || 0.0) * value }
+          [cat, score] #: [Symbol, Float]
+        end
+      end
+
+      # Turns word counts into feature values. :counts keeps raw counts
+      # (2.7.2 behavior). :log_normalized takes log(1 + count) and scales the
+      # document vector to length 1.
+      # @rbs (Hash[Symbol, Integer], Symbol) -> Hash[Symbol, Float | Integer]
+      def scale_features(features, feature_scaling)
+        return features if feature_scaling == :counts
+
+        logs = features.transform_values { |count| Math.log(1 + count) }
+        norm = Math.sqrt(logs.each_value.sum { |value| value * value })
+        norm.zero? ? logs : logs.transform_values { |value| value / norm }
+      end
+
+      # Applies softmax to convert scores to probabilities.
+      # @rbs (Hash[Symbol, Float]) -> Hash[String, Float]
+      def softmax(scores)
+        max_score = scores.values.max || 0.0
+        exp_scores = scores.transform_values { |s| Math.exp(s - max_score) }
+        sum = exp_scores.values.sum.to_f
+        exp_scores.transform_keys(&:to_s).transform_values { |e| (e / sum).to_f }
+      end
+
+      # The most probable category in +probabilities+; ties go to the first.
+      # @rbs (Hash[String, Float]) -> String
+      def best_label(probabilities)
+        best = probabilities.max_by { |_, v| v }
+        raise StandardError, 'No classifications available' unless best
+
+        best.first
+      end
+
+      # The label for one document's term counts, scored against a snapshot
+      # from #batch_snapshot. Used by classify_batch workers.
+      # @rbs (Hash[Symbol, untyped], Hash[Symbol, Integer]) -> String
+      def batch_label(snapshot, term_counts)
+        scores = compute_scores(term_counts, snapshot[:categories], snapshot[:weights], snapshot[:bias],
+                                snapshot[:feature_scaling])
+        best_label(softmax(scores))
+      end
     end
 
     # Returns probability distribution across all categories.
@@ -596,33 +682,35 @@ module Classifier
     end
 
     # Turns word counts into the values the model is trained and scored on.
-    # :counts keeps raw counts (2.7.2 behavior). :log_normalized takes
-    # log(1 + count) and scales the document vector to length 1.
     # @rbs (Hash[Symbol, Integer]) -> Hash[Symbol, Float | Integer]
     def scale_features(features)
-      return features if @feature_scaling == :counts
-
-      logs = features.transform_values { |count| Math.log(1 + count) }
-      norm = Math.sqrt(logs.each_value.sum { |value| value * value })
-      norm.zero? ? logs : logs.transform_values { |value| value / norm }
+      LogisticRegression.scale_features(features, @feature_scaling)
     end
 
     # Computes raw scores (logits) for each category.
-    # With :log_normalized scaling, words the model has no weights for are
-    # dropped before scaling, as they were absent from the training vectors.
     # @rbs (Hash[Symbol, Integer]) -> Hash[Symbol, Float]
     def compute_scores(features)
-      features = scale_features(features.select { |word, _| known_word?(word) }) unless @feature_scaling == :counts
-      @categories.to_h do |cat|
-        score = @bias[cat]
-        features.each { |word, value| score += (@weights[cat][word] || 0.0) * value }
-        [cat, score] #: [Symbol, Float]
-      end
+      LogisticRegression.compute_scores(features, @categories, @weights, @bias, @feature_scaling)
     end
 
-    # @rbs (Symbol) -> bool
-    def known_word?(word)
-      @weights.each_value.any? { |cat_weights| cat_weights.key?(word) }
+    # A copy of the state #probabilities reads, for classify_batch workers,
+    # or nil when the batch must run serially: the model is not fitted (so
+    # the serial path raises NotFittedError before any Ractor starts), or a
+    # subclass changes how texts are tokenized or scored.
+    # @rbs () -> Hash[Symbol, untyped]?
+    def batch_snapshot
+      return nil unless @fitted
+      return nil unless %i[classify probabilities tokenize].all? { |name| method(name).owner == LogisticRegression }
+
+      synchronize do
+        {
+          categories: @categories.dup,
+          weights: @weights.transform_values(&:dup),
+          bias: @bias.dup,
+          feature_scaling: @feature_scaling,
+          min_word_length: @min_word_length
+        }
+      end
     end
 
     # @rbs (untyped) -> Symbol
@@ -636,10 +724,7 @@ module Classifier
     # Applies softmax to convert scores to probabilities.
     # @rbs (Hash[Symbol, Float]) -> Hash[String, Float]
     def softmax(scores)
-      max_score = scores.values.max || 0.0
-      exp_scores = scores.transform_values { |s| Math.exp(s - max_score) }
-      sum = exp_scores.values.sum.to_f
-      exp_scores.transform_keys(&:to_s).transform_values { |e| (e / sum).to_f }
+      LogisticRegression.softmax(scores)
     end
 
     # Restores classifier state from JSON string.

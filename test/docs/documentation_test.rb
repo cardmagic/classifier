@@ -367,6 +367,15 @@ module Docs
       assert_equal 4, tfidf.num_documents
     end
 
+    # --- docs/batch-classification.md --------------------------------------
+
+    def test_batch_classification_example
+      classifier = Classifier::Bayes.new(:spam, :ham)
+      classifier.train(spam: 'Buy cheap pills now', ham: 'Meeting tomorrow at noon')
+
+      assert_equal %w[Spam Ham], classifier.classify_batch(['Cheap pills', 'Lunch meeting'])
+    end
+
     # --- docs/configuration.md ---------------------------------------------
 
     def test_word_hash_returns_stemmed_counts

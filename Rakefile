@@ -17,13 +17,33 @@ end
 desc 'Default Task'
 task default: HAVE_EXTENSION ? %i[compile test] : [:test]
 
-# Run the unit tests
-desc 'Run all unit tests'
-Rake::TestTask.new('test') do |t|
+# Tests that start Ractors (classify_batch with parallel: true) run in their
+# own process. Once a process has started a Ractor, SimpleCov records far less
+# line coverage for the rest of that run, so the other tests run first, apart.
+RACTOR_TESTS = FileList['test/bayes/classify_batch_test.rb', 'test/logistic_regression/classify_batch_test.rb',
+                        'test/parallel_batch/*_test.rb']
+
+Rake::TestTask.new('test:main') do |t|
   t.libs << 'lib'
-  t.pattern = 'test/*/*_test.rb'
+  t.test_files = FileList['test/*/*_test.rb'].exclude(*RACTOR_TESTS)
   t.verbose = true
 end
+
+Rake::TestTask.new('test:ractor') do |t|
+  t.libs << 'lib'
+  t.test_files = RACTOR_TESTS
+  t.verbose = true
+end
+
+# A separate SimpleCov command name, so the two runs' coverage is merged.
+task 'test:ractor:coverage_name' do
+  ENV['COVERAGE_COMMAND_NAME'] = 'Ractor tests'
+end
+task 'test:ractor' => 'test:ractor:coverage_name'
+
+# Run the unit tests
+desc 'Run all unit tests'
+task test: %w[test:main test:ractor]
 
 # Make a console, useful when working on tests
 desc 'Generate a test console'

@@ -9,6 +9,11 @@ job, and nothing under `lib/`.
 The speed benchmark for LSI's native extension lives in `../benchmark/` and is
 unrelated.
 
+`classify_batch.rb` times `classify_batch` (serial, hybrid, and full parallel
+Ractor modes) on the same held-out test sets. Unlike `run.rb`, it loads this
+repository's `lib/` and runs with the repository's own bundle; see the comment
+at the top of the script.
+
 ## Run it
 
 Requirements: Ruby 3.2 or newer, Bundler, a C compiler (classifier and
