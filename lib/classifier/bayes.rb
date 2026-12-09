@@ -113,10 +113,11 @@ module Classifier
     #
     # +parallel: false+ (the default) never creates a Ractor. +parallel: true+
     # uses Ractors on Ruby 3.3 and newer, for batches of at least
-    # Classifier::ParallelBatch::MIN_PARALLEL_BATCH texts. A tokenizer that is
-    # Ractor-shareable and works in a Ractor runs in the workers (full
-    # parallel). The built-in pipeline and other tokenizers run in the calling
-    # Ractor while the workers score (hybrid). Anything else, including a
+    # Classifier::ParallelBatch::MIN_PARALLEL_BATCH texts. On Ruby 4.0 and
+    # newer, a tokenizer that is Ractor-shareable and works in a Ractor runs
+    # in the workers (full parallel). On Ruby 3.3 and 3.4, and for the
+    # built-in pipeline and other tokenizers, the calling Ractor tokenizes
+    # while the workers score (hybrid), so no Regexp runs in a worker there. Anything else, including a
     # Ruby without a usable Ractor, runs serially. Every path returns the same
     # labels as #classify, and errors are raised in the caller as #classify
     # raises them. +workers:+ caps the number of Ractors; the default is the

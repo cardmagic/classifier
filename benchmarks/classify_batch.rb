@@ -38,6 +38,10 @@ OptionParser.new do |opts|
   opts.on('--json PATH') { |v| options[:json] = v }
 end.parse!
 
+# The stop words for WordTokenizer: a deeply frozen copy, because
+# String::CORPUS_SKIP_WORDS is not Ractor-shareable.
+STOP_WORDS = Ractor.make_shareable(Set.new(String::CORPUS_SKIP_WORDS.map(&:dup)))
+
 # The Ractor-eligible tokenizer for the full-parallel mode: the built-in
 # pipeline without stemming (fast-stemmer cannot run in a Ractor). Strip
 # punctuation, split, lowercase, drop stop words and words under 3 letters.
@@ -54,7 +58,7 @@ class WordTokenizer
   def tokenize(text)
     text.gsub(/[^\w\s]/, '').split.filter_map do |word|
       word = word.downcase
-      word unless word.length < 3 || String::CORPUS_SKIP_WORDS.include?(word)
+      word unless word.length < 3 || STOP_WORDS.include?(word)
     end
   end
 end
@@ -130,7 +134,8 @@ SERIAL_CONFIGS = [
 PARALLEL_CONFIGS = [
   ['built-in pipeline, hybrid', :builtin, :builtin, :hybrid],
   ['WordTokenizer (non-shareable copy), hybrid', :eligible_hybrid, :eligible, :hybrid],
-  ['WordTokenizer, full parallel', :eligible, :eligible, :full]
+  ['WordTokenizer, full parallel', :eligible, :eligible,
+   Classifier::ParallelBatch.full_parallel_supported? ? :full : :hybrid] # hybrid below Ruby 4.0
 ].freeze
 
 def configurations(workers)

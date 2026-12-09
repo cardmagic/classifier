@@ -156,6 +156,4 @@ class String
                                   you
                                   youll
                                 ])
-  # Deeply frozen (the Set and its strings) and Ractor-shareable, so Ractors can read it.
-  ::Ractor.make_shareable(CORPUS_SKIP_WORDS)
 end

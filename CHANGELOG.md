@@ -42,8 +42,12 @@
   `parallel: true` on Ruby 3.3 or newer, batches of 256 or more texts are
   spread across Ractors, and the result is still exactly that of `classify`.
   The built-in stemming pipeline tokenizes in the calling Ractor while workers
-  score; a Ractor-shareable tokenizer runs in the workers too. The default,
-  `parallel: false`, never creates a Ractor. See
+  score (hybrid). On Ruby 4.0 and newer, a Ractor-shareable tokenizer runs in
+  the workers too (full parallel). The default, `parallel: false`, never
+  creates a Ractor. This is a deliberate deviation from issue #237, which
+  gated full parallel to Ruby 3.3: Regexp matching in a non-main Ractor
+  crashed Ruby 3.3 and 3.4 in testing, so on those versions a shareable
+  tokenizer also runs hybrid and no Regexp runs in a worker. See
   [docs/batch-classification.md](docs/batch-classification.md).
 - `Classifier::LogisticRegression#fit` is much faster. With the native
   extension each training pass runs in C; without it, `fit` still avoids
@@ -65,11 +69,6 @@
   2.7.2 loads with the new rule. On the G4 benchmarks with full training
   splits, SMS Spam spam F1 rose from 0.3388 to 0.8409 and 20 Newsgroups
   accuracy from 0.2616 to 0.6413.
-- **Breaking:** `String::CORPUS_SKIP_WORDS` is now deeply frozen (the Set
-  and its strings) and Ractor-shareable, so `classify_batch` workers can read
-  it. Its words are unchanged. Code that added or removed words now raises
-  `FrozenError`; copy it with `String::CORPUS_SKIP_WORDS.dup` and change the
-  copy instead.
 - Fix `Classifier::LSI` on the native backend so that `build_index` keeps
   the largest singular directions. The old native SVD did not converge, so
   it kept an arbitrary subspace. Native scores, `classify` results,

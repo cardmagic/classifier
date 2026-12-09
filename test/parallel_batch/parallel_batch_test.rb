@@ -31,6 +31,15 @@ class ParallelBatchTest < Minitest::Test
     with_seam(:ractor_api, nil) { refute_predicate Classifier::ParallelBatch, :available? }
   end
 
+  def test_full_parallel_gate
+    expected = Gem::Version.new(RUBY_VERSION) >= Gem::Version.new('4.0')
+
+    assert_equal expected, Classifier::ParallelBatch.full_parallel_supported?
+    with_seam(:ruby_version, '3.4.9') { refute_predicate Classifier::ParallelBatch, :full_parallel_supported? }
+    with_seam(:ractor_api, nil) { refute_predicate Classifier::ParallelBatch, :full_parallel_supported? }
+    with_seam(:ractor_api, :take) { refute_predicate Classifier::ParallelBatch, :full_parallel_supported? }
+  end
+
   def test_require_creates_no_ractor_and_prints_no_ractor_warning
     lib = File.expand_path('../../lib', __dir__)
     script = 'require "classifier"; b = Classifier::Bayes.new(:a, :b); b.train(a: "x", b: "y"); ' \
@@ -47,7 +56,7 @@ class ParallelBatchTest < Minitest::Test
   end
 
   def test_worker_constants_are_shareable
-    [String::CORPUS_SKIP_WORDS, Classifier::LogisticRegression::FEATURE_SCALINGS, Classifier::ParallelBatch,
+    [Classifier::LogisticRegression::FEATURE_SCALINGS, Classifier::ParallelBatch,
      Classifier::Bayes, Classifier::LogisticRegression, Classifier::Tokenizer].each do |constant|
       assert Ractor.shareable?(constant), "#{constant.inspect[0, 40]} is not shareable"
     end

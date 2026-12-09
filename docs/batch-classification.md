@@ -27,17 +27,29 @@ and raises the errors `classify` raises, in the caller. Without
 
 With `parallel: true`, the batch runs in one of three modes:
 
-- **Full parallel**: the model's tokenizer is Ractor-shareable (for example, a
-  frozen object whose `tokenize` uses only shareable state) and works in a
-  Ractor. Workers tokenize and score.
+- **Full parallel** (Ruby 4.0 and newer only): the model's tokenizer is
+  Ractor-shareable (for example, a frozen object whose `tokenize` uses only
+  shareable state) and works in a Ractor. Workers tokenize and score.
 - **Hybrid**: the built-in pipeline (no `tokenizer:`), `Tokenizer::Default`,
-  `Tokenizer::NGram`, and any tokenizer that is not shareable. These stem with
-  the fast-stemmer C extension, which cannot run outside the main Ractor, so
-  the calling Ractor tokenizes every text and the workers score the terms.
+  `Tokenizer::NGram`, any tokenizer that is not shareable, and, on Ruby 3.3
+  and 3.4, every tokenizer. The calling Ractor tokenizes every text and the
+  workers score the terms. The built-in stemmers use the fast-stemmer C
+  extension, which cannot run outside the main Ractor.
 - **Serial**: Ruby older than 3.3 or without a usable `Ractor`, a batch of
   fewer than 256 texts, a batch with a non-String element, an unfitted
   logistic regression, a subclass that overrides `classify`, or a model or
   tokenizer holding a native `Classifier::Linalg` object.
+
+### Why full parallel needs Ruby 4.0
+
+This is a deliberate deviation from issue #237, which allowed full parallel on
+Ruby 3.3 and newer. In this project's tests, running Regexp matching
+(`String#scan`, `String#sub!`) inside a non-main Ractor crashed Ruby 3.3.14,
+3.4.7, and 3.4.13 with a segmentation fault in about a third of the test
+processes, and never crashed Ruby 4.0.10. So on Ruby 3.3 and 3.4 the gem never
+runs a tokenizer, a probe, or any Regexp in a worker: `parallel: true` is hybrid,
+even with a shareable tokenizer. Hybrid workers only do arithmetic on term
+counts. Ruby 4.0 and newer run the full-parallel mode.
 
 Workers score a frozen copy of the model taken when the call starts. They never
 build, load, or restore a model or tokenizer, and never read

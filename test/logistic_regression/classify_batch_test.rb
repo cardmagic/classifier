@@ -49,6 +49,28 @@ class LogisticRegressionClassifyBatchTest < Minitest::Test
     assert_batch_matches(tied_model(tokenizer: SHAREABLE), batch, :full)
   end
 
+  def test_full_parallel_with_regexp_tokenizer_on_ruby4
+    skip 'full parallel runs tokenizers in workers on Ruby 4.0 and newer only' unless Classifier::ParallelBatch.full_parallel_supported?
+
+    assert_batch_matches(model(tokenizer: REGEXP_SHAREABLE), batch, :full)
+  end
+
+  def test_shareable_tokenizer_runs_hybrid_below_ruby4
+    skip 'Ruby 4.0 and newer run it in workers' if Classifier::ParallelBatch.full_parallel_supported?
+    skip 'needs Ruby 3.3 or newer' unless Classifier::ParallelBatch.available?
+
+    assert_hybrid_without_worker_tokenizer(model(tokenizer: REGEXP_SHAREABLE), batch)
+  end
+
+  def test_shareable_tokenizer_runs_hybrid_when_the_gate_says_below_ruby4
+    skip 'needs Ruby 3.3 or newer' unless Classifier::ParallelBatch.available?
+
+    with_seam(:ruby_version, '3.4.9') do
+      assert_hybrid_without_worker_tokenizer(model(tokenizer: REGEXP_SHAREABLE), batch)
+      assert_hybrid_without_worker_tokenizer(model(tokenizer: SHAREABLE), batch)
+    end
+  end
+
   def test_hybrid_matches_serial_with_builtin_pipeline
     assert_batch_matches(model, batch, :hybrid)
     assert_batch_matches(model(feature_scaling: :counts), batch, :hybrid)
@@ -144,7 +166,7 @@ class LogisticRegressionClassifyBatchTest < Minitest::Test
 
     assert_equal serial.message, error.message
     assert_equal :serial, Classifier::ParallelBatch.last_mode
-    assert_equal 1, Ractor.count
+    assert_ractor_count(1)
   end
 
   def test_non_string_raises_like_classify

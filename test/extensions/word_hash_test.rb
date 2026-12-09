@@ -20,12 +20,9 @@ class StringExtensionsTest < Minitest::Test
     assert_equal(hash, 'Ruby programming is elegant. Ruby means elegance. Elegance defines Ruby'.stem_to_word_hash)
   end
 
-  def test_corpus_skip_words_is_shareable_and_unchanged
+  def test_corpus_skip_words_is_unchanged
     words = String::CORPUS_SKIP_WORDS
 
-    assert Ractor.shareable?(words)
-    assert_predicate words, :frozen?
-    assert words.all?(&:frozen?)
     assert_includes words, 'the'
     assert_equal 80, words.size
     assert_equal '30ddfdf92d2bc46442ab58bdacdf826b0837fb9a3bc00de113836391e3019872',

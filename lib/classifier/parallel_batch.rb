@@ -6,10 +6,14 @@ module Classifier
   # With +parallel: true+ the batch is split across Ractors when Ruby can run
   # them safely, in one of two modes:
   #
-  # - +:full+: the tokenizer is Ractor-shareable and passes a one-document
-  #   probe, so workers tokenize and score.
+  # - +:full+ (Ruby 4.0 and newer only): the tokenizer is Ractor-shareable and
+  #   passes a one-document probe, so workers tokenize and score.
   # - +:hybrid+: the calling Ractor tokenizes every text (the built-in
   #   fast-stemmer pipeline only works there) and workers score the terms.
+  #   This is the only parallel mode on Ruby 3.3 and 3.4, where the batch
+  #   never runs a tokenizer, a probe, or any Regexp outside the main Ractor:
+  #   Regexp matching in a non-main Ractor crashed Ruby 3.3 and 3.4 in about
+  #   a third of the test processes that exercised it, and never on 4.0.
   #
   # Anything else runs the batch serially, exactly as
   # <tt>texts.map { |t| model.classify(t) }</tt>. Every mode returns the same
@@ -22,6 +26,11 @@ module Classifier
   module ParallelBatch
     # The oldest Ruby the parallel path runs on. Older Rubies run serially.
     MIN_RUBY_VERSION = '3.3'.freeze
+
+    # The oldest Ruby on which workers may run a tokenizer (full parallel).
+    # Below it, +parallel: true+ is hybrid at most. A deliberate deviation
+    # from the 3.3 gate of issue #237; see the notes in docs/batch-classification.md.
+    FULL_PARALLEL_MIN_RUBY_VERSION = '4.0'.freeze
 
     # Batches smaller than this run serially. Measured with
     # benchmarks/classify_batch.rb on Ruby 4.0: below about 256 short texts
@@ -64,6 +73,14 @@ module Classifier
       # @rbs () -> bool
       def available?
         !ractor_api.nil? && Gem::Version.new(ruby_version) >= Gem::Version.new(MIN_RUBY_VERSION)
+      end
+
+      # True when workers may run a tokenizer: Ruby 4.0 and newer, which has
+      # the +value+ API. On Ruby 3.3 and 3.4 this is false, so a batch is
+      # hybrid and no Regexp runs in a worker.
+      # @rbs () -> bool
+      def full_parallel_supported?
+        ractor_api == :value && Gem::Version.new(ruby_version) >= Gem::Version.new(FULL_PARALLEL_MIN_RUBY_VERSION)
       end
 
       # The number of workers used when +workers:+ is nil.
@@ -144,17 +161,27 @@ module Classifier
         tokenizer ? Tokenizer.term_counts(tokenizer, text) : text.word_hash(state[:min_word_length])
       end
 
-      # True when +tokenizer+ is shareable and tokenizes a probe document in
-      # a Ractor exactly as it does here. The probe is the first text that
-      # yields terms. The built-in pipeline (nil) never runs in workers. If
+      # True when workers may run +tokenizer+: Ruby 4.0 or newer (decided
+      # here, on the main Ractor, before anything starts), the tokenizer is
+      # shareable, and a probe Ractor tokenizes a document as this Ractor
+      # does. The built-in pipeline (nil) never runs in workers. On Ruby 3.3
+      # and 3.4 this returns false without starting a Ractor.
+      # @rbs (untyped, Array[String]) -> bool
+      def full_parallel?(tokenizer, texts)
+        return false unless full_parallel_supported?
+        return false if tokenizer.nil? || !::Ractor.shareable?(tokenizer)
+
+        probe_matches?(tokenizer, texts)
+      end
+
+      # True when a Ractor tokenizes a probe document exactly as this one does.
+      # The probe is the first text that yields terms. If
       # the probe passes but a worker still fails (a tokenizer can fail on
       # input the probe did not exercise), the batch runs hybrid instead.
       # Every probe call gets its own copy of the text, so a tokenizer that
       # modifies its argument cannot change what is classified.
       # @rbs (untyped, Array[String]) -> bool
-      def full_parallel?(tokenizer, texts)
-        return false if tokenizer.nil? || !::Ractor.shareable?(tokenizer)
-
+      def probe_matches?(tokenizer, texts)
         text = texts.find { |item| !Tokenizer.term_counts(tokenizer, item.dup).empty? } || texts.first.to_s
 
         probe = ::Ractor.new(tokenizer, text.dup) do |tok, sample|
