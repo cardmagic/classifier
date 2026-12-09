@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Document in `docs/lsi.md` that `Classifier::LSI#classify` returns a
+  category when every vote is 0 (text with no known terms, only skip words,
+  or an empty string), while `classify_with_confidence` returns
+  `[nil, nil]` for the same text. Use `classify_with_confidence` to detect
+  "no match". Tests pin both behaviors. `classify` itself does not change.
+
 ## 3.0.0 - 2026-12-08
 
 - **Breaking:** requires Ruby 3.3+ (drops 3.2). The gem no longer installs

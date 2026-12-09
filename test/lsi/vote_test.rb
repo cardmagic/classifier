@@ -114,4 +114,78 @@ class LSIVoteTest < Minitest::Test
     assert_equal :sum, loaded.vote_rule
     assert_equal 4, loaded.vote_neighbors
   end
+
+  # --- No matching terms: every vote is 0 ---------------------------------
+
+  NO_MATCH_QUERIES = {
+    'unknown terms' => 'quantum chromodynamics',
+    'empty string' => '',
+    'skip words only' => 'the and of to is'
+  }.freeze
+
+  def dog_cat_index(first: :dog, **)
+    texts = { dog: 'dog puppy canine bark fetch', cat: 'cat kitten feline meow purr' }
+    lsi = Classifier::LSI.new(**)
+    [first, (texts.keys - [first]).first].each { |name| lsi.add(name => texts[name]) }
+    lsi
+  end
+
+  def assert_zero_votes(lsi, query, label)
+    votes = lsi.vote(query)
+
+    assert_in_delta 0.0, votes.values.sum
+    refute_empty votes
+    assert_includes %w[dog cat], lsi.classify(query), "#{label}: classify returns a category"
+    assert_includes votes.keys, lsi.classify(query), "#{label}: the category is a zero-vote category"
+    assert_equal [nil, nil], lsi.classify_with_confidence(query), "#{label}: classify_with_confidence"
+  end
+
+  def test_nearest_vote_with_no_matching_terms_classifies_but_has_no_confidence
+    lsi = dog_cat_index
+
+    NO_MATCH_QUERIES.each { |label, query| assert_zero_votes(lsi, query, label) }
+  end
+
+  def test_sum_vote_with_no_matching_terms_classifies_but_has_no_confidence
+    lsi = dog_cat_index(vote: :sum)
+
+    NO_MATCH_QUERIES.each { |label, query| assert_zero_votes(lsi, query, label) }
+  end
+
+  def test_zero_vote_category_follows_item_order_and_vote_rule
+    query = NO_MATCH_QUERIES['unknown terms']
+
+    assert_equal 'dog', dog_cat_index(first: :dog).classify(query)
+    assert_equal 'cat', dog_cat_index(first: :cat).classify(query)
+    assert_equal 'cat', dog_cat_index(first: :dog, vote: :sum).classify(query)
+    assert_equal 'dog', dog_cat_index(first: :cat, vote: :sum).classify(query)
+  end
+
+  def test_items_without_categories_classify_as_nil
+    lsi = Classifier::LSI.new
+    lsi << 'dog puppy canine bark fetch'
+    lsi << 'cat kitten feline meow purr'
+
+    assert_empty lsi.vote('dog puppy')
+    assert_nil lsi.classify('dog puppy')
+    assert_equal [nil, nil], lsi.classify_with_confidence('dog puppy')
+  end
+
+  def test_empty_index_classifies_as_nil
+    lsi = Classifier::LSI.new
+
+    assert_empty lsi.vote('dog puppy')
+    assert_nil lsi.classify('dog puppy')
+    assert_equal [nil, nil], lsi.classify_with_confidence('dog puppy')
+  end
+
+  def test_unbuilt_index_classifies_as_nil
+    lsi = Classifier::LSI.new(auto_rebuild: false)
+    lsi.add(dog: 'dog puppy canine bark fetch', cat: 'cat kitten feline meow purr')
+
+    assert_predicate lsi, :needs_rebuild?
+    assert_empty lsi.vote('dog puppy')
+    assert_nil lsi.classify('dog puppy')
+    assert_equal [nil, nil], lsi.classify_with_confidence('dog puppy')
+  end
 end
