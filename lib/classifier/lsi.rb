@@ -515,10 +515,12 @@ module Classifier
     # Custom marshal serialization to exclude mutex state
     # @rbs () -> Array[untyped]
     def marshal_dump
-      data = [@auto_rebuild, @word_list, term_space_items, @version, @built_at_version, @dirty, @min_word_length,
-              @projection, @postings, @vote, @vote_neighbors]
-      data << @tokenizer if @tokenizer
-      data
+      synchronize do
+        data = [@auto_rebuild, @word_list, term_space_items, @version, @built_at_version, @dirty, @min_word_length,
+                @projection, @postings, @vote, @vote_neighbors]
+        data << @tokenizer if @tokenizer
+        data
+      end
     end
 
     # Custom marshal deserialization to recreate mutex

@@ -11,9 +11,10 @@
   terms. `highest_ranked_stems` also returns the correct stems after an
   incremental update. After an incremental update, a `Marshal` copy of the
   index and an index after `disable_incremental_mode!` also answer these
-  queries. On the native backend,
-  `Classifier::Linalg::Matrix#SV_decomp` now returns the correct singular
-  values, so both backends agree.
+  queries.
+- Fix `Classifier::Linalg::Matrix#SV_decomp` on the native backend. It
+  returned wrong singular values and a U matrix that was not orthonormal.
+  It now returns the same singular values as the pure Ruby backend.
 
 ## 3.0.0 - 2026-12-08
 

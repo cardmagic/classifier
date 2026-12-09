@@ -93,7 +93,7 @@ class LSIIncrementalQueryTest < Minitest::Test
     end
   end
 
-  def test_incremental_build_skips_term_space_document_vectors
+  def test_incremental_build_does_not_assign_term_space_document_vectors
     each_backend do
       lsi = Classifier::LSI.new(incremental: true, auto_rebuild: false)
       lsi.add(**DOCUMENTS)
@@ -142,6 +142,18 @@ class LSIIncrementalQueryTest < Minitest::Test
     disabler.join(5)
 
     refute_predicate lsi, :incremental_enabled?
+  end
+
+  def test_marshal_dump_waits_for_the_index_lock
+    lsi = two_documents(incremental: true)
+    dumper = nil
+    lsi.synchronize do
+      dumper = Thread.new { Marshal.dump(lsi) }
+
+      assert_nil dumper.join(0.2)
+    end
+
+    assert_kind_of String, dumper.value
   end
 
   def test_marshal_copy_answers_non_indexed_queries_like_a_full_index
