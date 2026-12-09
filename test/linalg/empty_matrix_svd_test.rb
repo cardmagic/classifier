@@ -11,6 +11,7 @@ class EmptyMatrixSvdTest < Minitest::Test
     matrix = matrix.trans if ARGV[1] == 'transpose'
     u, v, singular_values = matrix.SV_decomp
     print JSON.generate(
+      'backend' => Classifier::LSI.backend.to_s,
       'u' => [u.row_size, u.column_size],
       'v' => [v.row_size, v.column_size],
       'singular_values' => singular_values.to_a

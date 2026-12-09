@@ -11,4 +11,17 @@ class DeadlineRubyTest < Minitest::Test
     assert_equal '~' * 1_000_000, outcome.output
     assert_equal 1_000_000, outcome.errors.count('~')
   end
+
+  def test_child_that_exits_after_the_deadline_but_before_the_kill_is_unfinished
+    outcome = run_ruby_with_deadline('sleep 0.2', deadline: 0.01)
+
+    refute outcome.finished
+  end
+
+  private
+
+  def kill_child(waiter)
+    waiter.join
+    super
+  end
 end

@@ -24,6 +24,7 @@ class EmptyVocabularyTest < Minitest::Test
     lsi.build_index unless lsi.auto_rebuild
     nodes = lsi.instance_variable_get(:@items)
     print JSON.generate(
+      'backend' => Classifier::LSI.backend.to_s,
       'singular_values' => lsi.singular_values,
       'lsi_vectors' => nodes.transform_values { |node| node.lsi_vector&.to_a },
       'lsi_norms' => nodes.transform_values { |node| node.lsi_norm&.to_a },
