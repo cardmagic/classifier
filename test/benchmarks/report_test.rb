@@ -107,7 +107,8 @@ class ReportTest < Minitest::Test
 
     markdown = G4::Report.markdown(data)
 
-    refute_match(/\[0\.9, 1\.0\][^\n]*\n###/, markdown)
+    assert_match(/\|\n\n### Calibration \(held-out test set\)\n/, markdown)
+    assert_match(/\[0\.9, 1\.0\][^\n]*\n\n### LSI training size\n/, markdown)
     refute_match(/\n\n\n/, markdown)
   end
 
