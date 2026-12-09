@@ -1,3 +1,4 @@
+require_relative 'calibration'
 require_relative 'metrics'
 require_relative 'models'
 require_relative 'peak_memory'
@@ -9,14 +10,18 @@ module G4
   # the model was trained on.
   class Runner
     # +model_options+ are extra constructor keywords for every model (the
-    # tokenizer: from --tokenizer); empty by default.
-    def initialize(seed:, lsi_train_cap:, cv_folds:, peak_memory: PeakMemory.new, models: Models::ALL, model_options: {}) # rubocop:disable Metrics/ParameterLists
+    # tokenizer: from --tokenizer); empty by default. +calibration+ (the
+    # Calibration module, from --calibration) scores the held-out test
+    # probabilities; nil leaves the results as they were.
+    def initialize(seed:, lsi_train_cap:, cv_folds:, peak_memory: PeakMemory.new, models: Models::ALL, # rubocop:disable Metrics/ParameterLists
+                   model_options: {}, calibration: nil)
       @seed = seed
       @lsi_train_cap = lsi_train_cap
       @cv_folds = cv_folds
       @peak_memory = peak_memory
       @models = models
       @model_options = model_options
+      @calibration = calibration
     end
 
     # Returns one result hash per algorithm for the dataset.
@@ -24,7 +29,10 @@ module G4
       labels = dataset[:train].map(&:first).uniq.sort
       algorithms.map do |name|
         warn "#{dataset[:name]} / #{name}: train #{dataset[:train].size}, test #{dataset[:test].size}"
-        result = { algorithm: name, test: evaluate(name, labels, dataset[:train], dataset[:test]) }
+        test = evaluate(name, labels, dataset[:train], dataset[:test]) do |model, predicted|
+          calibrate(model, labels, dataset[:test], predicted)
+        end
+        result = { algorithm: name, test: test }
         result[:cross_validation] = cross_validate(name, labels, dataset[:train]) if cross_validate
         result
       end
@@ -42,6 +50,8 @@ module G4
 
     private
 
+    # The block, when given, gets the trained model and its predictions
+    # after scoring, and returns extra keys for the result.
     def evaluate(name, labels, train, test)
       train = capped(name, train)
       model = @models.fetch(name).new(labels, @seed, **@model_options)
@@ -49,10 +59,21 @@ module G4
       train_seconds = timed { memory = @peak_memory.measure { model.train(train) } }
       predicted = nil
       predict_seconds = timed { predicted = test.map { |_, text| model.predict(text) } }
-      Metrics.score(test.map(&:first), predicted, labels).merge(
+      scores = Metrics.score(test.map(&:first), predicted, labels).merge(
         train_size: train.size, test_size: test.size, train_seconds: train_seconds,
         predict_seconds_per_item: predict_seconds / test.size, **memory
       )
+      block_given? ? scores.merge(yield(model, predicted)) : scores
+    end
+
+    # Probabilities come from a second pass over the test rows, outside
+    # the prediction timing. A model without predict_proba reports nil.
+    def calibrate(model, labels, test, predicted)
+      return {} unless @calibration
+      return { calibration: nil } unless model.respond_to?(:predict_proba)
+
+      probabilities = test.map { |_, text| model.predict_proba(text) }
+      { calibration: @calibration.score(test.map(&:first), predicted, probabilities, labels) }
     end
 
     # Cross-validation inside the training portion only; the test split
