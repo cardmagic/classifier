@@ -2,6 +2,10 @@ require_relative 'test_helper'
 
 # Shared fixtures for the classify_batch tests of Bayes and LogisticRegression.
 module ClassifyBatchHelper
+  # The test tokenizers that run inside Ractors avoid Regexp on purpose.
+  # With a Regexp (String#scan or String#sub!) in the worker, this suite
+  # segfaulted intermittently on Ruby 3.3.14, 3.4.7 and 3.4.13 (about one
+  # run in three) and never on 4.0.10. See the PR for the measurements.
   # A frozen, Ractor-shareable tokenizer that does not stem, so it runs in
   # Ractors and classify_batch takes the full-parallel path.
   class ShareableTokenizer
@@ -13,7 +17,7 @@ module ClassifyBatchHelper
     end
 
     def tokenize(text)
-      text.downcase.scan(/[[:alnum:]]+/)
+      text.downcase.split
     end
   end
 
@@ -43,6 +47,21 @@ module ClassifyBatchHelper
     end
   end
 
+  # Shareable, but it removes the first word from its argument. Probing must
+  # not change the texts that are then classified.
+  class MutatingTokenizer
+    include Classifier::Tokenizer
+
+    def initialize
+      freeze
+    end
+
+    def tokenize(text)
+      text.replace(text.split.drop(1).join(' '))
+      text.downcase.split
+    end
+  end
+
   # Holds a native Classifier::Linalg object, which workers must never touch.
   class LinalgTokenizer
     include Classifier::Tokenizer
@@ -57,6 +76,7 @@ module ClassifyBatchHelper
   end
 
   SHAREABLE = Ractor.make_shareable(ShareableTokenizer.new)
+  MUTATING = Ractor.make_shareable(MutatingTokenizer.new)
   FAILING = Ractor.make_shareable(FailingTokenizer.new)
 
   TOPICS = {
@@ -118,14 +138,26 @@ module ClassifyBatchHelper
   end
 
   # Asserts classify_batch(parallel: true) returns the serial labels for
-  # each worker count, through the expected mode.
+  # each worker count, through the expected mode (serial on a Ruby the
+  # parallel path does not support, such as 3.2).
   def assert_batch_matches(model, texts, mode)
+    mode = :serial unless Classifier::ParallelBatch.available?
     expected = texts.map { |text| model.classify(text) }
     WORKER_COUNTS.each do |workers|
       assert_equal expected, model.classify_batch(texts, parallel: true, workers: workers), "workers: #{workers}"
       assert_equal mode, Classifier::ParallelBatch.last_mode, "workers: #{workers}"
     end
     expected
+  end
+
+  # Asserts a tokenizer that modifies its argument gets the same labels in
+  # a parallel batch as classify, one call per original text.
+  def assert_mutating_tokenizer_matches(model)
+    texts = batch.map(&:dup)
+    expected = texts.map { |text| model.classify(text.dup) }
+
+    assert_equal expected, model.classify_batch(texts, parallel: true, workers: 2)
+    assert_equal Classifier::ParallelBatch.available? ? :full : :serial, Classifier::ParallelBatch.last_mode
   end
 
   # Asserts the batch ran serially and still matches classify.

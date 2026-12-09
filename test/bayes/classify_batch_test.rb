@@ -95,6 +95,21 @@ class BayesClassifyBatchTest < Minitest::Test
     assert_serial_batch(classifier, batch)
   end
 
+  def test_serial_when_subclass_overrides_a_scoring_helper
+    classifier = Class.new(Classifier::Bayes) do
+      private
+
+      def cached_vocab_size = super + 1_000
+    end.new(:sports, :tech)
+    classifier.train(sports: training[:sports], tech: training[:tech])
+
+    assert_serial_batch(classifier, batch)
+  end
+
+  def test_tokenizer_that_modifies_its_argument
+    assert_mutating_tokenizer_matches(model(tokenizer: MUTATING))
+  end
+
   def test_empty_batch
     assert_empty model.classify_batch([], parallel: true)
     assert_empty model.classify_batch([])

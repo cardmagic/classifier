@@ -149,18 +149,20 @@ module Classifier
       # yields terms. The built-in pipeline (nil) never runs in workers. If
       # the probe passes but a worker still fails (a tokenizer can fail on
       # input the probe did not exercise), the batch runs hybrid instead.
+      # Every probe call gets its own copy of the text, so a tokenizer that
+      # modifies its argument cannot change what is classified.
       # @rbs (untyped, Array[String]) -> bool
       def full_parallel?(tokenizer, texts)
         return false if tokenizer.nil? || !::Ractor.shareable?(tokenizer)
 
-        text = texts.find { |item| !Tokenizer.term_counts(tokenizer, item).empty? } || texts.first.to_s
+        text = texts.find { |item| !Tokenizer.term_counts(tokenizer, item.dup).empty? } || texts.first.to_s
 
-        probe = ::Ractor.new(tokenizer, text) do |tok, sample|
+        probe = ::Ractor.new(tokenizer, text.dup) do |tok, sample|
           ::Classifier::Tokenizer.term_counts(tok, sample)
         rescue Exception # rubocop:disable Lint/RescueException
           nil # a failed probe returns nil instead of raising, so nothing is printed
         end
-        Workers.result(probe) == Tokenizer.term_counts(tokenizer, text)
+        Workers.result(probe) == Tokenizer.term_counts(tokenizer, text.dup)
       rescue StandardError
         false
       end

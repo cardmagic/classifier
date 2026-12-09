@@ -575,12 +575,17 @@ module Classifier
       @tokenizer ? Tokenizer.term_counts(@tokenizer, text) : text.word_hash(@min_word_length)
     end
 
+    # The methods #classify calls. A subclass that overrides any of them runs
+    # classify_batch serially, since workers score with Bayes's own.
+    SCORING_METHODS = %i[classify classifications tokenize cached_training_count cached_vocab_size].freeze
+    private_constant :SCORING_METHODS
+
     # A copy of the state #classifications reads, for classify_batch workers,
     # or nil when a subclass changes how texts are tokenized or scored (that
     # batch then runs serially).
     # @rbs () -> Hash[Symbol, untyped]?
     def batch_snapshot
-      return nil unless %i[classify classifications tokenize].all? { |name| method(name).owner == Bayes }
+      return nil unless SCORING_METHODS.all? { |name| method(name).owner == Bayes }
 
       synchronize do
         {

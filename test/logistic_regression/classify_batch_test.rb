@@ -115,6 +115,22 @@ class LogisticRegressionClassifyBatchTest < Minitest::Test
     assert_serial_batch(classifier, batch)
   end
 
+  def test_serial_when_subclass_overrides_a_scoring_helper
+    classifier = Class.new(Classifier::LogisticRegression) do
+      private
+
+      def softmax(scores) = super.transform_values { |p| 1.0 - p }
+    end.new(:sports, :tech, :food)
+    classifier.train(**training)
+    classifier.fit
+
+    assert_serial_batch(classifier, batch)
+  end
+
+  def test_tokenizer_that_modifies_its_argument
+    assert_mutating_tokenizer_matches(model(tokenizer: MUTATING))
+  end
+
   def test_empty_batch
     assert_empty model.classify_batch([], parallel: true)
     assert_empty Classifier::LogisticRegression.new(:a, :b).classify_batch([], parallel: true)

@@ -693,6 +693,11 @@ module Classifier
       LogisticRegression.compute_scores(features, @categories, @weights, @bias, @feature_scaling)
     end
 
+    # The methods #classify calls. A subclass that overrides any of them runs
+    # classify_batch serially, since workers score with LogisticRegression's own.
+    SCORING_METHODS = %i[classify probabilities tokenize compute_scores scale_features softmax].freeze
+    private_constant :SCORING_METHODS
+
     # A copy of the state #probabilities reads, for classify_batch workers,
     # or nil when the batch must run serially: the model is not fitted (so
     # the serial path raises NotFittedError before any Ractor starts), or a
@@ -700,7 +705,7 @@ module Classifier
     # @rbs () -> Hash[Symbol, untyped]?
     def batch_snapshot
       return nil unless @fitted
-      return nil unless %i[classify probabilities tokenize].all? { |name| method(name).owner == LogisticRegression }
+      return nil unless SCORING_METHODS.all? { |name| method(name).owner == LogisticRegression }
 
       synchronize do
         {

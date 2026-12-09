@@ -22,7 +22,7 @@ class ParallelBatchTest < Minitest::Test
     expected = Gem::Version.new(RUBY_VERSION) >= Gem::Version.new('4.0') ? :value : :take
 
     assert_equal expected, Classifier::ParallelBatch.ractor_api
-    assert_predicate Classifier::ParallelBatch, :available?
+    assert_equal Gem::Version.new(RUBY_VERSION) >= Gem::Version.new('3.3'), Classifier::ParallelBatch.available?
   end
 
   def test_ruby_gate
