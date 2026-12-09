@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Docs: add a "No matching terms" note to `docs/lsi.md`. When every vote
+  is 0, `Classifier::LSI#classify` still returns one of the zero-vote
+  categories, but `#classify_with_confidence` returns `[nil, nil]`. Use
+  `classify_with_confidence` to detect text that matches no category.
+
 ## 3.0.0 - 2026-12-08
 
 - **Breaking:** requires Ruby 3.3+ (drops 3.2). The gem no longer installs

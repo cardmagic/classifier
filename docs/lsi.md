@@ -55,6 +55,29 @@ lsi.vote_rule
 
 Both settings are saved with the index by `to_json` and `save`.
 
+### No matching terms
+
+Every vote can be 0. For example, the text has no terms from the index, has
+only skip words, or is empty. For that text:
+
+- `classify` still returns a category. It is one of the categories in `vote`,
+  each with a vote of 0. The order of the items and the vote rule select it.
+- `classify_with_confidence` returns `[nil, nil]`.
+
+To find text that matches no category, use `classify_with_confidence`.
+
+```ruby
+lsi = Classifier::LSI.new
+lsi.add(dog: "dog puppy canine bark fetch", cat: "cat kitten feline meow purr")
+
+lsi.vote("quantum chromodynamics").values.sum
+# => 0.0
+lsi.classify("quantum chromodynamics")
+# => "dog" or "cat"
+lsi.classify_with_confidence("quantum chromodynamics")
+# => [nil, nil]
+```
+
 ## Search
 
 ```ruby

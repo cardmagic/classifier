@@ -212,6 +212,15 @@ module Docs
       assert_equal :nearest, Classifier::LSI.new.vote_rule
     end
 
+    def test_lsi_no_matching_terms
+      lsi = Classifier::LSI.new
+      lsi.add(dog: 'dog puppy canine bark fetch', cat: 'cat kitten feline meow purr')
+
+      assert_predicate lsi.vote('quantum chromodynamics').values.sum, :zero?
+      assert_includes %w[dog cat], lsi.classify('quantum chromodynamics')
+      assert_equal [nil, nil], lsi.classify_with_confidence('quantum chromodynamics')
+    end
+
     def test_lsi_search_returns_documents_ranked_by_similarity
       lsi = Classifier::LSI.new
       lsi.add(dog: 'dog puppy canine bark fetch', cat: 'cat kitten feline meow purr')

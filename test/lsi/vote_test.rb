@@ -3,6 +3,8 @@ require_relative '../test_helper'
 class LSIVoteTest < Minitest::Test
   TOPICS = %w[meeting lunch project report schedule weekend family dinner office travel].freeze
   QUERY = 'call now to claim your free cash prize'.freeze
+  VOTE_RULES = %i[nearest sum].freeze
+  NO_MATCH_QUERIES = ['quantum chromodynamics', '', 'the and of to is'].freeze
 
   # 60 loosely related ham items and 2 close spam items: the imbalanced case
   # where summing over 30% of the index lets the larger category win.
@@ -15,6 +17,29 @@ class LSIVoteTest < Minitest::Test
     lsi.add_item('spam1', 'spam') { 'free cash prize claim winner' }
     lsi.build_index
     lsi
+  end
+
+  def dog_cat_index(**)
+    lsi = Classifier::LSI.new(**)
+    lsi.add(dog: 'dog puppy canine bark fetch', cat: 'cat kitten feline meow purr')
+    lsi
+  end
+
+  def assert_zero_votes_still_classify(lsi)
+    NO_MATCH_QUERIES.each do |query|
+      votes = lsi.vote(query)
+
+      refute_empty votes, "vote(#{query.inspect})"
+      assert_predicate votes.values.sum, :zero?, "vote(#{query.inspect}) = #{votes.inspect}"
+      assert_includes votes.keys, lsi.classify(query), "classify(#{query.inspect})"
+      assert_equal [nil, nil], lsi.classify_with_confidence(query), "classify_with_confidence(#{query.inspect})"
+    end
+  end
+
+  def assert_no_category(lsi, rule)
+    assert_empty lsi.vote('dog puppy'), "vote: #{rule}"
+    assert_nil lsi.classify('dog puppy'), "classify, vote: #{rule}"
+    assert_equal [nil, nil], lsi.classify_with_confidence('dog puppy'), "classify_with_confidence, vote: #{rule}"
   end
 
   def test_defaults
@@ -81,6 +106,37 @@ class LSIVoteTest < Minitest::Test
 
     # 2 items * 0.1 rounds to 0, which uses the whole index, as the :sum rule does.
     assert_equal 'dog', lsi.classify('puppy bark', 0.1)
+  end
+
+  def test_nearest_vote_classify_returns_a_zero_vote_category
+    assert_zero_votes_still_classify(dog_cat_index)
+  end
+
+  def test_sum_vote_classify_returns_a_zero_vote_category
+    assert_zero_votes_still_classify(dog_cat_index(vote: :sum))
+  end
+
+  def test_classify_returns_nil_when_no_item_has_a_category
+    VOTE_RULES.each do |rule|
+      lsi = Classifier::LSI.new(vote: rule)
+      lsi << 'dog puppy canine bark fetch'
+      lsi << 'cat kitten feline meow purr'
+
+      assert_no_category(lsi, rule)
+    end
+  end
+
+  def test_classify_returns_nil_on_an_empty_index
+    VOTE_RULES.each { |rule| assert_no_category(Classifier::LSI.new(vote: rule), rule) }
+  end
+
+  def test_classify_returns_nil_on_an_unbuilt_index
+    VOTE_RULES.each do |rule|
+      lsi = dog_cat_index(vote: rule, auto_rebuild: false)
+
+      assert_predicate lsi, :needs_rebuild?
+      assert_no_category(lsi, rule)
+    end
   end
 
   def test_rejects_invalid_vote_options
