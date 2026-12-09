@@ -43,8 +43,8 @@ module G4
       File.read('/proc/cpuinfo')[/^model name\s*:\s*(.+)$/, 1]
     end
 
-    def git(*args)
-      out, status = Open3.capture2('git', '-C', __dir__, *args)
+    def git(*)
+      out, status = Open3.capture2('git', '-C', __dir__, *)
       status.success? ? out.strip : 'unknown'
     end
   end

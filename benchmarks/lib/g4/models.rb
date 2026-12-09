@@ -9,9 +9,9 @@ module G4
   module Models
     # Classifier::Bayes with its default settings.
     class Bayes
-      def initialize(labels, _seed, **options)
+      def initialize(labels, _seed, **)
         @names = labels.to_h { |label| [label.to_s.prepare_category_name.to_s, label] }
-        @model = Classifier::Bayes.new(*labels, **options)
+        @model = Classifier::Bayes.new(*labels, **)
       end
 
       def train(rows)
@@ -31,10 +31,10 @@ module G4
     # Classifier::LogisticRegression with its default settings. Its fit
     # shuffles with Kernel#rand, so the global generator is seeded first.
     class LogisticRegression < Bayes
-      def initialize(labels, seed, **options)
+      def initialize(labels, seed, **)
         super
         @seed = seed
-        @model = Classifier::LogisticRegression.new(*labels, **options)
+        @model = Classifier::LogisticRegression.new(*labels, **)
       end
 
       def train(rows)
@@ -51,9 +51,9 @@ module G4
     # Classifier::LSI with default cutoffs. Items get unique keys so
     # duplicate messages are all indexed instead of overwriting each other.
     class LSI
-      def initialize(labels, _seed, **options)
+      def initialize(labels, _seed, **)
         @labels = labels
-        @model = Classifier::LSI.new(auto_rebuild: false, **options)
+        @model = Classifier::LSI.new(auto_rebuild: false, **)
       end
 
       def train(rows)

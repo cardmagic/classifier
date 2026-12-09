@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-- **Breaking:** require Ruby 3.2 or newer. The gem no longer installs
-  on Ruby 3.1. Callers still on 3.1 should upgrade Ruby, or stay on
+## 3.0.0 - 2026-12-08
+
+- **Breaking:** requires Ruby 3.3+ (drops 3.2). The gem no longer installs
+  on Ruby 3.2. Callers still on 3.2 should upgrade Ruby, or stay on
   classifier 2.7.2 until they can.
 - **Breaking:** `Classifier::LogisticRegression` now trains and scores on
   log-normalized features by default: each document becomes a vector of
@@ -56,12 +58,15 @@
   2.7.2 loads with the new rule. On the G4 benchmarks with full training
   splits, SMS Spam spam F1 rose from 0.3388 to 0.8409 and 20 Newsgroups
   accuracy from 0.2616 to 0.6413.
-- Fix `Classifier::LSI` on the native backend so that `build_index` keeps
-  the largest singular directions. The old native SVD did not converge, so
-  it kept an arbitrary subspace. Native scores, `classify` results,
+- **Breaking:** `Classifier::LSI` on the native backend so that `build_index`
+  keeps the largest singular directions. The old native SVD did not converge,
+  so it kept an arbitrary subspace. Native scores, `classify` results,
   `singular_values`, and `highest_ranked_stems` change, and they now match
   the pure Ruby backend. `Classifier::KNN`, which ranks neighbors through
-  LSI, can also return different results.
+  LSI, can also return different results. No option restores the old native
+  SVD. Loading an LSI index from JSON rebuilds it with the new SVD. A
+  Marshal dump of an LSI index keeps the vectors it stored, so call
+  `build_index(force: true)` on that index to rebuild it with the new SVD.
 - Make `Classifier::LSI#build_index` on the native backend usable on large
   corpora. It no longer builds a dense term-by-document matrix or stores a
   vocabulary-sized vector for each item. Training on 1,000 SMS Spam

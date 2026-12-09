@@ -34,29 +34,29 @@ module DefaultTokenizerFixtures # rubocop:disable Metrics/ModuleLength
     File.binwrite(File.join(DIR, name), content)
   end
 
-  def bayes(**options)
-    classifier = Classifier::Bayes.new(*CATEGORIES, **options)
+  def bayes(**)
+    classifier = Classifier::Bayes.new(*CATEGORIES, **)
     TRAINING.each { |category, texts| texts.each { |text| classifier.train(category, text) } }
     classifier
   end
 
-  def logistic_regression(**options)
-    classifier = Classifier::LogisticRegression.new(*CATEGORIES, **options)
+  def logistic_regression(**)
+    classifier = Classifier::LogisticRegression.new(*CATEGORIES, **)
     TRAINING.each { |category, texts| texts.each { |text| classifier.train(category, text) } }
     Kernel.srand(SEED)
     classifier.fit
     classifier
   end
 
-  def lsi(**options)
-    lsi = Classifier::LSI.new(auto_rebuild: false, **options)
+  def lsi(**)
+    lsi = Classifier::LSI.new(auto_rebuild: false, **)
     TRAINING.each { |category, texts| texts.each { |text| lsi.add_item(text, category) } }
     lsi.build_index
     lsi
   end
 
-  def knn(**options)
-    knn = Classifier::KNN.new(k: 3, **options)
+  def knn(**)
+    knn = Classifier::KNN.new(k: 3, **)
     TRAINING.each { |category, texts| knn.add(category => texts) }
     knn
   end
