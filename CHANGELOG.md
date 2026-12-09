@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Fix `Classifier::LSI` hanging forever on the native backend when the
+  index has no indexable terms, for example two or more documents made only
+  of skip words, words under 3 letters, punctuation, or whitespace.
+  `add`, `build_index`, and `LSI.new(incremental: true)` now return, and
+  the index ends in the same state as on the pure-Ruby backend.
+  `Classifier::Linalg::Matrix#SV_decomp` on a matrix with no rows or no
+  columns now returns empty singular values instead of hanging.
+
 ## 3.0.0 - 2026-12-08
 
 - **Breaking:** requires Ruby 3.3+ (drops 3.2). The gem no longer installs
