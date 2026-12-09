@@ -6,7 +6,9 @@
   category when every vote is 0 (text with no known terms, only skip words,
   or an empty string), while `classify_with_confidence` returns
   `[nil, nil]` for the same text. Use `classify_with_confidence` to detect
-  "no match". Tests pin both behaviors. `classify` itself does not change.
+  "no match", except on a one-item index, which always returns its own
+  category with confidence 1.0. Tests pin both behaviors. `classify` itself
+  does not change.
 
 ## 3.0.0 - 2026-12-08
 

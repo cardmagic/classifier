@@ -188,4 +188,26 @@ class LSIVoteTest < Minitest::Test
     assert_nil lsi.classify('dog puppy')
     assert_equal [nil, nil], lsi.classify_with_confidence('dog puppy')
   end
+
+  def test_neighbors_without_categories_classify_as_nil_on_a_categorized_index
+    lsi = Classifier::LSI.new
+    lsi << 'dog puppy canine bark fetch'
+    lsi.add(cat: 'cat kitten feline meow purr')
+
+    # The default cutoff keeps one neighbor, and it has no category.
+    assert_empty lsi.vote('dog puppy')
+    assert_nil lsi.classify('dog puppy')
+    assert_equal [nil, nil], lsi.classify_with_confidence('dog puppy')
+    assert_equal 'cat', lsi.classify('kitten')
+  end
+
+  def test_single_item_index_has_full_confidence_for_text_with_no_matching_terms
+    lsi = Classifier::LSI.new(vote: :sum)
+    lsi.add(dog: 'dog puppy canine bark fetch')
+
+    NO_MATCH_QUERIES.each_value do |query|
+      assert_equal 'dog', lsi.classify(query)
+      assert_equal ['dog', 1.0], lsi.classify_with_confidence(query)
+    end
+  end
 end

@@ -75,8 +75,13 @@ lsi.vote("quantum chromodynamics")
 ```
 
 To detect "no match", call `classify_with_confidence` and check for `nil`.
-`classify` returns `nil` only when there is nothing to vote on: an index with
-no categories, an empty index, or an index that is not built yet.
+An index with a single item is the exception: that item always receives the
+whole vote, so `classify_with_confidence` returns `[category, 1.0]` for any
+text.
+
+`classify` returns `nil` when no vote can be cast: none of the neighbors that
+vote has a category (items added with `<<` have none), the index is empty, or
+the index is not built yet.
 
 ## Search
 
