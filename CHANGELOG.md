@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Fix `Classifier::LSI.new(incremental: true)` raising
+  `ExceptionForMatrix::ErrDimensionMismatch` from `classify`,
+  `classify_with_confidence`, and `search` when the index has no indexable
+  terms (for example, documents made only of skip words) and the query is
+  not an indexed item. These calls now return the same results as an index
+  built without `incremental: true`.
+
 ## 3.0.0 - 2026-12-08
 
 - **Breaking:** requires Ruby 3.3+ (drops 3.2). The gem no longer installs
