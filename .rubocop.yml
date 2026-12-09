@@ -10,7 +10,7 @@ Layout/LineLength:
   Max: 140
 
 AllCops:
-  TargetRubyVersion: 3.1
+  TargetRubyVersion: 3.3
   NewCops: enable
   Exclude:
     - 'vendor/**/*'

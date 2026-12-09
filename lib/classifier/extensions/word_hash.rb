@@ -4,8 +4,6 @@
 # Copyright:: Copyright (c) 2005 Lucas Carlson
 # License::   LGPL
 
-require 'set'
-
 # These are extensions to the String class to provide convenience
 # methods for the Classifier package.
 class String

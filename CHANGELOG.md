@@ -4,8 +4,8 @@
 
 ## 3.0.0 - 2026-12-08
 
-- **Breaking:** require Ruby 3.2 or newer. The gem no longer installs
-  on Ruby 3.1. Callers still on 3.1 should upgrade Ruby, or stay on
+- **Breaking:** requires Ruby 3.3+ (drops 3.2). The gem no longer installs
+  on Ruby 3.2. Callers still on 3.2 should upgrade Ruby, or stay on
   classifier 2.7.2 until they can.
 - **Breaking:** `Classifier::LogisticRegression` now trains and scores on
   log-normalized features by default: each document becomes a vector of

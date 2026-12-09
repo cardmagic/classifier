@@ -11,7 +11,7 @@ unrelated.
 
 ## Run it
 
-Requirements: Ruby 3.2 or newer, Bundler, a C compiler (classifier and
+Requirements: Ruby 3.3 or newer, Bundler, a C compiler (classifier and
 fast-stemmer build native extensions on install), `unzip`, and `tar`.
 
 ```bash

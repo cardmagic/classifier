@@ -6,8 +6,8 @@ class LSIVoteTest < Minitest::Test
 
   # 60 loosely related ham items and 2 close spam items: the imbalanced case
   # where summing over 30% of the index lets the larger category win.
-  def imbalanced_index(**options)
-    lsi = Classifier::LSI.new(auto_rebuild: false, **options)
+  def imbalanced_index(**)
+    lsi = Classifier::LSI.new(auto_rebuild: false, **)
     60.times do |i|
       lsi.add_item("ham#{i}", 'ham') { "call me now about the #{TOPICS[i % 10]} #{TOPICS[(i + 3) % 10]} today" }
     end

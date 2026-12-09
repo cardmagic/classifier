@@ -597,8 +597,8 @@ class LogisticRegressionTest < Minitest::Test
 
   # Feature scaling (#215)
 
-  def train_topics(**options)
-    classifier = Classifier::LogisticRegression.new(:sports, :tech, :food, **options)
+  def train_topics(**)
+    classifier = Classifier::LogisticRegression.new(:sports, :tech, :food, **)
     classifier.train(sports: ['the team won the game in overtime', 'goal goal goal by the striker',
                               'coach praised the players'],
                      tech: ['new laptop chip runs faster', 'the software update fixes bugs',
