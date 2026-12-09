@@ -9,7 +9,9 @@
   Incremental mode now gives the same labels and search order as an index
   without `incremental: true`, also when the index has more documents than
   terms. `highest_ranked_stems` also returns the correct stems after an
-  incremental update. On the native backend,
+  incremental update. After an incremental update, a `Marshal` copy of the
+  index and an index after `disable_incremental_mode!` also answer these
+  queries. On the native backend,
   `Classifier::Linalg::Matrix#SV_decomp` now returns the correct singular
   values, so both backends agree.
 

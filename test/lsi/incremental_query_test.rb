@@ -106,6 +106,74 @@ class LSIIncrementalQueryTest < Minitest::Test
     end
   end
 
+  def test_disabled_incremental_mode_answers_non_indexed_queries_like_a_full_index
+    each_backend do
+      incremental = two_documents(incremental: true)
+      incremental.disable_incremental_mode!
+      reference = two_documents(incremental: false)
+
+      refute_predicate incremental, :incremental_enabled?
+      assert_same_answers reference, incremental, QUERY
+    end
+  end
+
+  def test_disabled_incremental_mode_keeps_highest_ranked_stems_of_a_full_index
+    documents = { dog: 'dog dog dog puppy puppy bark', cat: 'cat cat purr', bird: 'bird bird bird bird sing dog' }
+    each_backend do
+      incremental = manual_build(documents, incremental: true)
+      incremental.disable_incremental_mode!
+      reference = manual_build(documents, incremental: false)
+
+      documents.each_value do |document|
+        assert_equal reference.highest_ranked_stems(document, 2), incremental.highest_ranked_stems(document, 2)
+      end
+    end
+  end
+
+  def test_marshal_copy_answers_non_indexed_queries_like_a_full_index
+    each_backend do
+      incremental = two_documents(incremental: true)
+      copy = Marshal.load(Marshal.dump(incremental))
+      reference = two_documents(incremental: false)
+
+      assert_same_answers reference, copy, QUERY
+      assert_predicate incremental, :incremental_enabled?
+      assert_same_answers reference, incremental, QUERY
+    end
+  end
+
+  def test_marshal_copy_and_disabled_mode_after_an_incremental_update_answer_queries
+    expected = [DOCUMENTS[:c0], OVERLAP_DOCUMENT, DOCUMENTS[:c1]]
+    each_backend do
+      incremental = two_documents(incremental: true)
+      incremental.add(c2: OVERLAP_DOCUMENT)
+      copy = Marshal.load(Marshal.dump(incremental))
+      incremental.disable_incremental_mode!
+
+      [copy, incremental].each do |lsi|
+        assert_equal 'c0', lsi.classify(QUERY)
+        assert_equal expected, lsi.search(QUERY)
+      end
+    end
+  end
+
+  def test_native_backend_projects_documents_with_native_products
+    skip 'native extension not available' unless defined?(Classifier::Linalg::Matrix)
+
+    with_backend(:native) do
+      lsi = Classifier::LSI.new(incremental: true, auto_rebuild: false)
+      lsi.add(**DOCUMENTS)
+      lsi.define_singleton_method(:assign_lsi_vector_incremental) { |*| raise 'projects one document in Ruby' }
+      lsi.build_index
+      lsi.instance_variable_get(:@u_matrix).define_singleton_method(:*) { |*| raise 'multiplies U in Ruby' }
+
+      Marshal.dump(lsi)
+      lsi.disable_incremental_mode!
+
+      assert_equal 6, lsi.instance_variable_get(:@items).values.first.lsi_vector.size
+    end
+  end
+
   def test_new_words_disable_incremental_mode_and_keep_full_index_answers
     each_backend do
       incremental = two_documents(incremental: true)
@@ -150,6 +218,14 @@ class LSIIncrementalQueryTest < Minitest::Test
       Classifier::LSI.backend = backend
       yield
     end
+  ensure
+    Classifier::LSI.backend = previous
+  end
+
+  def with_backend(backend)
+    previous = Classifier::LSI.backend
+    Classifier::LSI.backend = backend
+    yield
   ensure
     Classifier::LSI.backend = previous
   end

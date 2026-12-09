@@ -197,9 +197,8 @@ module Classifier
     #
     # @rbs () -> void
     def disable_incremental_mode!
-      @incremental_mode = false
-      @u_matrix = nil
-      @initial_vocab_size = nil
+      expand_to_term_space(@items.values) if incremental_enabled?
+      drop_incremental_state
     end
 
     # Enables incremental mode with optional max_rank setting.
@@ -514,7 +513,7 @@ module Classifier
     # Custom marshal serialization to exclude mutex state
     # @rbs () -> Array[untyped]
     def marshal_dump
-      data = [@auto_rebuild, @word_list, @items, @version, @built_at_version, @dirty, @min_word_length,
+      data = [@auto_rebuild, @word_list, term_space_items, @version, @built_at_version, @dirty, @min_word_length,
               @projection, @postings, @vote, @vote_neighbors]
       data << @tokenizer if @tokenizer
       data
@@ -1186,7 +1185,7 @@ module Classifier
 
       synchronize do
         if vocabulary_growth_exceeds_threshold?(word_hash)
-          disable_incremental_mode!
+          drop_incremental_state
           needs_full_rebuild = true
           next
         end
@@ -1253,21 +1252,23 @@ module Classifier
     # @rbs () -> void
     def reproject_all_documents
       return unless @u_matrix
-      return reproject_all_documents_native if self.class.native_available? && @u_matrix.respond_to?(:batch_project)
+
+      native_u = native_u_matrix
+      return reproject_all_documents_native(native_u) if native_u
 
       reproject_all_documents_ruby
     end
 
     # Native batch re-projection using C extension.
-    # @rbs () -> void
-    def reproject_all_documents_native
+    # @rbs (untyped) -> void
+    def reproject_all_documents_native(native_u)
       nodes = @items.values
       raw_vectors = nodes.map do |node|
         raw = node.raw_vector_with(@word_list)
         raw.is_a?(self.class.vector_class) ? raw : self.class.vector_class.alloc(raw.to_a)
       end
 
-      lsi_vectors = @u_matrix.batch_project(raw_vectors)
+      lsi_vectors = native_u.batch_project(raw_vectors)
 
       nodes.each_with_index do |node, i|
         lsi_vec = lsi_vectors[i].row
@@ -1291,15 +1292,50 @@ module Classifier
 
       raw_vec = node.raw_vector_with(@word_list)
       raw_vector = Vector[*raw_vec.to_a]
-      lsi_arr = (@u_matrix.transpose * raw_vector).to_a
+      store_lsi_vector(node, (@u_matrix.transpose * raw_vector).to_a)
+    end
 
-      lsi_vec = if self.class.native_available?
-                  self.class.vector_class.alloc(lsi_arr).row
-                else
-                  Vector[*lsi_arr]
-                end
+    # @rbs (ContentNode, Array[Float]) -> void
+    def store_lsi_vector(node, values)
+      lsi_vec = self.class.native_available? ? self.class.vector_class.alloc(values).row : Vector[*values]
       node.lsi_vector = lsi_vec
       node.lsi_norm = lsi_vec.normalize
+    end
+
+    # @rbs (Array[ContentNode]) -> void
+    def expand_to_term_space(nodes)
+      native_u = native_u_matrix
+      nodes.each do |node|
+        next unless node.lsi_vector
+
+        store_lsi_vector(node, native_u ? (native_u * node.lsi_vector).to_a : term_weights(node))
+      end
+    end
+
+    # @rbs () -> Hash[untyped, ContentNode]
+    def term_space_items
+      return @items unless incremental_enabled?
+
+      copies = @items.transform_values(&:dup)
+      expand_to_term_space(copies.values)
+      copies
+    end
+
+    # @rbs () -> untyped
+    def native_u_matrix
+      u_matrix = @u_matrix
+      return nil unless self.class.native_available? && u_matrix
+      return nil if u_matrix.row_size.zero? || u_matrix.column_size.zero?
+      return u_matrix if u_matrix.respond_to?(:batch_project)
+
+      self.class.matrix_class.alloc(*u_matrix.to_a)
+    end
+
+    # @rbs () -> void
+    def drop_incremental_state
+      @incremental_mode = false
+      @u_matrix = nil
+      @initial_vocab_size = nil
     end
   end
 end
