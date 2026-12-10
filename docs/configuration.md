@@ -90,7 +90,7 @@ Every error inherits from `Classifier::Error`.
 
 | Error | Raised when |
 |:--|:--|
-| `Classifier::NotFittedError` | A model is used before its fit. Logistic regression and TF-IDF |
+| `Classifier::NotFittedError` | A model is used before its fit. Logistic regression and TF-IDF, and Bayes with no training document |
 | `Classifier::UnsavedChangesError` | `reload` would discard unsaved changes |
 | `Classifier::StorageError` | A storage backend operation fails |
 | `Classifier::TokenizerError` | A model's tokenizer cannot be saved, or the tokenizer a saved model needs is not loaded. See [Tokenizers](tokenizers.md#save-and-load) |

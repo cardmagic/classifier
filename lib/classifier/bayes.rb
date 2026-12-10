@@ -85,10 +85,16 @@ module Classifier
     #    =>  {"Uninteresting"=>-12.6997928013932, "Interesting"=>-18.4206807439524}
     # The largest of these scores (the one closest to 0) is the one picked out by #classify
     #
+    # Raises NotFittedError when the classifier has categories but no
+    # training document: a new classifier, or one emptied with #untrain or
+    # #remove_category.
+    #
     # @rbs (String) -> Hash[String, Float]
     def classifications(text)
       words = tokenize(text).keys
       synchronize do
+        raise NotFittedError, UNTRAINED_MESSAGE if untrained?
+
         training_count = cached_training_count
         vocab_size = cached_vocab_size
         Bayes.score_words(words, @categories, @category_word_count, @category_counts, vocab_size, training_count)
@@ -99,6 +105,8 @@ module Classifier
     # categories given in the initializer. E.g.,
     #    b.classify "I hate bad words and you"
     #    =>  'Uninteresting'
+    #
+    # Raises NotFittedError as #classifications does.
     #
     # @rbs (String) -> String
     def classify(text)
@@ -578,17 +586,29 @@ module Classifier
 
     # The methods #classify calls. A subclass that overrides any of them runs
     # classify_batch serially, since workers score with Bayes's own.
-    SCORING_METHODS = %i[classify classifications tokenize cached_training_count cached_vocab_size].freeze
+    SCORING_METHODS = %i[classify classifications tokenize untrained? cached_training_count cached_vocab_size].freeze
     private_constant :SCORING_METHODS
 
+    UNTRAINED_MESSAGE = 'Bayes classifier has no training data. Train at least one document.'.freeze
+    private_constant :UNTRAINED_MESSAGE
+
+    # True when categories exist but none holds a training document.
+    # @rbs () -> bool
+    def untrained?
+      !@categories.empty? && cached_training_count.zero?
+    end
+
     # A copy of the state #classifications reads, for classify_batch workers,
-    # or nil when a subclass changes how texts are tokenized or scored (that
-    # batch then runs serially).
+    # or nil when the batch must run serially: the classifier is untrained
+    # (so the serial path raises NotFittedError before any Ractor starts),
+    # or a subclass changes how texts are tokenized or scored.
     # @rbs () -> Hash[Symbol, untyped]?
     def batch_snapshot
       return nil unless SCORING_METHODS.all? { |name| method(name).owner == Bayes }
 
       synchronize do
+        next nil if untrained?
+
         {
           categories: @categories.transform_values(&:dup),
           category_word_count: @category_word_count.dup,

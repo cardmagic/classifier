@@ -63,6 +63,15 @@ module Docs
       assert_equal %w[Spam Ham], classifier.categories
     end
 
+    def test_untrained_bayes_docs_match_not_fitted_behavior
+      bayes_docs = File.read(File.expand_path('../../docs/bayes.md', __dir__))
+      configuration = File.read(File.expand_path('../../docs/configuration.md', __dir__))
+
+      assert_raises(Classifier::NotFittedError) { Classifier::Bayes.new(:spam, :ham).classify('Cheap pills!') }
+      assert_match(/raise\s+`Classifier::NotFittedError` when no category has a training\s+document/, bayes_docs)
+      assert_match(/^\| `Classifier::NotFittedError` \|[^\n]*Bayes/, configuration)
+    end
+
     def test_bayes_classifications_are_negative_log_probabilities
       classifier = trained_bayes
       scores = classifier.classifications('Cheap pills!')
