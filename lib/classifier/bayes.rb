@@ -595,7 +595,7 @@ module Classifier
     # True when categories exist but none holds a training document.
     # @rbs () -> bool
     def untrained?
-      !@categories.empty? && cached_training_count.zero?
+      !@categories.empty? && !cached_training_count.positive?
     end
 
     # A copy of the state #classifications reads, for classify_batch workers,

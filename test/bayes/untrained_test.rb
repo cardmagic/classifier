@@ -28,6 +28,14 @@ class BayesUntrainedTest < Minitest::Test
     assert_not_fitted classifier
   end
 
+  def test_new_model_untrained_with_text_it_never_learned_raises_not_fitted
+    classifier = Classifier::Bayes.new('Spam', 'Ham')
+    classifier.untrain(spam: SPAM)
+
+    assert_not_fitted classifier
+    assert_raises(Classifier::NotFittedError) { classifier.classify_batch(['hello world']) }
+  end
+
   def test_reset_model_raises_not_fitted
     classifier = trained_model
     classifier.categories.each do |category|

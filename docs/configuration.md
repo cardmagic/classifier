@@ -95,6 +95,9 @@ Every error inherits from `Classifier::Error`.
 | `Classifier::StorageError` | A storage backend operation fails |
 | `Classifier::TokenizerError` | A model's tokenizer cannot be saved, or the tokenizer a saved model needs is not loaded. See [Tokenizers](tokenizers.md#save-and-load) |
 
+This example is for logistic regression. Bayes has no `fit` method. Train a
+Bayes with at least one document instead.
+
 ```ruby
 begin
   classifier.classify("text")

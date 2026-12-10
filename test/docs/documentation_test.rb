@@ -77,6 +77,15 @@ module Docs
                    configuration)
     end
 
+    def test_not_fitted_example_names_the_recovery_for_each_model
+      configuration = File.read(File.expand_path('../../docs/configuration.md', __dir__)).gsub(/\s+/, ' ')
+
+      assert Classifier::LogisticRegression.method_defined?(:fit)
+      refute Classifier::Bayes.method_defined?(:fit)
+      assert_includes configuration, 'This example is for logistic regression.'
+      assert_includes configuration, 'Bayes has no `fit` method. Train a Bayes with at least one document instead.'
+    end
+
     def test_bayes_with_no_categories_does_not_raise_not_fitted
       error = assert_raises(StandardError) { Classifier::Bayes.new.classify('Cheap pills!') }
 
