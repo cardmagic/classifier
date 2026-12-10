@@ -73,7 +73,15 @@ module Docs
                                   'category and no category has a training document'
       assert_includes bayes_docs, '`classify_batch` raises it for a batch with at least one text'
       assert_includes bayes_docs, 'reset with `remove_category` and `add_category`'
-      assert_match(/^\| `Classifier::NotFittedError` \|[^\n]*Bayes/, configuration)
+      assert_match(/^\| `Classifier::NotFittedError` \|[^\n]*Bayes with at least one category and no training document/,
+                   configuration)
+    end
+
+    def test_bayes_with_no_categories_does_not_raise_not_fitted
+      error = assert_raises(StandardError) { Classifier::Bayes.new.classify('Cheap pills!') }
+
+      refute_kind_of Classifier::NotFittedError, error
+      assert_equal 'No classifications available', error.message
     end
 
     def test_bayes_classifications_are_negative_log_probabilities
