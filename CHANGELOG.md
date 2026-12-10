@@ -46,6 +46,19 @@
   the default. Default behavior is unchanged: without `tokenizer:`, every
   classifier tokenizes, scores, and saves exactly as before, and existing
   saved models load as before. See `docs/tokenizers.md`.
+- Add `classify_batch(texts, parallel: false, workers: nil)` to
+  `Classifier::Bayes` and `Classifier::LogisticRegression`. It returns the
+  labels `classify` returns, one per text, in input order. With
+  `parallel: true` on Ruby 3.3 or newer, batches of 256 or more texts are
+  spread across Ractors, and the result is still exactly that of `classify`.
+  The built-in stemming pipeline tokenizes in the calling Ractor while workers
+  score (hybrid). On Ruby 4.0 and newer, a Ractor-shareable tokenizer runs in
+  the workers too (full parallel). The default, `parallel: false`, never
+  creates a Ractor. This is a deliberate deviation from issue #237, which
+  gated full parallel to Ruby 3.3: Regexp matching in a non-main Ractor
+  crashed Ruby 3.3 and 3.4 in testing, so on those versions a shareable
+  tokenizer also runs hybrid and no Regexp runs in a worker. See
+  [docs/batch-classification.md](docs/batch-classification.md).
 - `Classifier::LogisticRegression#fit` is much faster. With the native
   extension each training pass runs in C; without it, `fit` still avoids
   the per-word hash lookups of 2.7.2. Training on the 11,314 20 Newsgroups

@@ -10,6 +10,7 @@ target :lib do
   library 'uri'
   library 'net-http'
   library 'json'
+  library 'etc'
 
   # Strict mode: report methods without type annotations
   configure_code_diagnostics(D::Ruby.strict)
