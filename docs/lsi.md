@@ -64,6 +64,9 @@ the indexed items and the vote rule, so it says nothing about the text.
 `classify_with_confidence` returns `[nil, nil]` for the same text:
 
 ```ruby
+lsi = Classifier::LSI.new
+lsi.add(dog: "dog puppy canine bark fetch", cat: "cat kitten feline meow purr")
+
 lsi.classify("quantum chromodynamics")
 # => "dog"
 
