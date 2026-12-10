@@ -16,6 +16,12 @@
   "no match", except on a one-item index, which always returns its own
   category with confidence 1.0. Tests pin both behaviors. `classify` itself
   does not change.
+- Show the output of `Classifier::LSI#find_related` in the "Related
+  documents" example in `docs/lsi.md`:
+  `lsi.find_related("dog puppy canine bark fetch", 1)` returns
+  `["cat kitten feline meow purr"]`. A test now pins the full ordered output
+  of this example and of `lsi.search("puppy", 2)`. LSI behavior does not
+  change.
 
 ## 3.0.0 - 2026-12-08
 
