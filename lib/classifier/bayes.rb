@@ -85,9 +85,9 @@ module Classifier
     #    =>  {"Uninteresting"=>-12.6997928013932, "Interesting"=>-18.4206807439524}
     # The largest of these scores (the one closest to 0) is the one picked out by #classify
     #
-    # Raises NotFittedError when the classifier has categories but no
-    # training document: a new classifier, or one emptied with #untrain or
-    # #remove_category.
+    # Raises NotFittedError when the classifier has at least one category and
+    # no category has a training document: a new classifier, one emptied with
+    # #untrain, or one reset with #remove_category and #add_category.
     #
     # @rbs (String) -> Hash[String, Float]
     def classifications(text)

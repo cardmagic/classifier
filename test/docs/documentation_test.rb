@@ -64,11 +64,14 @@ module Docs
     end
 
     def test_untrained_bayes_docs_match_not_fitted_behavior
-      bayes_docs = File.read(File.expand_path('../../docs/bayes.md', __dir__))
+      bayes_docs = File.read(File.expand_path('../../docs/bayes.md', __dir__)).gsub(/\s+/, ' ')
       configuration = File.read(File.expand_path('../../docs/configuration.md', __dir__))
 
       assert_raises(Classifier::NotFittedError) { Classifier::Bayes.new(:spam, :ham).classify('Cheap pills!') }
-      assert_match(/raise\s+`Classifier::NotFittedError` when no category has a training\s+document/, bayes_docs)
+      assert_includes bayes_docs, 'raise `Classifier::NotFittedError` when the classifier has at least one ' \
+                                  'category and no category has a training document'
+      assert_includes bayes_docs, 'reset with `remove_category` and `add_category`'
+      refute_includes bayes_docs, '`untrain` or `remove_category` emptied'
       assert_match(/^\| `Classifier::NotFittedError` \|[^\n]*Bayes/, configuration)
     end
 

@@ -9,8 +9,8 @@
   Train at least one document."). Before, `classifications` returned `NaN`
   for every category, `classify` raised `ArgumentError: comparison of Float
   with NaN failed` with two or more categories, and a single-category model
-  returned its category. A caller that rescues `ArgumentError` around
-  `classify` must now rescue `Classifier::NotFittedError`. The `classifier`
+  returned its category. `NotFittedError` is a `Classifier::Error`, so
+  `rescue Classifier::Error` or a bare `rescue` catches it. The `classifier`
   command prints the new message and exits with status 1 for an untrained
   Bayes model file. Results for a model with at least one training document
   do not change.

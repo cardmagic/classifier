@@ -24,9 +24,10 @@ A category name comes back capitalized. Pass an array to train several documents
 against one category in a single call.
 
 `classify`, `classifications`, and `classify_batch` raise
-`Classifier::NotFittedError` when no category has a training document. This
-applies to a new classifier, and to one that `untrain` or `remove_category`
-emptied.
+`Classifier::NotFittedError` when the classifier has at least one category and
+no category has a training document. This applies to a new classifier, to one
+emptied with `untrain`, and to one reset with `remove_category` and
+`add_category`.
 
 ## Scores per category
 
