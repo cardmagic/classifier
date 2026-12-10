@@ -9,6 +9,13 @@
   the index ends in the same state as on the pure-Ruby backend.
   `Classifier::Linalg::Matrix#SV_decomp` on a matrix with no rows or no
   columns now returns empty singular values instead of hanging.
+- Document in `docs/lsi.md` that `Classifier::LSI#classify` returns a
+  category when every vote is 0 (text with no known terms, only skip words,
+  or an empty string), while `classify_with_confidence` returns
+  `[nil, nil]` for the same text. Use `classify_with_confidence` to detect
+  "no match", except on a one-item index, which always returns its own
+  category with confidence 1.0. Tests pin both behaviors. `classify` itself
+  does not change.
 
 ## 3.0.0 - 2026-12-08
 
