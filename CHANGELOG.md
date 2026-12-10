@@ -2,11 +2,12 @@
 
 ## Unreleased
 
-- Fix `Classifier::Bayes` on a model with no training documents (new, or
-  emptied with `untrain` or `remove_category` and `add_category`).
-  `classify`, `classifications`, and `classify_batch` now raise
+- Fix `Classifier::Bayes` on a model that has categories but no training
+  documents (new, emptied with `untrain`, or reset with `remove_category`
+  and `add_category`). `classify` and `classifications` now raise
   `Classifier::NotFittedError` ("Bayes classifier has no training data.
-  Train at least one document."). Before, `classifications` returned `NaN`
+  Train at least one document."), and so does `classify_batch` for a batch
+  with at least one text. Before, `classifications` returned `NaN`
   for every category, `classify` raised `ArgumentError: comparison of Float
   with NaN failed` with two or more categories, and a single-category model
   returned its category. `NotFittedError` is a `Classifier::Error`, so

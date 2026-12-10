@@ -68,10 +68,11 @@ module Docs
       configuration = File.read(File.expand_path('../../docs/configuration.md', __dir__))
 
       assert_raises(Classifier::NotFittedError) { Classifier::Bayes.new(:spam, :ham).classify('Cheap pills!') }
+      assert_empty Classifier::Bayes.new(:spam, :ham).classify_batch([])
       assert_includes bayes_docs, 'raise `Classifier::NotFittedError` when the classifier has at least one ' \
                                   'category and no category has a training document'
+      assert_includes bayes_docs, '`classify_batch` raises it for a batch with at least one text'
       assert_includes bayes_docs, 'reset with `remove_category` and `add_category`'
-      refute_includes bayes_docs, '`untrain` or `remove_category` emptied'
       assert_match(/^\| `Classifier::NotFittedError` \|[^\n]*Bayes/, configuration)
     end
 
