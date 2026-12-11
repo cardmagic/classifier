@@ -3,4 +3,4 @@
 # release users install.
 source 'https://rubygems.org'
 
-gem 'classifier', '2.7.2'
+gem 'classifier', '3.0.0'

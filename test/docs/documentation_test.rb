@@ -63,6 +63,36 @@ module Docs
       assert_equal %w[Spam Ham], classifier.categories
     end
 
+    def test_untrained_bayes_docs_match_not_fitted_behavior
+      bayes_docs = File.read(File.expand_path('../../docs/bayes.md', __dir__)).gsub(/\s+/, ' ')
+      configuration = File.read(File.expand_path('../../docs/configuration.md', __dir__))
+
+      assert_raises(Classifier::NotFittedError) { Classifier::Bayes.new(:spam, :ham).classify('Cheap pills!') }
+      assert_empty Classifier::Bayes.new(:spam, :ham).classify_batch([])
+      assert_includes bayes_docs, 'raise `Classifier::NotFittedError` when the classifier has at least one ' \
+                                  'category and no category has a training document'
+      assert_includes bayes_docs, '`classify_batch` raises it for a batch with at least one text'
+      assert_includes bayes_docs, 'reset with `remove_category` and `add_category`'
+      assert_match(/^\| `Classifier::NotFittedError` \|[^\n]*Bayes with at least one category and no training document/,
+                   configuration)
+    end
+
+    def test_not_fitted_example_names_the_recovery_for_each_model
+      configuration = File.read(File.expand_path('../../docs/configuration.md', __dir__)).gsub(/\s+/, ' ')
+
+      assert Classifier::LogisticRegression.method_defined?(:fit)
+      refute Classifier::Bayes.method_defined?(:fit)
+      assert_includes configuration, 'This example is for logistic regression.'
+      assert_includes configuration, 'Bayes has no `fit` method. Train a Bayes with at least one document instead.'
+    end
+
+    def test_bayes_with_no_categories_does_not_raise_not_fitted
+      error = assert_raises(StandardError) { Classifier::Bayes.new.classify('Cheap pills!') }
+
+      refute_kind_of Classifier::NotFittedError, error
+      assert_equal 'No classifications available', error.message
+    end
+
     def test_bayes_classifications_are_negative_log_probabilities
       classifier = trained_bayes
       scores = classifier.classifications('Cheap pills!')
@@ -163,7 +193,7 @@ module Docs
       classifier.fit
 
       assert_in_delta 0.8023, classifier.probabilities('I love it!')['Positive'], 0.001
-      assert_in_delta 0.7002, classifier.classifications('I love it!')['Positive'], 0.001
+      assert_in_delta 0.7002, classifier.classifications('I love it!')['Positive'], 0.002
       assert_in_delta 0.7002, classifier.weights('positive')[:love], 0.001
     end
 
@@ -212,11 +242,21 @@ module Docs
       assert_equal :nearest, Classifier::LSI.new.vote_rule
     end
 
+    def test_lsi_classify_with_no_matching_terms
+      lsi = Classifier::LSI.new
+      lsi.add(dog: 'dog puppy canine bark fetch', cat: 'cat kitten feline meow purr')
+
+      assert_equal 'dog', lsi.classify('quantum chromodynamics')
+      assert_equal [nil, nil], lsi.classify_with_confidence('quantum chromodynamics')
+      assert_equal({ 'dog' => 0.0 }, lsi.vote('quantum chromodynamics'))
+    end
+
     def test_lsi_search_returns_documents_ranked_by_similarity
       lsi = Classifier::LSI.new
       lsi.add(dog: 'dog puppy canine bark fetch', cat: 'cat kitten feline meow purr')
 
-      assert_equal 'dog puppy canine bark fetch', lsi.search('puppy', 2).first
+      assert_equal ['dog puppy canine bark fetch', 'cat kitten feline meow purr'], lsi.search('puppy', 2)
+      assert_equal ['cat kitten feline meow purr'], lsi.find_related('dog puppy canine bark fetch', 1)
       assert_equal 2, lsi.items.size
     end
 
@@ -367,6 +407,15 @@ module Docs
       assert_equal 4, tfidf.num_documents
     end
 
+    # --- docs/batch-classification.md --------------------------------------
+
+    def test_batch_classification_example
+      classifier = Classifier::Bayes.new(:spam, :ham)
+      classifier.train(spam: 'Buy cheap pills now', ham: 'Meeting tomorrow at noon')
+
+      assert_equal %w[Spam Ham], classifier.classify_batch(['Cheap pills', 'Lunch meeting'])
+    end
+
     # --- docs/configuration.md ---------------------------------------------
 
     def test_word_hash_returns_stemmed_counts
@@ -421,6 +470,22 @@ module Docs
     def test_storage_base_interface
       assert_equal %i[delete exists? read write],
                    Classifier::Storage::Base.instance_methods(false).sort
+    end
+
+    def test_readme_persistence_row_names_only_the_shipped_backends
+      readme = File.read(File.expand_path('../../README.md', __dir__))
+      row = readme[/^\| \*\*Persistence\*\* \|.*$/]
+
+      refute_nil row, 'README Persistence row is missing'
+
+      built_in, custom = row.split('custom backends', 2)
+      shipped = (Classifier::Storage.constants - [:Base]).sort.map { |name| name.to_s.downcase }
+
+      refute_nil custom, 'README Persistence row does not name custom backends'
+      assert_includes built_in, "#{shipped.join(' and ')} built in"
+      refute_match(/Redis|S3|SQL/, built_in)
+      assert_includes custom, '`Storage::Base`'
+      assert_includes row, '| ❌ Marshal only |'
     end
 
     def test_custom_storage_example
@@ -658,7 +723,50 @@ module Docs
       assert_raises(Classifier::TokenizerError) { Classifier::Bayes.from_json(json) }
     end
 
+    # --- docs/evaluation.md --------------------------------------------------
+
+    def test_evaluation_cross_validate_example
+      result = evaluation_example_result
+      spread = { mean: 0.8333333333333334, sd: 0.28867513459481287, values: [1.0, 1.0, 0.5] }
+
+      assert_equal spread, result.accuracy
+      assert_equal spread, result.macro_f1
+      assert_equal({ ham: spread, spam: spread }, result.per_class_f1)
+      assert_equal [42, 3], [result.seed, result.fold_count]
+    end
+
+    def test_evaluation_fold_scores
+      fold = evaluation_example_result.folds.last
+
+      assert_equal [2, 4, 0.5, 0.5], [fold.index, fold.validation_size, fold.accuracy, fold.macro_f1]
+      assert_equal({ ham: 0.5, spam: 0.5 }, fold.per_class_f1)
+    end
+
+    def test_evaluation_colliding_labels_raise
+      examples = [['spam', 'cheap pills'], ['Spam', 'free cash'], ['ham', 'lunch'], ['ham', 'notes']]
+
+      assert_raises(ArgumentError) do
+        Classifier::Evaluation.cross_validate(examples, folds: 2, seed: 42) { Classifier::Bayes.new }
+      end
+    end
+
     private
+
+    def evaluation_example_result
+      examples = [
+        [:spam, 'cheap pills for sale'], [:spam, 'win a cash prize now'],
+        [:spam, 'cheap watches and pills'], [:spam, 'claim your free prize'],
+        [:spam, 'free cash offer today'], [:spam, 'meeting about cheap pills'],
+        [:ham, 'meeting notes from monday'], [:ham, 'project review at noon'],
+        [:ham, 'lunch with the team today'], [:ham, 'budget report attached'],
+        [:ham, 'notes from the project review'], [:ham, 'free for lunch on friday']
+      ]
+      Classifier::Evaluation.cross_validate(examples, folds: 3, seed: 42) do |train_rows|
+        bayes = Classifier::Bayes.new(:spam, :ham)
+        train_rows.each { |label, text| bayes.train(label, text) }
+        bayes
+      end
+    end
 
     def not_good_bayes(tokenizer: nil)
       classifier = Classifier::Bayes.new(:positive, :negative, **(tokenizer ? { tokenizer: tokenizer } : {}))

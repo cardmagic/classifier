@@ -1,4 +1,4 @@
-# Accuracy benchmarks (G4 baseline)
+# Accuracy benchmarks (G4)
 
 This folder measures how accurately the **published** classifier gem sorts
 text on two public corpora. It installs the gem from RubyGems through its own
@@ -8,6 +8,11 @@ job, and nothing under `lib/`.
 
 The speed benchmark for LSI's native extension lives in `../benchmark/` and is
 unrelated.
+
+`classify_batch.rb` times `classify_batch` (serial, hybrid, and full parallel
+Ractor modes) on the same held-out test sets. Unlike `run.rb`, it loads this
+repository's `lib/` and runs with the repository's own bundle; see the comment
+at the top of the script.
 
 ## Run it
 
@@ -22,9 +27,9 @@ bundle exec ruby run.rb
 
 The script downloads both datasets into `benchmarks/data/` (ignored by git),
 checks each archive against a pinned SHA-256, trains and scores every
-algorithm, and writes `results/YYYY-MM-DD-classifier-2.7.2.json` (every number
+algorithm, and writes `results/YYYY-MM-DD-classifier-3.0.0.json` (every number
 at full precision) and a Markdown table with the same name. It refuses to run
-if the loaded gem is not 2.7.2 or was loaded from this repository, unless you
+if the loaded gem is not 3.0.0 or was loaded from this repository, unless you
 pass `--load-checkout` (see "Branch comparisons" below).
 
 Useful options:
@@ -42,9 +47,10 @@ Useful options:
 
 ## Protocol
 
-This follows the G4 benchmark protocol approved for the 2.7.2 baseline.
+This follows the G4 benchmark protocol approved for the 2.7.2 baseline. The
+3.0.0 rerun uses the same datasets, split, seed, LSI sample size, and scoring.
 
-- **Gem**: classifier 2.7.2 from RubyGems with default settings for every
+- **Gem**: classifier 3.0.0 from RubyGems with default settings for every
   algorithm: `Classifier::Bayes`, `Classifier::LogisticRegression` (learning
   rate 0.1, L2 0.01, 100 iterations, tolerance 1e-4), and `Classifier::LSI`
   (`build_index` cutoff 0.75, `classify` cutoff 0.30). The LSI backend in use
@@ -109,8 +115,8 @@ The results files are named `YYYY-MM-DD-classifier-checkout-<commit>`, and
 they record `classifier_source: "checkout"`.
 
 `--tokenizer` compares tokenizers on a checkout. It is rejected without
-`--load-checkout`, because the published 2.7.2 gem has no `tokenizer:`
-option. It changes only the tokenizer each model is built with; the
+`--load-checkout`, because the published-gem run measures the gem's default
+settings only. It changes only the tokenizer each model is built with; the
 datasets, splits, seed, metrics, and scoring stay the same. The run records
 the tokenizer in the JSON (`environment.tokenizer` and `options.tokenizer`)
 and in the Markdown environment table. `--tokenizer default` passes no
@@ -185,7 +191,7 @@ The script accepts either download only if its SHA-256 is
 also the checksum scikit-learn pins for this file. Any archive with a different
 checksum is rejected.
 
-## Committed baseline
+## Committed baseline: classifier 2.7.2
 
 `results/2026-11-30-classifier-2.7.2.md` and `.json` come from one full run of
 `bundle exec ruby run.rb` with default options at commit `84886c1`, which took
@@ -211,3 +217,25 @@ checksum is rejected.
 - LSI trained on 500 SMS documents and 499 newsgroup posts (the per-label
   rounding of a 500-document sample), so its scores mainly show the cost of
   the training cap, not LSI's accuracy with a full index.
+
+## Committed rerun: classifier 3.0.0
+
+`results/2026-12-09-classifier-3.0.0.md` and `.json` come from one full run
+of `bundle exec ruby run.rb` with default options (the published 3.0.0 gem
+installed from RubyGems into a clean `GEM_HOME`, Ruby 3.3.14, the
+`--load-checkout` flag off), at commit `d0151b4`. It took 83 seconds. The
+run used the same datasets, archive checksums, split, seed 42, and LSI sample
+size as the 2.7.2 baseline, so the two are directly comparable. Both runs
+used the default settings of the gem they measured, and 3.0.0's defaults
+differ from 2.7.2's for logistic regression (feature scaling), LSI
+(voting), and the native SVD, so a difference in score includes those
+changes.
+
+- Test-set accuracy and F1 from a second full run were identical to the
+  first, as were the cross-validation scores. Only timings and memory
+  readings vary.
+- LSI again trained on a 500-document stratified sample (499 posts for 20
+  Newsgroups), so its scores still reflect the cap.
+- The 2.7.2 baseline's Ruby was a `x86_64-linux-gnu` build and this
+  run's was a `x86_64-linux` build of the same 3.3.14 release; each file
+  records the build.

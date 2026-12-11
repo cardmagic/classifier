@@ -17,7 +17,7 @@ Text classification in Ruby. Five algorithms, native performance, streaming supp
 | **Incremental LSI** | ✅ Brand's algorithm (no rebuild) | ❌ Full SVD rebuild on every add |
 | **LSI Performance** | ✅ Native C extension (5-50x faster) | ❌ Pure Ruby or requires GSL |
 | **Streaming** | ✅ Train on multi-GB datasets | ❌ Must load all data in memory |
-| **Persistence** | ✅ Pluggable (file, Redis, S3, SQL, Custom) | ❌ Marshal only |
+| **Persistence** | ✅ Pluggable: file and memory built in; custom backends (Redis, S3, SQL, ...) via `Storage::Base` | ❌ Marshal only |
 
 ## Installation
 
@@ -267,6 +267,16 @@ Every classifier takes `tokenizer:` for word n-grams, Japanese or Chinese
 text, or your own terms. Leave it out and nothing changes.
 
 [Tokenizers reference →](docs/tokenizers.md)
+
+### Batch Classification
+
+`classify_batch(texts)` on Bayes and LogisticRegression returns the labels
+`classify` returns, in order. `parallel: true` spreads large batches across
+Ractors: hybrid mode (the calling Ractor tokenizes, workers score) on Ruby 3.3
+and newer, and full parallel (workers tokenize too, with a Ractor-shareable
+tokenizer) on Ruby 4.0 and newer only. Output is identical in every mode.
+
+[Batch classification guide →](docs/batch-classification.md)
 
 ## Performance
 
