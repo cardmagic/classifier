@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Fix `Classifier::Bayes` on a model that has categories but no training
+  documents (new, emptied with `untrain`, or reset with `remove_category`
+  and `add_category`). `classify` and `classifications` now raise
+  `Classifier::NotFittedError` ("Bayes classifier has no training data.
+  Train at least one document."), and so does `classify_batch` for a batch
+  with at least one text. Before, `classifications` returned `NaN`
+  for every category, `classify` raised `ArgumentError: comparison of Float
+  with NaN failed` with two or more categories, and a single-category model
+  returned its category. `NotFittedError` is a `Classifier::Error`, so
+  `rescue Classifier::Error` or a bare `rescue` catches it. The `classifier`
+  command prints the new message and exits with status 1 for an untrained
+  Bayes model file. Results for a model with at least one training document
+  do not change.
 - Fix `Classifier::LSI` hanging forever on the native backend when the
   index has no indexable terms, for example two or more documents made only
   of skip words, words under 3 letters, punctuation, or whitespace.
@@ -16,6 +29,11 @@
   "no match", except on a one-item index, which always returns its own
   category with confidence 1.0. Tests pin both behaviors. `classify` itself
   does not change.
+- Correct the "Persistence" row of the README comparison table. The gem
+  ships two storage backends, `Classifier::Storage::File` and
+  `Classifier::Storage::Memory`. Redis, S3, and SQL backends do not ship;
+  write them as subclasses of `Classifier::Storage::Base`, as
+  `docs/persistence.md` shows. The storage API does not change.
 - Add `Classifier::Evaluation.cross_validate`, a stratified k-fold helper
   that shows how much accuracy, macro-F1, and F1 for each label change from
   fold to fold. A block trains a new model for each fold, so it works with

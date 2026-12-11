@@ -17,7 +17,7 @@ Text classification in Ruby. Five algorithms, native performance, streaming supp
 | **Incremental LSI** | ✅ Brand's algorithm (no rebuild) | ❌ Full SVD rebuild on every add |
 | **LSI Performance** | ✅ Native C extension (5-50x faster) | ❌ Pure Ruby or requires GSL |
 | **Streaming** | ✅ Train on multi-GB datasets | ❌ Must load all data in memory |
-| **Persistence** | ✅ Pluggable (file, Redis, S3, SQL, Custom) | ❌ Marshal only |
+| **Persistence** | ✅ Pluggable: file and memory built in; custom backends (Redis, S3, SQL, ...) via `Storage::Base` | ❌ Marshal only |
 
 ## Installation
 
