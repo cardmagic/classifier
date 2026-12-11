@@ -20,10 +20,18 @@ CVector *cvector_alloc(size_t size)
 {
     CVector *v = ALLOC(CVector);
     v->size = size;
-    v->data = ALLOC_N(double, size);
     v->is_col = 0;  /* Default to row vector */
-    memset(v->data, 0, size * sizeof(double));
+    v->data = linalg_allocate_zeroed_doubles(size, v);
     return v;
+}
+
+/* Wrap a new zero-filled CVector in a Ruby object of klass */
+VALUE cvector_wrap_new(VALUE klass, size_t size, CVector **out)
+{
+    VALUE object = TypedData_Wrap_Struct(klass, &cvector_type, NULL);
+    *out = cvector_alloc(size);
+    RTYPEDDATA_DATA(object) = *out;
+    return object;
 }
 
 /* Free a CVector */
@@ -105,16 +113,15 @@ static VALUE rb_cvector_s_alloc(VALUE klass, VALUE arg)
 
     if (RB_TYPE_P(arg, T_ARRAY)) {
         long len = RARRAY_LEN(arg);
-        v = cvector_alloc((size_t)len);
+        result = cvector_wrap_new(klass, (size_t)len, &v);
         for (long i = 0; i < len; i++) {
             v->data[i] = NUM2DBL(rb_ary_entry(arg, i));
         }
     } else {
         size_t size = linalg_non_negative_size(arg, "Vector.alloc size must be non-negative");
-        v = cvector_alloc(size);
+        result = cvector_wrap_new(klass, size, &v);
     }
 
-    result = TypedData_Wrap_Struct(klass, &cvector_type, v);
     return result;
 }
 
@@ -200,7 +207,8 @@ static VALUE rb_cvector_collect(VALUE self)
 
     RETURN_ENUMERATOR(self, 0, 0);
 
-    CVector *result = cvector_alloc(v->size);
+    CVector *result;
+    VALUE rb_result = cvector_wrap_new(cClassifierVector, v->size, &result);
     result->is_col = v->is_col;
 
     for (size_t i = 0; i < v->size; i++) {
@@ -208,7 +216,7 @@ static VALUE rb_cvector_collect(VALUE self)
         result->data[i] = NUM2DBL(val);
     }
 
-    return TypedData_Wrap_Struct(cClassifierVector, &cvector_type, result);
+    return rb_result;
 }
 
 /* Vector#normalize */

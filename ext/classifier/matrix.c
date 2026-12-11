@@ -21,9 +21,17 @@ CMatrix *cmatrix_alloc(size_t rows, size_t cols)
     CMatrix *m = ALLOC(CMatrix);
     m->rows = rows;
     m->cols = cols;
-    m->data = ALLOC_N(double, rows * cols);
-    memset(m->data, 0, rows * cols * sizeof(double));
+    m->data = linalg_allocate_zeroed_doubles(rows * cols, m);
     return m;
+}
+
+/* Wrap a new zero-filled CMatrix in a Ruby object of klass */
+VALUE cmatrix_wrap_new(VALUE klass, size_t rows, size_t cols, CMatrix **out)
+{
+    VALUE object = TypedData_Wrap_Struct(klass, &cmatrix_type, NULL);
+    *out = cmatrix_alloc(rows, cols);
+    RTYPEDDATA_DATA(object) = *out;
+    return object;
 }
 
 /* Free a CMatrix */
@@ -153,16 +161,14 @@ static VALUE rb_cmatrix_s_alloc(int argc, VALUE *argv, VALUE klass)
     }
     long num_cols = RARRAY_LEN(first_row);
 
-    m = cmatrix_alloc((size_t)num_rows, (size_t)num_cols);
+    result = cmatrix_wrap_new(klass, (size_t)num_rows, (size_t)num_cols, &m);
 
     for (long i = 0; i < num_rows; i++) {
         VALUE row = rb_ary_entry(rows_ary, i);
         if (!RB_TYPE_P(row, T_ARRAY)) {
-            cmatrix_free(m);
             cmatrix_raise_row_type_error(row, i, "Matrix.alloc");
         }
         if (RARRAY_LEN(row) != num_cols) {
-            cmatrix_free(m);
             rb_raise(rb_eArgError, "All rows must have the same length");
         }
         for (long j = 0; j < num_cols; j++) {
@@ -170,7 +176,6 @@ static VALUE rb_cmatrix_s_alloc(int argc, VALUE *argv, VALUE klass)
         }
     }
 
-    result = TypedData_Wrap_Struct(klass, &cmatrix_type, m);
     return result;
 }
 
@@ -178,30 +183,36 @@ static VALUE rb_cmatrix_s_alloc(int argc, VALUE *argv, VALUE klass)
  * Matrix.diag(vector_or_array)
  * Create diagonal matrix from vector
  */
+static VALUE cmatrix_wrap_diagonal(VALUE klass, CVector *v)
+{
+    VALUE result = TypedData_Wrap_Struct(klass, &cmatrix_type, NULL);
+    RTYPEDDATA_DATA(result) = cmatrix_diagonal(v);
+    return result;
+}
+
 static VALUE rb_cmatrix_s_diag(VALUE klass, VALUE arg)
 {
     CVector *v;
-    CMatrix *m;
-    int free_v = 0;
 
     if (rb_obj_is_kind_of(arg, cClassifierVector)) {
         GET_CVECTOR(arg, v);
-    } else if (RB_TYPE_P(arg, T_ARRAY)) {
-        long len = RARRAY_LEN(arg);
-        v = cvector_alloc((size_t)len);
-        free_v = 1;
-        for (long i = 0; i < len; i++) {
-            v->data[i] = NUM2DBL(rb_ary_entry(arg, i));
-        }
-    } else {
+        return cmatrix_wrap_diagonal(klass, v);
+    }
+    if (!RB_TYPE_P(arg, T_ARRAY)) {
         rb_raise(rb_eTypeError, "Expected Vector or Array");
-        return Qnil;
     }
 
-    m = cmatrix_diagonal(v);
-    if (free_v) cvector_free(v);
+    long len = RARRAY_LEN(arg);
+    VALUE buffer;
+    CVector values = { .size = (size_t)len, .is_col = 0 };
+    values.data = ALLOCV_N(double, buffer, len);
+    for (long i = 0; i < len; i++) {
+        values.data[i] = NUM2DBL(rb_ary_entry(arg, i));
+    }
 
-    return TypedData_Wrap_Struct(klass, &cmatrix_type, m);
+    VALUE result = cmatrix_wrap_diagonal(klass, &values);
+    ALLOCV_END(buffer);
+    return result;
 }
 
 /* Matrix#size -> [rows, cols] */
