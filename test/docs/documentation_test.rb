@@ -63,6 +63,36 @@ module Docs
       assert_equal %w[Spam Ham], classifier.categories
     end
 
+    def test_untrained_bayes_docs_match_not_fitted_behavior
+      bayes_docs = File.read(File.expand_path('../../docs/bayes.md', __dir__)).gsub(/\s+/, ' ')
+      configuration = File.read(File.expand_path('../../docs/configuration.md', __dir__))
+
+      assert_raises(Classifier::NotFittedError) { Classifier::Bayes.new(:spam, :ham).classify('Cheap pills!') }
+      assert_empty Classifier::Bayes.new(:spam, :ham).classify_batch([])
+      assert_includes bayes_docs, 'raise `Classifier::NotFittedError` when the classifier has at least one ' \
+                                  'category and no category has a training document'
+      assert_includes bayes_docs, '`classify_batch` raises it for a batch with at least one text'
+      assert_includes bayes_docs, 'reset with `remove_category` and `add_category`'
+      assert_match(/^\| `Classifier::NotFittedError` \|[^\n]*Bayes with at least one category and no training document/,
+                   configuration)
+    end
+
+    def test_not_fitted_example_names_the_recovery_for_each_model
+      configuration = File.read(File.expand_path('../../docs/configuration.md', __dir__)).gsub(/\s+/, ' ')
+
+      assert Classifier::LogisticRegression.method_defined?(:fit)
+      refute Classifier::Bayes.method_defined?(:fit)
+      assert_includes configuration, 'This example is for logistic regression.'
+      assert_includes configuration, 'Bayes has no `fit` method. Train a Bayes with at least one document instead.'
+    end
+
+    def test_bayes_with_no_categories_does_not_raise_not_fitted
+      error = assert_raises(StandardError) { Classifier::Bayes.new.classify('Cheap pills!') }
+
+      refute_kind_of Classifier::NotFittedError, error
+      assert_equal 'No classifications available', error.message
+    end
+
     def test_bayes_classifications_are_negative_log_probabilities
       classifier = trained_bayes
       scores = classifier.classifications('Cheap pills!')
@@ -440,6 +470,22 @@ module Docs
     def test_storage_base_interface
       assert_equal %i[delete exists? read write],
                    Classifier::Storage::Base.instance_methods(false).sort
+    end
+
+    def test_readme_persistence_row_names_only_the_shipped_backends
+      readme = File.read(File.expand_path('../../README.md', __dir__))
+      row = readme[/^\| \*\*Persistence\*\* \|.*$/]
+
+      refute_nil row, 'README Persistence row is missing'
+
+      built_in, custom = row.split('custom backends', 2)
+      shipped = (Classifier::Storage.constants - [:Base]).sort.map { |name| name.to_s.downcase }
+
+      refute_nil custom, 'README Persistence row does not name custom backends'
+      assert_includes built_in, "#{shipped.join(' and ')} built in"
+      refute_match(/Redis|S3|SQL/, built_in)
+      assert_includes custom, '`Storage::Base`'
+      assert_includes row, '| ❌ Marshal only |'
     end
 
     def test_custom_storage_example

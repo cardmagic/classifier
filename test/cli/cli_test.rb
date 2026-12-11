@@ -1,7 +1,10 @@
 require_relative '../test_helper'
 require 'classifier/cli'
+require 'open3'
 
 class CLITest < Minitest::Test
+  UNTRAINED_BAYES_MESSAGE = 'Bayes classifier has no training data. Train at least one document.'.freeze
+
   def setup
     @tmpdir = Dir.mktmpdir
     @model_path = File.join(@tmpdir, 'classifier.json')
@@ -195,6 +198,32 @@ class CLITest < Minitest::Test
 
     assert_equal 1, result[:exit_code]
     assert_match(/model|not found|exist/i, result[:error])
+  end
+
+  def test_classify_with_untrained_bayes_model_reports_not_fitted
+    Classifier::Bayes.new('Spam', 'Ham').save_to_file(@model_path)
+
+    [[], ['-p']].each do |flags|
+      result = run_cli(*flags, '-f', @model_path, 'hello world')
+
+      assert_equal 1, result[:exit_code], flags.inspect
+      assert_equal "Error: #{UNTRAINED_BAYES_MESSAGE}", result[:error], flags.inspect
+      assert_empty result[:output], flags.inspect
+    end
+  end
+
+  def test_executable_with_untrained_bayes_model_prints_no_backtrace
+    Classifier::Bayes.new('Spam', 'Ham').save_to_file(@model_path)
+    executable = File.expand_path('../../exe/classifier', __dir__)
+    lib = File.expand_path('../../lib', __dir__)
+    env = { 'SUPPRESS_LSI_WARNING' => 'true' }
+
+    out, err, status = Open3.capture3(env, RbConfig.ruby, '-I', lib, executable, '-f', @model_path, 'hello world')
+
+    assert_equal 1, status.exitstatus
+    assert_empty out
+    assert_equal "Error: #{UNTRAINED_BAYES_MESSAGE}", err.lines.last.chomp
+    refute_match(/\.rb:\d+:in /, err)
   end
 
   #

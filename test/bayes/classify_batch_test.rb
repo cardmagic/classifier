@@ -146,6 +146,25 @@ class BayesClassifyBatchTest < Minitest::Test
     assert_ractor_count(1)
   end
 
+  def test_untrained_raises_not_fitted_before_any_worker
+    classifier = Classifier::Bayes.new(:sports, :tech, tokenizer: SHAREABLE)
+    serial = assert_raises(Classifier::NotFittedError) { classifier.classify('goal') }
+    runs = []
+    error = spying_on(Classifier::ParallelBatch::Workers, :run, runs) do
+      assert_raises(Classifier::NotFittedError) { classifier.classify_batch(batch, parallel: true) }
+    end
+
+    assert_equal serial.message, error.message
+    assert_raises(Classifier::NotFittedError) { classifier.classify_batch(batch) }
+    assert_empty runs, 'a worker started'
+    assert_equal :serial, Classifier::ParallelBatch.last_mode
+    assert_ractor_count(1)
+  end
+
+  def test_untrained_empty_batch_returns_empty
+    assert_empty Classifier::Bayes.new(:sports, :tech).classify_batch([], parallel: true)
+  end
+
   def test_non_string_raises_like_classify
     classifier = model
     texts = batch.dup.insert(500, nil)
