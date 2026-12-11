@@ -6,13 +6,7 @@ class LinalgSizeValidationTest < Minitest::Test
   ZEROS_NEGATIVE = /\AMatrix\.zeros dimensions must be non-negative/
   ZEROS_TOO_LARGE = /\AMatrix\.zeros dimensions are too large/
   ALLOC_NEGATIVE = /\AVector\.alloc size must be non-negative/
-  EXPECTED_NEW_U = [
-    [0.7649394666956899, -0.555029019770018, 0.9357723817538522],
-    [0.02489622528438945, -0.6988989582524657, -0.20879961201617317],
-    [0.4551086629904451, -0.3189694604243101, -0.2009138765349692],
-    [0.4551086629904451, -0.3189694604243101, -0.2009138765349692]
-  ].freeze
-  EXPECTED_NEW_SINGULAR_VALUES = [1.5500515263152197, 1.9610898147966587, 1.6587546545733236].freeze
+  UPDATED_BASIS = [[2.0, 0.0, 1.0], [0.0, 1.0, 1.0], [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]].freeze
 
   def setup
     skip 'native extension not loaded' unless Classifier::LSI.backend == :native
@@ -113,9 +107,13 @@ class LinalgSizeValidationTest < Minitest::Test
 
   def test_incremental_svd_update_keeps_result_for_matching_sizes
     new_u, new_singular_values = basis.incremental_svd_update(singular_values, new_document, 10, 1e-10)
+    updated = ::Matrix.rows(UPDATED_BASIS)
+    expected_values = (updated.transpose * updated).eigen.eigenvalues.map { |value| Math.sqrt(value) }
+    u = ::Matrix.rows(new_u.to_a)
+    reconstructed = u * ::Matrix.diagonal(*new_singular_values.to_a.map { |value| value**2 }) * u.transpose
 
-    assert_nested_in_delta EXPECTED_NEW_U, new_u.to_a
-    assert_nested_in_delta EXPECTED_NEW_SINGULAR_VALUES, new_singular_values.to_a
+    assert_nested_in_delta expected_values.sort.reverse, new_singular_values.to_a.sort.reverse
+    assert_nested_in_delta (updated * updated.transpose).to_a, reconstructed.to_a
   end
 
   def test_incremental_svd_update_keeps_result_for_vector_in_span
