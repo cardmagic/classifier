@@ -1,4 +1,6 @@
 require_relative '../test_helper'
+require 'rbconfig'
+require 'tempfile'
 
 class LSIIncrementalQueryTest < Minitest::Test
   DOCUMENTS = {
@@ -10,6 +12,65 @@ class LSIIncrementalQueryTest < Minitest::Test
   OVERLAP_DOCUMENT = 'ruby language guide'.freeze
   QUERY = 'ruby tutorial'.freeze
   WIDE_CUTOFF = 0.9
+  LIB_DIR = File.expand_path('../../lib', __dir__)
+  PROCESS_DEADLINE = 30.0
+
+  CHILD_PROGRAM = <<~'RUBY'.freeze
+    require 'json'
+    require 'classifier'
+
+    documents = { c0: 'ruby programming language tutorial', c1: 'python programming language guide',
+                  c2: 'rails web framework ruby' }
+    queries = ['ruby tutorial', 'python guide', 'web framework', 'ruby', 'unknown words here']
+
+    build = lambda do |incremental, count, manual|
+      index = Classifier::LSI.new(incremental: incremental, auto_rebuild: !manual)
+      documents.first(count).each { |label, text| index.add(label => text) }
+      index.build_index if manual
+      index
+    end
+    answers = lambda do |index|
+      queries.to_h do |query|
+        [query, { 'classify' => index.classify(query), 'confidence' => index.classify_with_confidence(query),
+                  'search' => index.search(query) }]
+      end
+    end
+
+    cases = { 'two documents' => [2, false], 'three documents, manual build' => [3, true] }.map do |name, (count, manual)|
+      { 'name' => name, 'incremental_active' => build.call(true, count, manual).incremental_enabled?,
+        'incremental' => answers.call(build.call(true, count, manual)),
+        'standard' => answers.call(build.call(false, count, manual)) }
+    end
+    puts "REPORT #{JSON.generate('backend' => Classifier::LSI.backend.to_s, 'cases' => cases)}"
+  RUBY
+
+  def self.spawn_child(backend)
+    env = { 'SUPPRESS_LSI_WARNING' => 'true', 'NATIVE_VECTOR' => backend == :ruby ? 'true' : nil }
+    Tempfile.create('lsi-incremental-query') do |output|
+      pid = Process.spawn(env, RbConfig.ruby, '-I', LIB_DIR, '-e', CHILD_PROGRAM, out: output.path, err: %i[child out])
+      [wait_or_kill(pid), File.read(output.path)]
+    end
+  end
+
+  def self.wait_or_kill(pid)
+    stop_at = Process.clock_gettime(Process::CLOCK_MONOTONIC) + PROCESS_DEADLINE
+    loop do
+      _, status = Process.wait2(pid, Process::WNOHANG)
+      return status if status
+      break if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= stop_at
+
+      sleep 0.05
+    end
+    Process.kill(:KILL, pid)
+    Process.wait(pid)
+    nil
+  end
+
+  def self.native_built?
+    env = { 'SUPPRESS_LSI_WARNING' => 'true', 'NATIVE_VECTOR' => nil }
+    probe = 'require "classifier"; print Classifier::LSI.backend'
+    IO.popen(env, [RbConfig.ruby, '-I', LIB_DIR, '-e', probe], err: File::NULL, &:read) == 'native'
+  end
 
   def test_two_documents_answer_non_indexed_queries_like_a_full_index
     each_backend do
@@ -235,7 +296,42 @@ class LSIIncrementalQueryTest < Minitest::Test
     end
   end
 
+  def test_pure_ruby_incremental_index_answers_like_a_standard_index_in_a_deadline_process
+    assert_child_matches_standard_index(:ruby)
+  end
+
+  def test_native_incremental_index_answers_like_a_standard_index_in_a_deadline_process
+    skip 'native extension is not built' unless self.class.native_built?
+
+    assert_child_matches_standard_index(:native)
+  end
+
   private
+
+  def assert_child_matches_standard_index(backend)
+    status, text = self.class.spawn_child(backend)
+
+    refute_nil status, "child Ruby (#{backend}) did not finish in #{PROCESS_DEADLINE} s and was killed"
+    assert_predicate status, :success?, "child Ruby (#{backend}) failed:\n#{text}"
+    report = JSON.parse(text[/^REPORT (.*)$/, 1])
+
+    assert_equal backend.to_s, report['backend']
+    report['cases'].each { |result| assert_child_case_matches_standard(backend, result) }
+  end
+
+  def assert_child_case_matches_standard(backend, result)
+    label = "#{backend} #{result['name']}"
+
+    assert result['incremental_active'], "incremental mode is not active: #{label}"
+    result['standard'].each do |query, expected|
+      actual = result['incremental'].fetch(query)
+
+      assert_equal expected['classify'], actual['classify'], "#{label}, query #{query.inspect}"
+      assert_equal expected['search'], actual['search'], "#{label}, query #{query.inspect}"
+      assert_equal expected['confidence'].first, actual['confidence'].first, "#{label}, query #{query.inspect}"
+      assert_in_delta expected['confidence'].last.to_f, actual['confidence'].last.to_f, 1e-6, "#{label}, query #{query.inspect}"
+    end
+  end
 
   def each_backend
     backends = defined?(Classifier::Linalg::Matrix) ? %i[native ruby] : %i[ruby]
