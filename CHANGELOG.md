@@ -50,6 +50,11 @@
   `["cat kitten feline meow purr"]`. A test now pins the full ordered output
   of this example and of `lsi.search("puppy", 2)`. LSI behavior does not
   change.
+- Add `Classifier::Evaluation.cross_validate`, a stratified k-fold helper
+  that shows how much accuracy, macro-F1, and F1 for each label change from
+  fold to fold. A block trains a new model for each fold, so it works with
+  `Classifier::Bayes`, `Classifier::LogisticRegression`, `Classifier::LSI`,
+  and `Classifier::KNN`. See `docs/evaluation.md`.
 
 ## 3.0.0 - 2026-12-08
 
