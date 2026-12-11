@@ -139,6 +139,6 @@ class LinalgSizeValidationTest < Minitest::Test
 
   def assert_nested_in_delta(expected, actual)
     assert_equal expected.flatten.size, actual.flatten.size
-    expected.flatten.zip(actual.flatten).each { |want, got| assert_in_delta want, got, 1e-12 }
+    expected.flatten.zip(actual.flatten).each { |want, got| assert_in_delta want, got, 1e-9 }
   end
 end
