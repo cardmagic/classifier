@@ -32,12 +32,6 @@
   non-negative". `Classifier::Linalg::Matrix#incremental_svd_update` checks
   its vector lengths first, for example "new_vector size (1) must equal row
   count (4)". Valid sizes give the same results as before.
-- `Classifier::Linalg::Matrix#scaled_rows` on the native backend now
-  converts each row index one time. Before, it called `to_int` two times
-  for an index object that is not an Integer, and it did not range-check
-  the second answer. If the second answer was different, the method read
-  memory outside the matrix. Now the first answer gives both the range
-  check and the row. Results and errors for other input do not change.
 - Document in `docs/lsi.md` that `Classifier::LSI#classify` returns a
   category when every vote is 0 (text with no known terms, only skip words,
   or an empty string), while `classify_with_confidence` returns
@@ -80,6 +74,21 @@
 - Fix `Classifier::Linalg::Matrix#SV_decomp` on the native backend. It
   returned wrong singular values and a U matrix that was not orthonormal.
   It now returns the same singular values as the pure Ruby backend.
+- Raise `TypeError` for arguments of the wrong type in the native
+  `Classifier::Linalg` classes. `Matrix.alloc` raises when its argument or a
+  row is not an Array, for example `Matrix.alloc([[1, 2], 3])`
+  ("Matrix.alloc expects an Array of rows (got Integer for row 1)").
+  `Matrix._load` raises when the loaded data is not an Array of rows, and
+  `Vector._load` raises when it is not an Array. Before, these calls could
+  crash the Ruby process or raise an unrelated error. Ragged rows still
+  raise `ArgumentError`, and valid input does not change. The pure-Ruby
+  backend does not change.
+- `Classifier::Linalg::Matrix#scaled_rows` on the native backend now
+  converts each row index one time. Before, it called `to_int` two times
+  for an index object that is not an Integer, and it did not range-check
+  the second answer. If the second answer was different, the method read
+  memory outside the matrix. Now the first answer gives both the range
+  check and the row. Results and errors for other input do not change.
 
 ## 3.0.0 - 2026-12-08
 
