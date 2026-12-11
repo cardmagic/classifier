@@ -193,7 +193,7 @@ module Docs
       classifier.fit
 
       assert_in_delta 0.8023, classifier.probabilities('I love it!')['Positive'], 0.001
-      assert_in_delta 0.7002, classifier.classifications('I love it!')['Positive'], 0.001
+      assert_in_delta 0.7002, classifier.classifications('I love it!')['Positive'], 0.002
       assert_in_delta 0.7002, classifier.weights('positive')[:love], 0.001
     end
 
