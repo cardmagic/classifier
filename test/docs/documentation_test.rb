@@ -255,7 +255,8 @@ module Docs
       lsi = Classifier::LSI.new
       lsi.add(dog: 'dog puppy canine bark fetch', cat: 'cat kitten feline meow purr')
 
-      assert_equal 'dog puppy canine bark fetch', lsi.search('puppy', 2).first
+      assert_equal ['dog puppy canine bark fetch', 'cat kitten feline meow purr'], lsi.search('puppy', 2)
+      assert_equal ['cat kitten feline meow purr'], lsi.find_related('dog puppy canine bark fetch', 1)
       assert_equal 2, lsi.items.size
     end
 

@@ -34,6 +34,12 @@
   `Classifier::Storage::Memory`. Redis, S3, and SQL backends do not ship;
   write them as subclasses of `Classifier::Storage::Base`, as
   `docs/persistence.md` shows. The storage API does not change.
+- Show the output of `Classifier::LSI#find_related` in the "Related
+  documents" example in `docs/lsi.md`:
+  `lsi.find_related("dog puppy canine bark fetch", 1)` returns
+  `["cat kitten feline meow purr"]`. A test now pins the full ordered output
+  of this example and of `lsi.search("puppy", 2)`. LSI behavior does not
+  change.
 - Add `Classifier::Evaluation.cross_validate`, a stratified k-fold helper
   that shows how much accuracy, macro-F1, and F1 for each label change from
   fold to fold. A block trains a new model for each fold, so it works with
