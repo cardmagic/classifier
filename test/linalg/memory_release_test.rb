@@ -47,6 +47,19 @@ class LinalgMemoryReleaseTest < Minitest::Test
     assert_equal [[4.0, 6.0], [7.0, 10.0]], matrix.alloc([[1, 2], [3, 4]]).batch_project(projected_inputs).map(&:to_a)
   end
 
+  def test_incremental_svd_update_with_a_lower_max_rank_keeps_the_leading_columns
+    basis = matrix.alloc([[1.0, 0.0], [0.0, 1.0], [0.0, 0.0], [0.0, 0.0]])
+    singular_values = vector.alloc([2.0, 1.0])
+    new_document = vector.alloc([1.0, 1.0, 1.0, 1.0])
+    full_u, full_values = basis.incremental_svd_update(singular_values, new_document, 10, 1e-10)
+    truncated_u, truncated_values = basis.incremental_svd_update(singular_values, new_document, 2, 1e-10)
+
+    assert_equal [4, 3], full_u.size
+    assert_equal [4, 2], truncated_u.size
+    assert_equal(full_u.to_a.map { |row| row.first(2) }, truncated_u.to_a)
+    assert_equal full_values.to_a.first(2), truncated_values.to_a
+  end
+
   def test_vector_alloc_with_a_string_releases_memory
     assert_memory_released { rescue_error(TypeError) { vector.alloc(NUMBERS_THEN_STRING) } }
   end

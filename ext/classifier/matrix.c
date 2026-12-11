@@ -26,7 +26,7 @@ CMatrix *cmatrix_alloc(size_t rows, size_t cols)
 }
 
 /* Wrap a new zero-filled CMatrix in a Ruby object of klass */
-VALUE cmatrix_wrap_new(VALUE klass, size_t rows, size_t cols, CMatrix **out)
+static VALUE cmatrix_wrap_new(VALUE klass, size_t rows, size_t cols, CMatrix **out)
 {
     VALUE object = TypedData_Wrap_Struct(klass, &cmatrix_type, NULL);
     *out = cmatrix_alloc(rows, cols);

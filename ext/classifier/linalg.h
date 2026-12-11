@@ -44,7 +44,6 @@ double cvector_dot(CVector *a, CVector *b);
 /* Matrix functions */
 void Init_matrix(void);
 CMatrix *cmatrix_alloc(size_t rows, size_t cols);
-VALUE cmatrix_wrap_new(VALUE klass, size_t rows, size_t cols, CMatrix **out);
 void cmatrix_free(void *ptr);
 CMatrix *cmatrix_transpose(CMatrix *m);
 CMatrix *cmatrix_multiply(CMatrix *a, CMatrix *b);
