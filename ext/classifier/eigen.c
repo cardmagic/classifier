@@ -377,12 +377,15 @@ static VALUE rb_cmatrix_scaled_rows(VALUE self, VALUE rb_indices, VALUE rb_scale
         rb_raise(rb_eArgError, "indices and scales must have the same length");
     }
 
-    VALUE sources_buf;
-    long *sources = ALLOCV_N(long, sources_buf, (size_t)(count > 0 ? count : 1));
+    /* Keep the converted indexes in a hidden String buffer. Unlike ALLOCV, it
+     * needs no cleanup when converting an index or a scale raises. */
+    long slots = count > 0 ? count : 1;
+    if ((size_t)slots > LONG_MAX / sizeof(long)) rb_raise(rb_eNoMemError, "failed to allocate memory");
+    VALUE sources_buf = rb_str_tmp_new((long)(sizeof(long) * (size_t)slots));
     for (long r = 0; r < count; r++) {
-        sources[r] = NUM2LONG(rb_ary_entry(rb_indices, r));
-        if (sources[r] < 0 || (size_t)sources[r] >= m->rows) {
-            ALLOCV_END(sources_buf);
+        long source = NUM2LONG(rb_ary_entry(rb_indices, r));
+        ((long *)RSTRING_PTR(sources_buf))[r] = source;
+        if (source < 0 || (size_t)source >= m->rows) {
             rb_raise(rb_eIndexError, "row index out of bounds");
         }
     }
@@ -391,11 +394,12 @@ static VALUE rb_cmatrix_scaled_rows(VALUE self, VALUE rb_indices, VALUE rb_scale
     VALUE rb_result = TypedData_Wrap_Struct(cClassifierMatrix, &cmatrix_type, result);
     for (long r = 0; r < count; r++) {
         double scale = NUM2DBL(rb_ary_entry(rb_scales, r));
-        double *from = m->data + (size_t)sources[r] * m->cols;
+        long source = ((const long *)RSTRING_PTR(sources_buf))[r];
+        double *from = m->data + (size_t)source * m->cols;
         double *to = result->data + (size_t)r * m->cols;
         for (size_t c = 0; c < m->cols; c++) to[c] = from[c] * scale;
     }
-    ALLOCV_END(sources_buf);
+    RB_GC_GUARD(sources_buf);
     return rb_result;
 }
 

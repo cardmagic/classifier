@@ -183,6 +183,26 @@ class SparseIndexTest < Minitest::Test
     end
   end
 
+  def test_native_scaled_rows_keeps_working_after_a_failed_conversion
+    skip 'native backend only' unless Classifier::LSI.native_available?
+
+    matrix = scaled_rows_matrix
+    raising_index = Object.new
+    raising_index.define_singleton_method(:to_int) { raise ScriptedIndexError, 'to_int failed' }
+
+    [[Array.new(8, '1'), ['1.0'] * 8, TypeError],
+     [Array.new(8, 2**64), ['1.0'] * 8, RangeError],
+     [Array.new(8, raising_index), ['1.0'] * 8, ScriptedIndexError],
+     [[0] * 8, Array.new(8, 'x'), TypeError],
+     [[-1] * 8, ['1.0'] * 8, IndexError]].each do |indices, scales, error_class|
+      assert_raises(error_class) { matrix.scaled_rows(indices, scales) }
+      assert_raises(ArgumentError) { matrix.scaled_rows([0, 1], [1.0]) }
+      GC.start
+
+      assert_equal [[10.0, 12.0], [0.5, 1.0]], matrix.scaled_rows([2, 0], [2.0, 0.5]).to_a
+    end
+  end
+
   class ScriptedIndex
     attr_reader :calls
 

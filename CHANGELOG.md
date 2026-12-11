@@ -84,11 +84,12 @@
   raise `ArgumentError`, and valid input does not change. The pure-Ruby
   backend does not change.
 - `Classifier::Linalg::Matrix#scaled_rows` on the native backend now
-  converts each row index one time. Before, it called `to_int` two times
-  for an index object that is not an Integer, and it did not range-check
-  the second answer. If the second answer was different, the method read
-  memory outside the matrix. Now the first answer gives both the range
-  check and the row. Results and errors for other input do not change.
+  converts each row index to an Integer one time, before the bounds check.
+  Before, it called `to_int` two times for an index object that is not an
+  Integer, so an index whose `to_int` gives different answers could pass
+  the bounds check with one answer and select its row with another. Now the
+  first answer is used for both the bounds check and the row. Results and
+  errors for other input do not change.
 
 ## 3.0.0 - 2026-12-08
 
