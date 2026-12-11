@@ -63,6 +63,36 @@ module Docs
       assert_equal %w[Spam Ham], classifier.categories
     end
 
+    def test_untrained_bayes_docs_match_not_fitted_behavior
+      bayes_docs = File.read(File.expand_path('../../docs/bayes.md', __dir__)).gsub(/\s+/, ' ')
+      configuration = File.read(File.expand_path('../../docs/configuration.md', __dir__))
+
+      assert_raises(Classifier::NotFittedError) { Classifier::Bayes.new(:spam, :ham).classify('Cheap pills!') }
+      assert_empty Classifier::Bayes.new(:spam, :ham).classify_batch([])
+      assert_includes bayes_docs, 'raise `Classifier::NotFittedError` when the classifier has at least one ' \
+                                  'category and no category has a training document'
+      assert_includes bayes_docs, '`classify_batch` raises it for a batch with at least one text'
+      assert_includes bayes_docs, 'reset with `remove_category` and `add_category`'
+      assert_match(/^\| `Classifier::NotFittedError` \|[^\n]*Bayes with at least one category and no training document/,
+                   configuration)
+    end
+
+    def test_not_fitted_example_names_the_recovery_for_each_model
+      configuration = File.read(File.expand_path('../../docs/configuration.md', __dir__)).gsub(/\s+/, ' ')
+
+      assert Classifier::LogisticRegression.method_defined?(:fit)
+      refute Classifier::Bayes.method_defined?(:fit)
+      assert_includes configuration, 'This example is for logistic regression.'
+      assert_includes configuration, 'Bayes has no `fit` method. Train a Bayes with at least one document instead.'
+    end
+
+    def test_bayes_with_no_categories_does_not_raise_not_fitted
+      error = assert_raises(StandardError) { Classifier::Bayes.new.classify('Cheap pills!') }
+
+      refute_kind_of Classifier::NotFittedError, error
+      assert_equal 'No classifications available', error.message
+    end
+
     def test_bayes_classifications_are_negative_log_probabilities
       classifier = trained_bayes
       scores = classifier.classifications('Cheap pills!')
@@ -210,6 +240,15 @@ module Docs
       assert_equal 10, Classifier::LSI.new(vote_neighbors: 10).vote_neighbors
       assert_equal :sum, Classifier::LSI.new(vote: :sum).vote_rule
       assert_equal :nearest, Classifier::LSI.new.vote_rule
+    end
+
+    def test_lsi_classify_with_no_matching_terms
+      lsi = Classifier::LSI.new
+      lsi.add(dog: 'dog puppy canine bark fetch', cat: 'cat kitten feline meow purr')
+
+      assert_equal 'dog', lsi.classify('quantum chromodynamics')
+      assert_equal [nil, nil], lsi.classify_with_confidence('quantum chromodynamics')
+      assert_equal({ 'dog' => 0.0 }, lsi.vote('quantum chromodynamics'))
     end
 
     def test_lsi_search_returns_documents_ranked_by_similarity
@@ -365,6 +404,15 @@ module Docs
       tfidf.fit_from_stream(Classifier::Streaming::MultiIO.new(corpus_paths))
 
       assert_equal 4, tfidf.num_documents
+    end
+
+    # --- docs/batch-classification.md --------------------------------------
+
+    def test_batch_classification_example
+      classifier = Classifier::Bayes.new(:spam, :ham)
+      classifier.train(spam: 'Buy cheap pills now', ham: 'Meeting tomorrow at noon')
+
+      assert_equal %w[Spam Ham], classifier.classify_batch(['Cheap pills', 'Lunch meeting'])
     end
 
     # --- docs/configuration.md ---------------------------------------------

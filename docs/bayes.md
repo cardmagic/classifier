@@ -23,6 +23,12 @@ classifier.classify("Cheap pills!")
 A category name comes back capitalized. Pass an array to train several documents
 against one category in a single call.
 
+`classify` and `classifications` raise `Classifier::NotFittedError` when the
+classifier has at least one category and no category has a training document.
+`classify_batch` raises it for a batch with at least one text. This applies to
+a new classifier, to one emptied with `untrain`, and to one reset with
+`remove_category` and `add_category`.
+
 ## Scores per category
 
 ```ruby

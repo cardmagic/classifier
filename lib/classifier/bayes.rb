@@ -85,22 +85,19 @@ module Classifier
     #    =>  {"Uninteresting"=>-12.6997928013932, "Interesting"=>-18.4206807439524}
     # The largest of these scores (the one closest to 0) is the one picked out by #classify
     #
+    # Raises NotFittedError when the classifier has at least one category and
+    # no category has a training document: a new classifier, one emptied with
+    # #untrain, or one reset with #remove_category and #add_category.
+    #
     # @rbs (String) -> Hash[String, Float]
     def classifications(text)
       words = tokenize(text).keys
       synchronize do
+        raise NotFittedError, UNTRAINED_MESSAGE if untrained?
+
         training_count = cached_training_count
         vocab_size = cached_vocab_size
-
-        @categories.to_h do |category, category_words|
-          smoothed_total = ((@category_word_count[category] || 0) + vocab_size).to_f
-
-          # Laplace smoothing: P(word|category) = (count + α) / (total + α * V)
-          word_score = words.sum { |w| Math.log(((category_words[w] || 0) + 1) / smoothed_total) }
-          prior_score = Math.log((@category_counts[category] || 0.1) / training_count)
-
-          [category.to_s, word_score + prior_score] #: [String, Float]
-        end
+        Bayes.score_words(words, @categories, @category_word_count, @category_counts, vocab_size, training_count)
       end
     end
 
@@ -109,12 +106,77 @@ module Classifier
     #    b.classify "I hate bad words and you"
     #    =>  'Uninteresting'
     #
+    # Raises NotFittedError as #classifications does.
+    #
     # @rbs (String) -> String
     def classify(text)
-      best = classifications(text).min_by { |a| -a[1] }
-      raise StandardError, 'No classifications available' unless best
+      Bayes.best_label(classifications(text))
+    end
 
-      best.first.to_s
+    # Classifies many texts and returns the labels #classify returns, one per
+    # text, in input order.
+    #
+    #    b.classify_batch(texts)                 # same as texts.map { |t| b.classify(t) }
+    #    b.classify_batch(texts, parallel: true) # spreads the batch across Ractors
+    #
+    # +parallel: false+ (the default) never creates a Ractor. +parallel: true+
+    # uses Ractors on Ruby 3.3 and newer, for batches of at least
+    # Classifier::ParallelBatch::MIN_PARALLEL_BATCH texts. On Ruby 4.0 and
+    # newer, a tokenizer that is Ractor-shareable and works in a Ractor runs
+    # in the workers (full parallel). On Ruby 3.3 and 3.4, and for the
+    # built-in pipeline and other tokenizers, the calling Ractor tokenizes
+    # while the workers score (hybrid), so no Regexp runs in a worker there. Anything else, including a
+    # Ruby without a usable Ractor, runs serially. Every path returns the same
+    # labels as #classify, and errors are raised in the caller as #classify
+    # raises them. +workers:+ caps the number of Ractors; the default is the
+    # processor count, at most Classifier::ParallelBatch::MAX_DEFAULT_WORKERS.
+    #
+    # Workers score a frozen copy of the model taken when the call starts, so
+    # training during the call does not change its result. Workers never
+    # build, load, or restore a model or tokenizer, and never read
+    # Classifier.config. Ruby prints a one-time "Ractor is experimental"
+    # warning the first time a Ractor starts in a process.
+    #
+    # @rbs (Array[String], ?parallel: bool, ?workers: Integer?) -> Array[String]
+    def classify_batch(texts, parallel: false, workers: nil)
+      ParallelBatch.classify(texts, parallel: parallel, workers: workers, scorer: Bayes, tokenizer: @tokenizer,
+                                    snapshot: -> { batch_snapshot }) { |text| classify(text) }
+    end
+
+    class << self
+      # Scores +words+ against each category: the log of the prior plus the
+      # Laplace-smoothed log likelihood of each word. #classifications and
+      # the classify_batch workers both score with this method.
+      # @rbs (Array[Symbol], Hash[Symbol, Hash[Symbol, Integer]], Hash[Symbol, Integer], Hash[Symbol, Integer],
+      #       Integer, Float) -> Hash[String, Float]
+      def score_words(words, categories, category_word_count, category_counts, vocab_size, training_count) # rubocop:disable Metrics/ParameterLists
+        categories.to_h do |category, category_words|
+          smoothed_total = ((category_word_count[category] || 0) + vocab_size).to_f
+
+          # Laplace smoothing: P(word|category) = (count + α) / (total + α * V)
+          word_score = words.sum { |w| Math.log(((category_words[w] || 0) + 1) / smoothed_total) }
+          prior_score = Math.log((category_counts[category] || 0.1) / training_count)
+
+          [category.to_s, word_score + prior_score] #: [String, Float]
+        end
+      end
+
+      # The best category in +scores+; ties go to the first.
+      # @rbs (Hash[String, Float]) -> String
+      def best_label(scores)
+        best = scores.min_by { |a| -a[1] }
+        raise StandardError, 'No classifications available' unless best
+
+        best.first.to_s
+      end
+
+      # The label for one document's term counts, scored against a snapshot
+      # from #batch_snapshot. Used by classify_batch workers.
+      # @rbs (Hash[Symbol, untyped], Hash[Symbol, Integer]) -> String
+      def batch_label(snapshot, term_counts)
+        best_label(score_words(term_counts.keys, snapshot[:categories], snapshot[:category_word_count],
+                               snapshot[:category_counts], snapshot[:vocab_size], snapshot[:training_count]))
+      end
     end
 
     # Returns a hash representation of the classifier state.
@@ -520,6 +582,42 @@ module Classifier
     # @rbs (String) -> Hash[Symbol, Integer]
     def tokenize(text)
       @tokenizer ? Tokenizer.term_counts(@tokenizer, text) : text.word_hash(@min_word_length)
+    end
+
+    # The methods #classify calls. A subclass that overrides any of them runs
+    # classify_batch serially, since workers score with Bayes's own.
+    SCORING_METHODS = %i[classify classifications tokenize untrained? cached_training_count cached_vocab_size].freeze
+    private_constant :SCORING_METHODS
+
+    UNTRAINED_MESSAGE = 'Bayes classifier has no training data. Train at least one document.'.freeze
+    private_constant :UNTRAINED_MESSAGE
+
+    # True when categories exist but none holds a training document.
+    # @rbs () -> bool
+    def untrained?
+      !@categories.empty? && !cached_training_count.positive?
+    end
+
+    # A copy of the state #classifications reads, for classify_batch workers,
+    # or nil when the batch must run serially: the classifier is untrained
+    # (so the serial path raises NotFittedError before any Ractor starts),
+    # or a subclass changes how texts are tokenized or scored.
+    # @rbs () -> Hash[Symbol, untyped]?
+    def batch_snapshot
+      return nil unless SCORING_METHODS.all? { |name| method(name).owner == Bayes }
+
+      synchronize do
+        next nil if untrained?
+
+        {
+          categories: @categories.transform_values(&:dup),
+          category_word_count: @category_word_count.dup,
+          category_counts: @category_counts.dup,
+          vocab_size: cached_vocab_size,
+          training_count: cached_training_count,
+          min_word_length: @min_word_length
+        }
+      end
     end
 
     # Restores classifier state from a hash (used by from_json)

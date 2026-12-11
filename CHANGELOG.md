@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- Fix `Classifier::Bayes` on a model that has categories but no training
+  documents (new, emptied with `untrain`, or reset with `remove_category`
+  and `add_category`). `classify` and `classifications` now raise
+  `Classifier::NotFittedError` ("Bayes classifier has no training data.
+  Train at least one document."), and so does `classify_batch` for a batch
+  with at least one text. Before, `classifications` returned `NaN`
+  for every category, `classify` raised `ArgumentError: comparison of Float
+  with NaN failed` with two or more categories, and a single-category model
+  returned its category. `NotFittedError` is a `Classifier::Error`, so
+  `rescue Classifier::Error` or a bare `rescue` catches it. The `classifier`
+  command prints the new message and exits with status 1 for an untrained
+  Bayes model file. Results for a model with at least one training document
+  do not change.
+- Fix `Classifier::LSI` hanging forever on the native backend when the
+  index has no indexable terms, for example two or more documents made only
+  of skip words, words under 3 letters, punctuation, or whitespace.
+  `add`, `build_index`, and `LSI.new(incremental: true)` now return, and
+  the index ends in the same state as on the pure-Ruby backend.
+  `Classifier::Linalg::Matrix#SV_decomp` on a matrix with no rows or no
+  columns now returns empty singular values instead of hanging.
+- Document in `docs/lsi.md` that `Classifier::LSI#classify` returns a
+  category when every vote is 0 (text with no known terms, only skip words,
+  or an empty string), while `classify_with_confidence` returns
+  `[nil, nil]` for the same text. Use `classify_with_confidence` to detect
+  "no match", except on a one-item index, which always returns its own
+  category with confidence 1.0. Tests pin both behaviors. `classify` itself
+  does not change.
 - Fix `Classifier::LSI.new(incremental: true)` raising
   `ExceptionForMatrix::ErrDimensionMismatch` from `classify`,
   `classify_with_confidence`, and `search` when the index has no indexable
@@ -45,6 +72,19 @@
   the default. Default behavior is unchanged: without `tokenizer:`, every
   classifier tokenizes, scores, and saves exactly as before, and existing
   saved models load as before. See `docs/tokenizers.md`.
+- Add `classify_batch(texts, parallel: false, workers: nil)` to
+  `Classifier::Bayes` and `Classifier::LogisticRegression`. It returns the
+  labels `classify` returns, one per text, in input order. With
+  `parallel: true` on Ruby 3.3 or newer, batches of 256 or more texts are
+  spread across Ractors, and the result is still exactly that of `classify`.
+  The built-in stemming pipeline tokenizes in the calling Ractor while workers
+  score (hybrid). On Ruby 4.0 and newer, a Ractor-shareable tokenizer runs in
+  the workers too (full parallel). The default, `parallel: false`, never
+  creates a Ractor. This is a deliberate deviation from issue #237, which
+  gated full parallel to Ruby 3.3: Regexp matching in a non-main Ractor
+  crashed Ruby 3.3 and 3.4 in testing, so on those versions a shareable
+  tokenizer also runs hybrid and no Regexp runs in a worker. See
+  [docs/batch-classification.md](docs/batch-classification.md).
 - `Classifier::LogisticRegression#fit` is much faster. With the native
   extension each training pass runs in C; without it, `fit` still avoids
   the per-word hash lookups of 2.7.2. Training on the 11,314 20 Newsgroups

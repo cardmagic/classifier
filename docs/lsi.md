@@ -55,6 +55,37 @@ lsi.vote_rule
 
 Both settings are saved with the index by `to_json` and `save`.
 
+### No matching terms
+
+When every vote is 0, `classify` still returns a category. This happens when
+the text has no terms the index knows, holds only skip words, or is an empty
+string. The category is one of the zero-vote categories, chosen by the order of
+the indexed items and the vote rule, so it says nothing about the text.
+`classify_with_confidence` returns `[nil, nil]` for the same text:
+
+```ruby
+lsi = Classifier::LSI.new
+lsi.add(dog: "dog puppy canine bark fetch", cat: "cat kitten feline meow purr")
+
+lsi.classify("quantum chromodynamics")
+# => "dog"
+
+lsi.classify_with_confidence("quantum chromodynamics")
+# => [nil, nil]
+
+lsi.vote("quantum chromodynamics")
+# => {"dog"=>0.0}
+```
+
+To detect "no match", call `classify_with_confidence` and check for `nil`.
+An index with a single item is the exception: that item always receives the
+whole vote, so `classify_with_confidence` returns `[category, 1.0]` for any
+text.
+
+`classify` returns `nil` when no vote can be cast: none of the neighbors that
+vote has a category (items added with `<<` have none), the index is empty, or
+the index is not built yet.
+
 ## Search
 
 ```ruby

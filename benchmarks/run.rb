@@ -16,7 +16,7 @@ require_relative 'lib/g4/runner'
 require_relative 'lib/g4/source'
 require_relative 'lib/g4/tokenizer_option'
 
-EXPECTED_VERSION = '2.7.2'.freeze
+EXPECTED_VERSION = '3.0.0'.freeze
 ROOT = __dir__
 CHECKOUT_LIB = File.expand_path('../lib', ROOT)
 
@@ -46,7 +46,7 @@ end.parse!
 
 checkout = options[:classifier_source] == 'checkout'
 if options.key?(:tokenizer)
-  abort '--tokenizer needs --load-checkout: the published 2.7.2 gem has no tokenizer: option' unless checkout
+  abort '--tokenizer needs --load-checkout: the published-gem run measures default settings only' unless checkout
   error = G4::TokenizerOption.error(options[:tokenizer])
   abort error if error
 end
@@ -57,7 +57,7 @@ if checkout
   error = G4::Source.checkout_error(CHECKOUT_LIB, features: $LOADED_FEATURES, backend: Classifier::LSI.backend)
   abort error if error
 else
-  # The published gem must be what is loaded: version 2.7.2 from a RubyGems
+  # The published gem must be what is loaded: version 3.0.0 from a RubyGems
   # source, and not this checkout's lib/ (a path or git source would be).
   spec = Gem.loaded_specs.fetch('classifier')
   abort "Expected classifier #{EXPECTED_VERSION}, loaded #{spec.version}" unless spec.version.to_s == EXPECTED_VERSION

@@ -1,5 +1,6 @@
 require 'simplecov'
 SimpleCov.start do
+  command_name ENV.fetch('COVERAGE_COMMAND_NAME', 'Unit Tests')
   add_filter '/test/'
   add_filter '/vendor/'
   add_group 'Bayes', 'lib/classifier/bayes.rb'
