@@ -55,6 +55,12 @@
   fold to fold. A block trains a new model for each fold, so it works with
   `Classifier::Bayes`, `Classifier::LogisticRegression`, `Classifier::LSI`,
   and `Classifier::KNN`. See `docs/evaluation.md`.
+- Fix `Classifier::LSI.new(incremental: true)` raising
+  `ExceptionForMatrix::ErrDimensionMismatch` from `classify`,
+  `classify_with_confidence`, and `search` when the index has no indexable
+  terms (for example, documents made only of skip words) and the query is
+  not an indexed item. These calls now return the same results as an index
+  built without `incremental: true`.
 
 ## 3.0.0 - 2026-12-08
 

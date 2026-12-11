@@ -1126,7 +1126,7 @@ module Classifier
       @singular_values = kept_singular_values.sort.reverse
       result = u * self.class.matrix_class.diag(s) * v.trans
       result = result.trans if result.row_size != matrix.row_size
-      u_reduced = extract_reduced_u(u, kept_indices, s)
+      u_reduced = extract_reduced_u(u, kept_indices, s, matrix.row_size)
 
       [result, u_reduced]
     end
@@ -1134,9 +1134,9 @@ module Classifier
     # Extracts columns from U corresponding to kept singular values.
     # Columns are sorted by descending singular value to match @singular_values order.
     # rubocop:disable Naming/MethodParameterName
-    # @rbs (untyped, Array[Integer], Array[Float]) -> Matrix
-    def extract_reduced_u(u, kept_indices, singular_values)
-      return Matrix.empty(u.row_size, 0) if kept_indices.empty?
+    # @rbs (untyped, Array[Integer], Array[Float], Integer) -> Matrix
+    def extract_reduced_u(u, kept_indices, singular_values, term_count)
+      return Matrix.empty(term_count, 0) if kept_indices.empty?
 
       sorted_indices = kept_indices.sort_by { |i| -singular_values[i] }
 
