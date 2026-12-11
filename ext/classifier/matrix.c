@@ -100,6 +100,14 @@ CMatrix *cmatrix_diagonal(CVector *v)
     return result;
 }
 
+NORETURN(static void cmatrix_raise_row_type_error(VALUE row, long index, const char *method_name));
+
+static void cmatrix_raise_row_type_error(VALUE row, long index, const char *method_name)
+{
+    rb_raise(rb_eTypeError, "%s expects an Array of rows (got %s for row %ld)",
+             method_name, rb_obj_classname(row), index);
+}
+
 /* Ruby allocation function */
 static VALUE rb_cmatrix_alloc_func(VALUE klass)
 {
@@ -140,12 +148,19 @@ static VALUE rb_cmatrix_s_alloc(int argc, VALUE *argv, VALUE klass)
     }
 
     VALUE first_row = rb_ary_entry(rows_ary, 0);
+    if (!RB_TYPE_P(first_row, T_ARRAY)) {
+        cmatrix_raise_row_type_error(first_row, 0, "Matrix.alloc");
+    }
     long num_cols = RARRAY_LEN(first_row);
 
     m = cmatrix_alloc((size_t)num_rows, (size_t)num_cols);
 
     for (long i = 0; i < num_rows; i++) {
         VALUE row = rb_ary_entry(rows_ary, i);
+        if (!RB_TYPE_P(row, T_ARRAY)) {
+            cmatrix_free(m);
+            cmatrix_raise_row_type_error(row, i, "Matrix.alloc");
+        }
         if (RARRAY_LEN(row) != num_cols) {
             cmatrix_free(m);
             rb_raise(rb_eArgError, "All rows must have the same length");
@@ -357,7 +372,17 @@ static VALUE rb_cmatrix_dump(VALUE self, VALUE depth)
 static VALUE rb_cmatrix_s_load(VALUE klass, VALUE str)
 {
     VALUE ary = rb_marshal_load(str);
+    if (!RB_TYPE_P(ary, T_ARRAY)) {
+        rb_raise(rb_eTypeError, "Matrix._load expects an Array of rows (got %s)",
+                 rb_obj_classname(ary));
+    }
     long argc = RARRAY_LEN(ary);
+    for (long i = 0; i < argc; i++) {
+        VALUE row = RARRAY_AREF(ary, i);
+        if (!RB_TYPE_P(row, T_ARRAY)) {
+            cmatrix_raise_row_type_error(row, i, "Matrix._load");
+        }
+    }
     VALUE *argv = RARRAY_PTR(ary);
     return rb_cmatrix_s_alloc((int)argc, argv, klass);
 }
