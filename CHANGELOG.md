@@ -22,6 +22,15 @@
   the index ends in the same state as on the pure-Ruby backend.
   `Classifier::Linalg::Matrix#SV_decomp` on a matrix with no rows or no
   columns now returns empty singular values instead of hanging.
+- Raise `TypeError` for arguments of the wrong type in the native
+  `Classifier::Linalg` classes. `Matrix.alloc` raises when its argument or a
+  row is not an Array, for example `Matrix.alloc([[1, 2], 3])`
+  ("Matrix.alloc expects an Array of rows (got Integer for row 1)").
+  `Matrix._load` raises when the loaded data is not an Array of rows, and
+  `Vector._load` raises when it is not an Array. Before, these calls could
+  crash the Ruby process or raise an unrelated error. Ragged rows still
+  raise `ArgumentError`, and valid input does not change. The pure-Ruby
+  backend does not change.
 - Document in `docs/lsi.md` that `Classifier::LSI#classify` returns a
   category when every vote is 0 (text with no known terms, only skip words,
   or an empty string), while `classify_with_confidence` returns

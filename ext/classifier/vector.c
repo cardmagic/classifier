@@ -285,6 +285,10 @@ static VALUE rb_cvector_dump(VALUE self, VALUE depth)
 static VALUE rb_cvector_s_load(VALUE klass, VALUE str)
 {
     VALUE ary = rb_marshal_load(str);
+    if (!RB_TYPE_P(ary, T_ARRAY)) {
+        rb_raise(rb_eTypeError, "Vector._load expects an Array (got %s)",
+                 rb_obj_classname(ary));
+    }
     VALUE is_col = rb_ary_pop(ary);
     VALUE result = rb_cvector_s_alloc(klass, ary);
     CVector *v;
