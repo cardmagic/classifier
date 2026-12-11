@@ -179,10 +179,6 @@ static VALUE rb_cmatrix_s_alloc(int argc, VALUE *argv, VALUE klass)
     return result;
 }
 
-/*
- * Matrix.diag(vector_or_array)
- * Create diagonal matrix from vector
- */
 static VALUE cmatrix_wrap_diagonal(VALUE klass, CVector *v)
 {
     VALUE result = TypedData_Wrap_Struct(klass, &cmatrix_type, NULL);
@@ -190,6 +186,10 @@ static VALUE cmatrix_wrap_diagonal(VALUE klass, CVector *v)
     return result;
 }
 
+/*
+ * Matrix.diag(vector_or_array)
+ * Create diagonal matrix from vector
+ */
 static VALUE rb_cmatrix_s_diag(VALUE klass, VALUE arg)
 {
     CVector *v;
