@@ -29,6 +29,11 @@
   "no match", except on a one-item index, which always returns its own
   category with confidence 1.0. Tests pin both behaviors. `classify` itself
   does not change.
+- Correct the "Persistence" row of the README comparison table. The gem
+  ships two storage backends, `Classifier::Storage::File` and
+  `Classifier::Storage::Memory`. Redis, S3, and SQL backends do not ship;
+  write them as subclasses of `Classifier::Storage::Base`, as
+  `docs/persistence.md` shows. The storage API does not change.
 - Fix `Classifier::LSI.new(incremental: true)` raising
   `ExceptionForMatrix::ErrDimensionMismatch` from `classify`,
   `classify_with_confidence`, and `search` when the index has no indexable
