@@ -1,6 +1,8 @@
 require_relative '../test_helper'
+require 'rbconfig/sizeof'
 
 class LinalgSizeValidationTest < Minitest::Test
+  SIZE_T_BITS = RbConfig::SIZEOF['size_t'] * 8
   ZEROS_NEGATIVE = /\AMatrix\.zeros dimensions must be non-negative/
   ZEROS_TOO_LARGE = /\AMatrix\.zeros dimensions are too large/
   ALLOC_NEGATIVE = /\AVector\.alloc size must be non-negative/
@@ -27,9 +29,19 @@ class LinalgSizeValidationTest < Minitest::Test
   end
 
   def test_zeros_rejects_dimensions_whose_product_is_too_large
-    assert_argument_error(ZEROS_TOO_LARGE) { matrix.zeros(2**32, 2**32) }
-    assert_argument_error(ZEROS_TOO_LARGE) { matrix.zeros((2**63) + 1, 2) }
-    assert_argument_error(ZEROS_TOO_LARGE) { matrix.zeros(2**31, 2**31) }
+    half_width = 2**(SIZE_T_BITS / 2)
+
+    assert_argument_error(ZEROS_TOO_LARGE) { matrix.zeros(half_width, half_width) }
+    assert_argument_error(ZEROS_TOO_LARGE) { matrix.zeros((2**(SIZE_T_BITS - 1)) + 1, 2) }
+    assert_argument_error(ZEROS_TOO_LARGE) { matrix.zeros(half_width / 2, half_width / 2) }
+  end
+
+  def test_zeros_keeps_range_error_for_a_dimension_that_does_not_fit_in_size_t
+    [-> { matrix.zeros(2**SIZE_T_BITS, 1) }, -> { matrix.zeros(1, 2**SIZE_T_BITS) }].each do |call|
+      error = assert_raises(RangeError, &call)
+
+      assert_match(/\Abignum too big to convert/, error.message)
+    end
   end
 
   def test_zeros_keeps_valid_sizes
@@ -63,11 +75,11 @@ class LinalgSizeValidationTest < Minitest::Test
   end
 
   def test_vector_alloc_keeps_errors_for_sizes_that_are_too_large
-    error = assert_raises(ArgumentError) { vector.alloc(2**62) }
+    error = assert_raises(ArgumentError) { vector.alloc(2**(SIZE_T_BITS - 2)) }
 
     assert_match(/\Ainteger overflow/, error.message)
 
-    error = assert_raises(RangeError) { vector.alloc(2**64) }
+    error = assert_raises(RangeError) { vector.alloc(2**SIZE_T_BITS) }
 
     assert_match(/\Abignum too big to convert/, error.message)
   end
