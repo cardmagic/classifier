@@ -28,6 +28,8 @@ extern VALUE cClassifierVector;
 extern VALUE cClassifierMatrix;
 extern VALUE mClassifierLinalg;
 
+size_t linalg_non_negative_size(VALUE value, const char *negative_message);
+
 /* Vector functions */
 void Init_vector(void);
 CVector *cvector_alloc(size_t size);

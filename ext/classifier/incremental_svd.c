@@ -268,8 +268,15 @@ static VALUE rb_cmatrix_vstack(VALUE klass, VALUE rb_top, VALUE rb_bottom)
  */
 static VALUE rb_cmatrix_zeros(VALUE klass, VALUE rb_rows, VALUE rb_cols)
 {
-    size_t rows = NUM2SIZET(rb_rows);
-    size_t cols = NUM2SIZET(rb_cols);
+    const char *negative_message = "Matrix.zeros dimensions must be non-negative";
+    size_t rows = linalg_non_negative_size(rb_rows, negative_message);
+    size_t cols = linalg_non_negative_size(rb_cols, negative_message);
+
+    if (cols != 0 && rows > SIZE_MAX / sizeof(double) / cols) {
+        rb_raise(rb_eArgError,
+                 "Matrix.zeros dimensions are too large: %"PRIuSIZE" x %"PRIuSIZE,
+                 rows, cols);
+    }
 
     CMatrix *result = cmatrix_alloc(rows, cols);
     return TypedData_Wrap_Struct(klass, &cmatrix_type, result);
@@ -357,6 +364,17 @@ static VALUE rb_cmatrix_incremental_update(VALUE self, VALUE rb_s, VALUE rb_c,
     GET_CMATRIX(self, u);
     GET_CVECTOR(rb_s, s);
     GET_CVECTOR(rb_c, c);
+
+    if (s->size != u->cols) {
+        rb_raise(rb_eArgError,
+                 "singular_values size (%"PRIuSIZE") must equal column count (%"PRIuSIZE")",
+                 s->size, u->cols);
+    }
+    if (c->size != u->rows) {
+        rb_raise(rb_eArgError,
+                 "new_vector size (%"PRIuSIZE") must equal row count (%"PRIuSIZE")",
+                 c->size, u->rows);
+    }
 
     int max_rank = NUM2INT(rb_max_rank);
     double epsilon = NUM2DBL(rb_epsilon);
