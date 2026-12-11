@@ -100,6 +100,7 @@ order of similarity.
 
 ```ruby
 lsi.find_related("dog puppy canine bark fetch", 1)
+# => ["cat kitten feline meow purr"]
 ```
 
 ## Add documents
