@@ -471,6 +471,22 @@ module Docs
                    Classifier::Storage::Base.instance_methods(false).sort
     end
 
+    def test_readme_persistence_row_names_only_the_shipped_backends
+      readme = File.read(File.expand_path('../../README.md', __dir__))
+      row = readme[/^\| \*\*Persistence\*\* \|.*$/]
+
+      refute_nil row, 'README Persistence row is missing'
+
+      built_in, custom = row.split('custom backends', 2)
+      shipped = (Classifier::Storage.constants - [:Base]).sort.map { |name| name.to_s.downcase }
+
+      refute_nil custom, 'README Persistence row does not name custom backends'
+      assert_includes built_in, "#{shipped.join(' and ')} built in"
+      refute_match(/Redis|S3|SQL/, built_in)
+      assert_includes custom, '`Storage::Base`'
+      assert_includes row, '| ❌ Marshal only |'
+    end
+
     def test_custom_storage_example
       doc = File.read(File.expand_path('../../docs/persistence.md', __dir__))
 
