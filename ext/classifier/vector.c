@@ -110,7 +110,7 @@ static VALUE rb_cvector_s_alloc(VALUE klass, VALUE arg)
             v->data[i] = NUM2DBL(rb_ary_entry(arg, i));
         }
     } else {
-        size_t size = NUM2SIZET(arg);
+        size_t size = linalg_non_negative_size(arg, "Vector.alloc size must be non-negative");
         v = cvector_alloc(size);
     }
 
