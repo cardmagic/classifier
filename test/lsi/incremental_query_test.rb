@@ -326,10 +326,20 @@ class LSIIncrementalQueryTest < Minitest::Test
     result['standard'].each do |query, expected|
       actual = result['incremental'].fetch(query)
 
-      assert_equal expected['classify'], actual['classify'], "#{label}, query #{query.inspect}"
-      assert_equal expected['search'], actual['search'], "#{label}, query #{query.inspect}"
-      assert_equal expected['confidence'].first, actual['confidence'].first, "#{label}, query #{query.inspect}"
-      assert_in_delta expected['confidence'].last.to_f, actual['confidence'].last.to_f, 1e-6, "#{label}, query #{query.inspect}"
+      message = "#{label}, query #{query.inspect}"
+
+      assert_same_label expected['classify'], actual['classify'], message
+      assert_equal expected['search'], actual['search'], message
+      assert_same_label expected['confidence'].first, actual['confidence'].first, message
+      assert_in_delta expected['confidence'].last.to_f, actual['confidence'].last.to_f, 1e-6, message
+    end
+  end
+
+  def assert_same_label(expected, actual, message)
+    if expected.nil?
+      assert_nil actual, message
+    else
+      assert_equal expected, actual, message
     end
   end
 
