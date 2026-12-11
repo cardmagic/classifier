@@ -32,15 +32,6 @@
   non-negative". `Classifier::Linalg::Matrix#incremental_svd_update` checks
   its vector lengths first, for example "new_vector size (1) must equal row
   count (4)". Valid sizes give the same results as before.
-- Raise `TypeError` for arguments of the wrong type in the native
-  `Classifier::Linalg` classes. `Matrix.alloc` raises when its argument or a
-  row is not an Array, for example `Matrix.alloc([[1, 2], 3])`
-  ("Matrix.alloc expects an Array of rows (got Integer for row 1)").
-  `Matrix._load` raises when the loaded data is not an Array of rows, and
-  `Vector._load` raises when it is not an Array. Before, these calls could
-  crash the Ruby process or raise an unrelated error. Ragged rows still
-  raise `ArgumentError`, and valid input does not change. The pure-Ruby
-  backend does not change.
 - Document in `docs/lsi.md` that `Classifier::LSI#classify` returns a
   category when every vote is 0 (text with no known terms, only skip words,
   or an empty string), while `classify_with_confidence` returns
@@ -70,6 +61,28 @@
   terms (for example, documents made only of skip words) and the query is
   not an indexed item. These calls now return the same results as an index
   built without `incremental: true`.
+- Fix `Classifier::LSI.new(incremental: true)` for queries that are not
+  indexed items. `classify`, `classify_with_confidence`, and `search` raised
+  `ArgumentError` on the native backend and
+  `ExceptionForMatrix::ErrDimensionMismatch` on the pure Ruby backend.
+  Incremental mode now gives the same labels and search order as an index
+  without `incremental: true`, also when the index has more documents than
+  terms. `highest_ranked_stems` also returns the correct stems after an
+  incremental update. After an incremental update, a `Marshal` copy of the
+  index and an index after `disable_incremental_mode!` also answer these
+  queries.
+- Fix `Classifier::Linalg::Matrix#SV_decomp` on the native backend. It
+  returned wrong singular values and a U matrix that was not orthonormal.
+  It now returns the same singular values as the pure Ruby backend.
+- Raise `TypeError` for arguments of the wrong type in the native
+  `Classifier::Linalg` classes. `Matrix.alloc` raises when its argument or a
+  row is not an Array, for example `Matrix.alloc([[1, 2], 3])`
+  ("Matrix.alloc expects an Array of rows (got Integer for row 1)").
+  `Matrix._load` raises when the loaded data is not an Array of rows, and
+  `Vector._load` raises when it is not an Array. Before, these calls could
+  crash the Ruby process or raise an unrelated error. Ragged rows still
+  raise `ArgumentError`, and valid input does not change. The pure-Ruby
+  backend does not change.
 
 ## 3.0.0 - 2026-12-08
 

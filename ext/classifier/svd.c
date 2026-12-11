@@ -40,24 +40,24 @@ static void apply_jacobi_rotation(CMatrix *q, CMatrix *v, size_t p, size_t r,
     for (size_t i = 0; i < n; i++) {
         double qip = MAT_AT(q, i, p);
         double qir = MAT_AT(q, i, r);
-        MAT_AT(q, i, p) = cosine * qip - sine * qir;
-        MAT_AT(q, i, r) = sine * qip + cosine * qir;
+        MAT_AT(q, i, p) = cosine * qip + sine * qir;
+        MAT_AT(q, i, r) = cosine * qir - sine * qip;
     }
 
     /* Second: Q = R^T * Q (affects rows p and r) */
     for (size_t j = 0; j < n; j++) {
         double qpj = MAT_AT(q, p, j);
         double qrj = MAT_AT(q, r, j);
-        MAT_AT(q, p, j) = cosine * qpj - sine * qrj;
-        MAT_AT(q, r, j) = sine * qpj + cosine * qrj;
+        MAT_AT(q, p, j) = cosine * qpj + sine * qrj;
+        MAT_AT(q, r, j) = cosine * qrj - sine * qpj;
     }
 
     /* Accumulate rotation in V: V = V * R */
     for (size_t i = 0; i < v->rows; i++) {
         double vip = MAT_AT(v, i, p);
         double vir = MAT_AT(v, i, r);
-        MAT_AT(v, i, p) = cosine * vip - sine * vir;
-        MAT_AT(v, i, r) = sine * vip + cosine * vir;
+        MAT_AT(v, i, p) = cosine * vip + sine * vir;
+        MAT_AT(v, i, r) = cosine * vir - sine * vip;
     }
 }
 
