@@ -255,7 +255,8 @@ module Docs
       lsi = Classifier::LSI.new
       lsi.add(dog: 'dog puppy canine bark fetch', cat: 'cat kitten feline meow purr')
 
-      assert_equal 'dog puppy canine bark fetch', lsi.search('puppy', 2).first
+      assert_equal ['dog puppy canine bark fetch', 'cat kitten feline meow purr'], lsi.search('puppy', 2)
+      assert_equal ['cat kitten feline meow purr'], lsi.find_related('dog puppy canine bark fetch', 1)
       assert_equal 2, lsi.items.size
     end
 
@@ -722,7 +723,50 @@ module Docs
       assert_raises(Classifier::TokenizerError) { Classifier::Bayes.from_json(json) }
     end
 
+    # --- docs/evaluation.md --------------------------------------------------
+
+    def test_evaluation_cross_validate_example
+      result = evaluation_example_result
+      spread = { mean: 0.8333333333333334, sd: 0.28867513459481287, values: [1.0, 1.0, 0.5] }
+
+      assert_equal spread, result.accuracy
+      assert_equal spread, result.macro_f1
+      assert_equal({ ham: spread, spam: spread }, result.per_class_f1)
+      assert_equal [42, 3], [result.seed, result.fold_count]
+    end
+
+    def test_evaluation_fold_scores
+      fold = evaluation_example_result.folds.last
+
+      assert_equal [2, 4, 0.5, 0.5], [fold.index, fold.validation_size, fold.accuracy, fold.macro_f1]
+      assert_equal({ ham: 0.5, spam: 0.5 }, fold.per_class_f1)
+    end
+
+    def test_evaluation_colliding_labels_raise
+      examples = [['spam', 'cheap pills'], ['Spam', 'free cash'], ['ham', 'lunch'], ['ham', 'notes']]
+
+      assert_raises(ArgumentError) do
+        Classifier::Evaluation.cross_validate(examples, folds: 2, seed: 42) { Classifier::Bayes.new }
+      end
+    end
+
     private
+
+    def evaluation_example_result
+      examples = [
+        [:spam, 'cheap pills for sale'], [:spam, 'win a cash prize now'],
+        [:spam, 'cheap watches and pills'], [:spam, 'claim your free prize'],
+        [:spam, 'free cash offer today'], [:spam, 'meeting about cheap pills'],
+        [:ham, 'meeting notes from monday'], [:ham, 'project review at noon'],
+        [:ham, 'lunch with the team today'], [:ham, 'budget report attached'],
+        [:ham, 'notes from the project review'], [:ham, 'free for lunch on friday']
+      ]
+      Classifier::Evaluation.cross_validate(examples, folds: 3, seed: 42) do |train_rows|
+        bayes = Classifier::Bayes.new(:spam, :ham)
+        train_rows.each { |label, text| bayes.train(label, text) }
+        bayes
+      end
+    end
 
     def not_good_bayes(tokenizer: nil)
       classifier = Classifier::Bayes.new(:positive, :negative, **(tokenizer ? { tokenizer: tokenizer } : {}))

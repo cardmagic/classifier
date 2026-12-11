@@ -22,6 +22,16 @@
   the index ends in the same state as on the pure-Ruby backend.
   `Classifier::Linalg::Matrix#SV_decomp` on a matrix with no rows or no
   columns now returns empty singular values instead of hanging.
+- The native backend now raises `ArgumentError` with a clear message for a
+  negative, too-large, or mismatched size. `Classifier::Linalg::Matrix.zeros`
+  rejects a negative dimension ("Matrix.zeros dimensions must be
+  non-negative") and a total size that is too large ("Matrix.zeros
+  dimensions are too large"). Before, `Matrix.zeros(-1, 0)` and
+  `Matrix.zeros(2**32, 2**32)` returned a matrix with a wrong size.
+  `Classifier::Linalg::Vector.alloc(-1)` now says "Vector.alloc size must be
+  non-negative". `Classifier::Linalg::Matrix#incremental_svd_update` checks
+  its vector lengths first, for example "new_vector size (1) must equal row
+  count (4)". Valid sizes give the same results as before.
 - Document in `docs/lsi.md` that `Classifier::LSI#classify` returns a
   category when every vote is 0 (text with no known terms, only skip words,
   or an empty string), while `classify_with_confidence` returns
@@ -34,6 +44,17 @@
   `Classifier::Storage::Memory`. Redis, S3, and SQL backends do not ship;
   write them as subclasses of `Classifier::Storage::Base`, as
   `docs/persistence.md` shows. The storage API does not change.
+- Show the output of `Classifier::LSI#find_related` in the "Related
+  documents" example in `docs/lsi.md`:
+  `lsi.find_related("dog puppy canine bark fetch", 1)` returns
+  `["cat kitten feline meow purr"]`. A test now pins the full ordered output
+  of this example and of `lsi.search("puppy", 2)`. LSI behavior does not
+  change.
+- Add `Classifier::Evaluation.cross_validate`, a stratified k-fold helper
+  that shows how much accuracy, macro-F1, and F1 for each label change from
+  fold to fold. A block trains a new model for each fold, so it works with
+  `Classifier::Bayes`, `Classifier::LogisticRegression`, `Classifier::LSI`,
+  and `Classifier::KNN`. See `docs/evaluation.md`.
 - Fix `Classifier::LSI.new(incremental: true)` raising
   `ExceptionForMatrix::ErrDimensionMismatch` from `classify`,
   `classify_with_confidence`, and `search` when the index has no indexable
