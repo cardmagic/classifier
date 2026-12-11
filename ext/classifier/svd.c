@@ -99,8 +99,11 @@ void jacobi_svd(CMatrix *a, CMatrix **u_out, CMatrix **v_out, CVector **s_out)
 
     /* Jacobi iteration */
     for (int sweep = 0; sweep < SVD_MAX_SWEEPS; sweep++) {
-        /* Apply rotations to diagonalize Q */
-        for (size_t p = 0; p < size - 1; p++) {
+        /* Apply rotations to diagonalize Q. Write the bound as p + 1 < size,
+         * not p < size - 1: size_t is unsigned, so size - 1 wraps to SIZE_MAX
+         * when size is 0 (a matrix with no rows or no columns), and the loop
+         * would never end. */
+        for (size_t p = 0; p + 1 < size; p++) {
             for (size_t r = p + 1; r < size; r++) {
                 double qpr = MAT_AT(q, p, r);
                 double qpp = MAT_AT(q, p, p);

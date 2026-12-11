@@ -1,4 +1,5 @@
 require_relative '../test_helper'
+require 'digest'
 
 class StringExtensionsTest < Minitest::Test
   def test_word_hash
@@ -17,6 +18,15 @@ class StringExtensionsTest < Minitest::Test
     hash = { rubi: 'ruby', program: 'programming', eleg: 'elegance', mean: 'means', defin: 'defines' }
 
     assert_equal(hash, 'Ruby programming is elegant. Ruby means elegance. Elegance defines Ruby'.stem_to_word_hash)
+  end
+
+  def test_corpus_skip_words_is_unchanged
+    words = String::CORPUS_SKIP_WORDS
+
+    assert_includes words, 'the'
+    assert_equal 80, words.size
+    assert_equal '30ddfdf92d2bc46442ab58bdacdf826b0837fb9a3bc00de113836391e3019872',
+                 Digest::SHA256.hexdigest(words.to_a.join("\n"))
   end
 end
 
