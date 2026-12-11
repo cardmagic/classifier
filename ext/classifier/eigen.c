@@ -377,20 +377,25 @@ static VALUE rb_cmatrix_scaled_rows(VALUE self, VALUE rb_indices, VALUE rb_scale
         rb_raise(rb_eArgError, "indices and scales must have the same length");
     }
 
+    VALUE sources_buf;
+    long *sources = ALLOCV_N(long, sources_buf, (size_t)(count > 0 ? count : 1));
     for (long r = 0; r < count; r++) {
-        long source = NUM2LONG(rb_ary_entry(rb_indices, r));
-        if (source < 0 || (size_t)source >= m->rows) rb_raise(rb_eIndexError, "row index out of bounds");
+        sources[r] = NUM2LONG(rb_ary_entry(rb_indices, r));
+        if (sources[r] < 0 || (size_t)sources[r] >= m->rows) {
+            ALLOCV_END(sources_buf);
+            rb_raise(rb_eIndexError, "row index out of bounds");
+        }
     }
 
     CMatrix *result = cmatrix_alloc((size_t)count, m->cols);
     VALUE rb_result = TypedData_Wrap_Struct(cClassifierMatrix, &cmatrix_type, result);
     for (long r = 0; r < count; r++) {
-        size_t source = (size_t)NUM2LONG(rb_ary_entry(rb_indices, r));
         double scale = NUM2DBL(rb_ary_entry(rb_scales, r));
-        double *from = m->data + source * m->cols;
+        double *from = m->data + (size_t)sources[r] * m->cols;
         double *to = result->data + (size_t)r * m->cols;
         for (size_t c = 0; c < m->cols; c++) to[c] = from[c] * scale;
     }
+    ALLOCV_END(sources_buf);
     return rb_result;
 }
 

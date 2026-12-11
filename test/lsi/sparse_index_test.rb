@@ -136,7 +136,92 @@ class SparseIndexTest < Minitest::Test
     assert_equal [[10.0, 12.0], [0.5, 1.0]], matrix.scaled_rows([2, 0], [2.0, 0.5]).to_a
   end
 
+  def test_native_scaled_rows_converts_each_index_once
+    skip 'native backend only' unless Classifier::LSI.native_available?
+
+    index = ScriptedIndex.new(2)
+
+    assert_equal [[10.0, 12.0]], scaled_rows_matrix.scaled_rows([index], [2.0]).to_a
+    assert_equal 1, index.calls
+  end
+
+  def test_native_scaled_rows_reads_the_row_that_passed_the_range_check
+    skip 'native backend only' unless Classifier::LSI.native_available?
+
+    index = ScriptedIndex.new(0, 1_000_000)
+
+    assert_equal [[1.0, 2.0]], scaled_rows_matrix.scaled_rows([index], [1.0]).to_a
+    assert_equal 1, index.calls
+  end
+
+  def test_native_scaled_rows_range_checks_the_converted_index
+    skip 'native backend only' unless Classifier::LSI.native_available?
+
+    index = ScriptedIndex.new(1_000_000)
+    error = assert_raises(IndexError) { scaled_rows_matrix.scaled_rows([index], [1.0]) }
+
+    assert_equal 'row index out of bounds', error.message
+    assert_equal 1, index.calls
+  end
+
+  def test_native_scaled_rows_keeps_conversion_results
+    skip 'native backend only' unless Classifier::LSI.native_available?
+
+    matrix = scaled_rows_matrix
+
+    assert_equal [[3.0, 4.0]], matrix.scaled_rows([1.9], [1.0]).to_a
+    assert_empty matrix.scaled_rows([], []).to_a
+  end
+
+  def test_native_scaled_rows_keeps_error_classes_and_messages
+    skip 'native backend only' unless Classifier::LSI.native_available?
+
+    scaled_rows_errors.each do |indices, scales, error_class, message|
+      error = assert_raises(error_class) { scaled_rows_matrix.scaled_rows(indices, scales) }
+
+      assert_match message, error.message
+    end
+  end
+
+  class ScriptedIndex
+    attr_reader :calls
+
+    def initialize(*answers)
+      @answers = answers
+      @calls = 0
+    end
+
+    def to_int
+      @calls += 1
+      @answers[[@calls, @answers.size].min - 1]
+    end
+  end
+
+  class ScriptedIndexError < StandardError; end
+
   private
+
+  def scaled_rows_matrix
+    Classifier::Linalg::Matrix.alloc([1.0, 2.0], [3.0, 4.0], [5.0, 6.0])
+  end
+
+  def scaled_rows_errors
+    string_index = Object.new
+    string_index.define_singleton_method(:to_int) { '1' }
+    raising_index = Object.new
+    raising_index.define_singleton_method(:to_int) { raise ScriptedIndexError, 'to_int failed' }
+    [
+      [[-1], [1.0], IndexError, /\Arow index out of bounds\z/],
+      [[3], [1.0], IndexError, /\Arow index out of bounds\z/],
+      [[nil], [1.0], TypeError, /\Ano implicit conversion from nil to integer\z/],
+      [['1'], [1.0], TypeError, /\Ano implicit conversion of String into Integer\z/],
+      [[2**64], [1.0], RangeError, /\Abignum too big to convert into .long'\z/],
+      [[0, 1], [1.0], ArgumentError, /\Aindices and scales must have the same length\z/],
+      [[0], ['x'], TypeError, /\Ano implicit conversion to float from string\z/],
+      [[string_index], [1.0], TypeError, /\Acan't convert Object to Integer \(Object#to_int gives String\)\z/],
+      [[raising_index], [1.0], ScriptedIndexError, /\Ato_int failed\z/]
+    ]
+  end
 
   def assert_scores_close(expected, actual)
     assert_equal expected.size, actual.size

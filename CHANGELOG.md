@@ -32,6 +32,12 @@
   non-negative". `Classifier::Linalg::Matrix#incremental_svd_update` checks
   its vector lengths first, for example "new_vector size (1) must equal row
   count (4)". Valid sizes give the same results as before.
+- `Classifier::Linalg::Matrix#scaled_rows` on the native backend now
+  converts each row index one time. Before, it called `to_int` two times
+  for an index object that is not an Integer, and it did not range-check
+  the second answer. If the second answer was different, the method read
+  memory outside the matrix. Now the first answer gives both the range
+  check and the row. Results and errors for other input do not change.
 - Document in `docs/lsi.md` that `Classifier::LSI#classify` returns a
   category when every vote is 0 (text with no known terms, only skip words,
   or an empty string), while `classify_with_confidence` returns
