@@ -61,6 +61,19 @@
   terms (for example, documents made only of skip words) and the query is
   not an indexed item. These calls now return the same results as an index
   built without `incremental: true`.
+- Fix `Classifier::LSI.new(incremental: true)` for queries that are not
+  indexed items. `classify`, `classify_with_confidence`, and `search` raised
+  `ArgumentError` on the native backend and
+  `ExceptionForMatrix::ErrDimensionMismatch` on the pure Ruby backend.
+  Incremental mode now gives the same labels and search order as an index
+  without `incremental: true`, also when the index has more documents than
+  terms. `highest_ranked_stems` also returns the correct stems after an
+  incremental update. After an incremental update, a `Marshal` copy of the
+  index and an index after `disable_incremental_mode!` also answer these
+  queries.
+- Fix `Classifier::Linalg::Matrix#SV_decomp` on the native backend. It
+  returned wrong singular values and a U matrix that was not orthonormal.
+  It now returns the same singular values as the pure Ruby backend.
 
 ## 3.0.0 - 2026-12-08
 
