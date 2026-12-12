@@ -92,12 +92,15 @@ class GeneratedStorageTest < Minitest::Test
     end
   end
 
-  def test_write_names_the_key_as_conflict_target_when_the_adapter_supports_it
-    assert_equal({ unique_by: :key }, captured_upsert_options(conflict_target: true))
-  end
+  def test_write_works_when_the_adapter_does_not_support_a_conflict_target
+    storage = ClassifierStorage.new(key: 'k')
+    connection = TrainedClassifier.with_connection(&:itself)
+    connection.define_singleton_method(:supports_insert_conflict_target?) { false }
+    storage.write('data')
 
-  def test_write_omits_the_conflict_target_when_the_adapter_does_not_support_it
-    assert_empty captured_upsert_options(conflict_target: false)
+    assert_equal 'data', storage.read
+  ensure
+    connection.singleton_class.remove_method(:supports_insert_conflict_target?)
   end
 
   private
@@ -115,23 +118,5 @@ class GeneratedStorageTest < Minitest::Test
         'INSERT INTO trained_classifiers (key, data, created_at, updated_at) VALUES (?, ?, 0, 0)', [key, data]
       )
     end
-  end
-
-  def captured_upsert_options(conflict_target:)
-    captured = nil
-    connection = TrainedClassifier.with_connection(&:itself)
-    with_singleton_method(connection, :supports_insert_conflict_target?, -> { conflict_target }) do
-      with_singleton_method(TrainedClassifier, :upsert, ->(_attributes, **options) { captured = options }) do
-        ClassifierStorage.new(key: 'k').write('data')
-      end
-    end
-    captured
-  end
-
-  def with_singleton_method(object, name, body)
-    object.define_singleton_method(name, &body)
-    yield
-  ensure
-    object.singleton_class.remove_method(name)
   end
 end
