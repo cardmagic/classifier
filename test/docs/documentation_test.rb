@@ -540,6 +540,18 @@ module Docs
       end
     end
 
+    def test_rails_reference_states_that_checkpoints_need_file_storage
+      section = rails_section('docs/persistence.md').gsub(/\s+/, ' ')
+      storage = keyed_storage_class.new(key: 'spam')
+      classifier = Classifier::Bayes.new('Spam', 'Ham')
+      classifier.storage = storage
+
+      assert_raises(ArgumentError) { classifier.save_checkpoint('run-1') }
+      assert_raises(ArgumentError) { Classifier::Bayes.load_checkpoint(storage: storage, checkpoint_id: 'run-1') }
+      assert_includes section, '`save_checkpoint` and `load_checkpoint` work only with `Classifier::Storage::File`'
+      refute_includes section, 'like any other backend'
+    end
+
     def test_rails_snippets_train_save_load_and_start_without_a_saved_model
       %w[README.md docs/persistence.md].each do |name|
         usage, first_run = rails_section(name).to_s.scan(/```ruby\n(.*?)```/m).flatten

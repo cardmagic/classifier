@@ -112,7 +112,7 @@ The generator creates three files:
 These files belong to your app, so you can change them. A second run of the
 generator does not add a second migration.
 
-Use `ClassifierStorage` like any other backend:
+Use `ClassifierStorage` to save and load a model:
 
 ```ruby
 classifier = Classifier::Bayes.new("Spam", "Ham")
@@ -149,6 +149,9 @@ Know these limits:
 - Each process keeps its own copy of the model in memory. To get a save from
   another process, call `reload`. If the copy has unsaved changes, call
   `reload!` to discard them.
+- `save_checkpoint` and `load_checkpoint` work only with
+  `Classifier::Storage::File`. With `ClassifierStorage`, they raise
+  `ArgumentError`.
 
 ## Track unsaved changes
 
