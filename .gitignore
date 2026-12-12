@@ -5,6 +5,9 @@ coverage/
 *.gem
 pkg/
 
+# Lockfiles of the Rails test bundles
+gemfiles/*.lock
+
 # Native extension build artifacts
 *.bundle
 *.so

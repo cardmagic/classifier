@@ -45,6 +45,13 @@ task 'test:ractor' => 'test:ractor:coverage_name'
 desc 'Run all unit tests'
 task test: %w[test:main test:ractor]
 
+desc 'Run the Rails generator tests (set BUNDLE_GEMFILE to a file in gemfiles/)'
+Rake::TestTask.new('test:rails') do |t|
+  t.libs << 'lib'
+  t.test_files = FileList['rails_test/*_test.rb']
+  t.verbose = true
+end
+
 # Make a console, useful when working on tests
 desc 'Generate a test console'
 task :console do

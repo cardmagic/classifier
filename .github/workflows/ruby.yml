@@ -46,6 +46,25 @@ jobs:
     - name: Run tests
       run: bundle exec rake test
 
+  rails:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        ruby-version: ['3.3', '3.4', '4.0']
+        rails-version: ['7_2', '8_1']
+    env:
+      BUNDLE_GEMFILE: ${{ github.workspace }}/gemfiles/rails_${{ matrix.rails-version }}.gemfile
+
+    steps:
+    - uses: actions/checkout@v7
+    - name: Set up Ruby
+      uses: ruby/setup-ruby@v1
+      with:
+        ruby-version: ${{ matrix.ruby-version }}
+        bundler-cache: true
+    - name: Run Rails generator tests
+      run: bundle exec rake test:rails
+
   typecheck:
     runs-on: ubuntu-latest
     steps:

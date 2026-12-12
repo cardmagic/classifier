@@ -1,0 +1,7 @@
+source 'https://rubygems.org'
+
+gemspec path: '..'
+
+gem 'activerecord', '~> 8.1.0'
+gem 'railties', '~> 8.1.0'
+gem 'sqlite3'

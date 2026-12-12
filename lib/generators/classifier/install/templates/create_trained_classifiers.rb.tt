@@ -1,0 +1,12 @@
+class CreateTrainedClassifiers < ActiveRecord::Migration[<%= ActiveRecord::Migration.current_version %>]
+  def change
+    create_table :trained_classifiers do |t|
+      t.string :key, null: false
+      t.text :data, null: false, limit: 16_777_215
+
+      t.timestamps
+    end
+
+    add_index :trained_classifiers, :key, unique: true
+  end
+end

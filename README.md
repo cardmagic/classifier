@@ -258,6 +258,49 @@ loaded = Classifier::Bayes.load(storage: classifier.storage)
 
 [Learn more →](https://rubyclassifier.com/docs/guides/persistence/basics)
 
+#### Rails
+
+Keep a trained model in your app's database, so every process and server can
+load it. Add `gem "classifier"` to the Gemfile of a Rails 7.2 or later app.
+Then run:
+
+```bash
+bundle install
+bin/rails generate classifier:install
+bin/rails db:migrate
+```
+
+The generator adds a migration, a `TrainedClassifier` model, and a
+`ClassifierStorage` class to your app. Train and save a model once, then load
+it in a request or a job:
+
+```ruby
+classifier = Classifier::Bayes.new("Spam", "Ham")
+classifier.train(spam: "Buy cheap pills now", ham: "Lunch meeting at noon")
+classifier.storage = ClassifierStorage.new(key: "spam")
+classifier.save
+
+classifier = Classifier::Bayes.load(storage: ClassifierStorage.new(key: "spam"))
+classifier.classify("cheap pills")
+# => "Spam"
+```
+
+If code can run before the first save, start a new model when no model exists:
+
+```ruby
+classifier = ClassifierStorage.new(key: "spam").exists? ?
+  Classifier::Bayes.load(storage: ClassifierStorage.new(key: "spam")) :
+  Classifier::Bayes.new("Spam", "Ham")
+```
+
+Train the new model and set its `storage` before you call `save`.
+
+The generator is tested on SQLite only. One row holds the whole model as JSON.
+The last write wins, and there is no locking. Each process keeps its own copy
+of the model in memory. To get a save from another process, call `reload`.
+
+[Rails storage reference →](docs/persistence.md#rails)
+
 ### Streaming Training
 
 ```ruby

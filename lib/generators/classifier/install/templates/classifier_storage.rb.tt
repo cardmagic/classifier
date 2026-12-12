@@ -1,0 +1,23 @@
+class ClassifierStorage < Classifier::Storage::Base
+  def initialize(key:)
+    super()
+    @key = key
+  end
+
+  def write(data)
+    unique_by = :key if TrainedClassifier.with_connection(&:supports_insert_conflict_target?)
+    TrainedClassifier.upsert({ key: @key, data: data }, unique_by: unique_by)
+  end
+
+  def read
+    TrainedClassifier.uncached { TrainedClassifier.where(key: @key).pick(:data) }
+  end
+
+  def delete
+    TrainedClassifier.where(key: @key).delete_all
+  end
+
+  def exists?
+    TrainedClassifier.uncached { TrainedClassifier.exists?(key: @key) }
+  end
+end

@@ -25,4 +25,7 @@ target :lib do
   ignore 'lib/classifier/lsi.rb'
   ignore 'lib/classifier/lsi/content_node.rb'
   ignore 'lib/classifier/lsi/summary.rb'
+
+  # Ignore the Rails generators (Rails constants have no signatures here)
+  ignore 'lib/generators'
 end

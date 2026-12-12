@@ -1,0 +1,31 @@
+
+Classifier storage is installed. Next steps:
+
+  1. Create the trained_classifiers table:
+
+       bin/rails db:migrate
+
+  2. Train a model and save it to the database:
+
+       classifier = Classifier::Bayes.new("Spam", "Ham")
+       classifier.train(spam: "Buy cheap pills now", ham: "Lunch meeting at noon")
+       classifier.storage = ClassifierStorage.new(key: "spam")
+       classifier.save
+
+  3. Load the saved model in a request, a job, or the console:
+
+       classifier = Classifier::Bayes.load(storage: ClassifierStorage.new(key: "spam"))
+       classifier.classify("cheap pills")
+
+  If code can run before the first save, start a new model when no model exists:
+
+       classifier = ClassifierStorage.new(key: "spam").exists? ?
+         Classifier::Bayes.load(storage: ClassifierStorage.new(key: "spam")) :
+         Classifier::Bayes.new("Spam", "Ham")
+
+  Train a new model and set its storage before you call save. Do not call
+  classify before you train it.
+
+  Each process keeps its own copy of the model in memory. Call reload to get a
+  save from another process. The last write wins, and there is no locking.
+
