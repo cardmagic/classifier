@@ -18,7 +18,8 @@ Gem::Specification.new do |s|
     'changelog_uri' => 'https://github.com/cardmagic/classifier/blob/master/CHANGELOG.md'
   }
   s.required_ruby_version = '>= 3.3'
-  s.files = Dir['{lib,sig,exe}/**/*.{rb,rbs}', 'ext/**/*.{c,h,rb}', 'exe/*', 'bin/*', 'LICENSE',
+  s.files = Dir['{lib,sig,exe}/**/*.{rb,rbs}', 'lib/generators/**/{USAGE,NEXT_STEPS,*.tt}',
+                'ext/**/*.{c,h,rb}', 'exe/*', 'bin/*', 'LICENSE',
                 'README.md', 'CHANGELOG.md', 'docs/**/*.md', 'test/*']
   s.bindir = 'exe'
   s.executables = %w[classifier keywords]

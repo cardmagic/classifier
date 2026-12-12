@@ -1,0 +1,13 @@
+Description:
+    Adds database storage for trained classifiers to a Rails app.
+    Creates a migration for the trained_classifiers table, a
+    TrainedClassifier model, and a ClassifierStorage class that
+    saves and loads a classifier by key.
+
+Example:
+    bin/rails generate classifier:install
+
+    This creates:
+        db/migrate/XXXXXXXXXXXXXX_create_trained_classifiers.rb
+        app/models/trained_classifier.rb
+        app/models/classifier_storage.rb

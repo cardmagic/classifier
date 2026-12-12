@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add `rails generate classifier:install` for Rails 7.2 and later. It creates a
+  migration, a `TrainedClassifier` model, and a `ClassifierStorage` class in
+  your app, so every process can save and load a trained model from the app's
+  database: `Classifier::Bayes.load(storage: ClassifierStorage.new(key: "spam"))`.
+  The gem does not depend on Rails, and `require "classifier"` loads no Rails
+  code.
 - Fix `Classifier::Bayes` on a model that has categories but no training
   documents (new, emptied with `untrain`, or reset with `remove_category`
   and `add_category`). `classify` and `classifications` now raise
