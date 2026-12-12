@@ -32,6 +32,14 @@
   non-negative". `Classifier::Linalg::Matrix#incremental_svd_update` checks
   its vector lengths first, for example "new_vector size (1) must equal row
   count (4)". Valid sizes give the same results as before.
+- Fix a memory leak in the native backend when a `Classifier::Linalg` call
+  raises or a block leaves with `break`. Before, each failed call kept its
+  memory until the process ended. For example, 20,000 calls of
+  `Vector.alloc([1.0] * 2000 + ["x"])` that raise `TypeError` added about
+  320 MB. `Vector.alloc`, `Matrix.alloc`, `Matrix.diag`, `Vector#collect`,
+  `Matrix#batch_project`, `Matrix#incremental_svd_update`, and
+  `Matrix#SV_decomp` now release their memory when they raise or when the
+  `collect` block leaves with `break`. Error classes, messages, and results do not change.
 - Document in `docs/lsi.md` that `Classifier::LSI#classify` returns a
   category when every vote is 0 (text with no known terms, only skip words,
   or an empty string), while `classify_with_confidence` returns

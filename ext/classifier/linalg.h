@@ -29,10 +29,12 @@ extern VALUE cClassifierMatrix;
 extern VALUE mClassifierLinalg;
 
 size_t linalg_non_negative_size(VALUE value, const char *negative_message);
+double *linalg_allocate_zeroed_doubles(size_t count, void *owner);
 
 /* Vector functions */
 void Init_vector(void);
 CVector *cvector_alloc(size_t size);
+VALUE cvector_wrap_new(VALUE klass, size_t size, CVector **out);
 void cvector_free(void *ptr);
 double cvector_magnitude(CVector *v);
 CVector *cvector_normalize(CVector *v);
@@ -59,8 +61,6 @@ void Init_logistic(void);
 CMatrix *cmatrix_extend_column(CMatrix *m, CVector *col);
 CMatrix *cmatrix_vstack(CMatrix *top, CMatrix *bottom);
 CVector *cvector_subtract(CVector *a, CVector *b);
-void cbatch_project(CMatrix *u, CVector **raw_vectors, size_t num_vectors,
-                    CVector **lsi_vectors_out);
 
 /* TypedData definitions */
 extern const rb_data_type_t cvector_type;

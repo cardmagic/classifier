@@ -75,36 +75,21 @@ CVector *cvector_subtract(CVector *a, CVector *b)
 }
 
 /*
- * Batch project multiple vectors onto U matrix
- * Computes lsi_vector = U^T * raw_vector for each vector
+ * Project one vector onto U matrix
+ * Computes lsi = U^T * raw
  * This is the most performance-critical operation for incremental updates
  */
-void cbatch_project(CMatrix *u, CVector **raw_vectors, size_t num_vectors,
-                    CVector **lsi_vectors_out)
+static void cvector_project(CMatrix *u, CVector *raw, CVector *lsi)
 {
     size_t m = u->rows;    /* vocabulary size */
     size_t k = u->cols;    /* rank */
 
-    for (size_t v = 0; v < num_vectors; v++) {
-        CVector *raw = raw_vectors[v];
-        if (raw->size != m) {
-            rb_raise(rb_eArgError,
-                     "Vector %ld size (%ld) must match matrix rows (%ld)",
-                     (long)v, (long)raw->size, (long)m);
+    for (size_t j = 0; j < k; j++) {
+        double sum = 0.0;
+        for (size_t i = 0; i < m; i++) {
+            sum += MAT_AT(u, i, j) * raw->data[i];
         }
-
-        CVector *lsi = cvector_alloc(k);
-
-        /* Compute U^T * raw (project onto k-dimensional space) */
-        for (size_t j = 0; j < k; j++) {
-            double sum = 0.0;
-            for (size_t i = 0; i < m; i++) {
-                sum += MAT_AT(u, i, j) * raw->data[i];
-            }
-            lsi->data[j] = sum;
-        }
-
-        lsi_vectors_out[v] = lsi;
+        lsi->data[j] = sum;
     }
 }
 
@@ -130,99 +115,143 @@ static CMatrix *build_k_matrix_with_growth(CVector *s, CVector *m_vec, double p_
     return result;
 }
 
+typedef struct {
+    CMatrix *u;
+    CVector *s;
+    CVector *c;
+    int max_rank;
+    double epsilon;
+    CVector *m_vec;
+    CVector *u_times_m;
+    CVector *p;
+    CVector *p_hat;
+    CMatrix *k_mat;
+    CMatrix *u_prime;
+    CMatrix *v_prime;
+    CVector *s_prime;
+    CMatrix *u_extended;
+} IncrementalUpdate;
+
+static void release_vector(CVector **vector)
+{
+    cvector_free(*vector);
+    *vector = NULL;
+}
+
+static void release_matrix(CMatrix **matrix)
+{
+    cmatrix_free(*matrix);
+    *matrix = NULL;
+}
+
+static VALUE incremental_update_release(VALUE argument)
+{
+    IncrementalUpdate *update = (IncrementalUpdate *)argument;
+
+    release_vector(&update->m_vec);
+    release_vector(&update->u_times_m);
+    release_vector(&update->p);
+    release_vector(&update->p_hat);
+    release_matrix(&update->k_mat);
+    release_matrix(&update->u_prime);
+    release_matrix(&update->v_prime);
+    release_vector(&update->s_prime);
+    release_matrix(&update->u_extended);
+    return Qnil;
+}
+
 /*
  * Perform one incremental SVD update using Brand's algorithm
  *
- * @param u Current U matrix (m x k)
- * @param s Current singular values (k values)
- * @param c New document vector (m x 1)
- * @param max_rank Maximum rank to maintain
- * @param epsilon Threshold for detecting new directions
- * @param u_out Output: updated U matrix
- * @param s_out Output: updated singular values
+ * Returns [new_u, new_singular_values]. Each result is wrapped in its
+ * Ruby object before it is filled. incremental_update_release frees the
+ * temporaries on every exit path.
  */
-static void incremental_update(CMatrix *u, CVector *s, CVector *c, int max_rank,
-                                double epsilon, CMatrix **u_out, CVector **s_out)
+static VALUE incremental_update_body(VALUE argument)
 {
+    IncrementalUpdate *update = (IncrementalUpdate *)argument;
+    CMatrix *u = update->u;
+    CVector *s = update->s;
+    CVector *c = update->c;
     size_t m = u->rows;
     size_t k = u->cols;
+    VALUE rb_u_new = TypedData_Wrap_Struct(cClassifierMatrix, &cmatrix_type, NULL);
+    VALUE rb_s_new = TypedData_Wrap_Struct(cClassifierVector, &cvector_type, NULL);
 
     /* Step 1: Project c onto column space of U */
     /* m_vec = U^T * c */
-    CVector *m_vec = cvector_alloc(k);
-    for (size_t j = 0; j < k; j++) {
-        double sum = 0.0;
-        for (size_t i = 0; i < m; i++) {
-            sum += MAT_AT(u, i, j) * c->data[i];
-        }
-        m_vec->data[j] = sum;
-    }
+    update->m_vec = cvector_alloc(k);
+    cvector_project(u, c, update->m_vec);
 
     /* Step 2: Compute residual p = c - U * m_vec */
-    CVector *u_times_m = cmatrix_multiply_vector(u, m_vec);
-    CVector *p = cvector_subtract(c, u_times_m);
-    double p_norm = cvector_magnitude(p);
+    update->u_times_m = cmatrix_multiply_vector(u, update->m_vec);
+    update->p = cvector_subtract(c, update->u_times_m);
+    double p_norm = cvector_magnitude(update->p);
 
-    cvector_free(u_times_m);
+    release_vector(&update->u_times_m);
 
-    if (p_norm > epsilon) {
-        /* New direction found - rank may increase */
-
-        /* Step 3: Normalize residual */
-        CVector *p_hat = cvector_alloc(m);
-        double inv_p_norm = 1.0 / p_norm;
-        for (size_t i = 0; i < m; i++) {
-            p_hat->data[i] = p->data[i] * inv_p_norm;
-        }
-
-        /* Step 4: Build K matrix */
-        CMatrix *k_mat = build_k_matrix_with_growth(s, m_vec, p_norm);
-
-        /* Step 5: SVD of K matrix */
-        CMatrix *u_prime, *v_prime;
-        CVector *s_prime;
-        jacobi_svd(k_mat, &u_prime, &v_prime, &s_prime);
-        cmatrix_free(k_mat);
-        cmatrix_free(v_prime);
-
-        /* Step 6: Update U = [U | p_hat] * U' */
-        CMatrix *u_extended = cmatrix_extend_column(u, p_hat);
-        CMatrix *u_new = cmatrix_multiply(u_extended, u_prime);
-        cmatrix_free(u_extended);
-        cmatrix_free(u_prime);
-        cvector_free(p_hat);
-
-        /* Truncate if needed */
-        if (s_prime->size > (size_t)max_rank) {
-            /* Create truncated U (keep first max_rank columns) */
-            CMatrix *u_trunc = cmatrix_alloc(u_new->rows, (size_t)max_rank);
-            for (size_t i = 0; i < u_new->rows; i++) {
-                memcpy(&MAT_AT(u_trunc, i, 0), &MAT_AT(u_new, i, 0),
-                       (size_t)max_rank * sizeof(double));
-            }
-            cmatrix_free(u_new);
-            u_new = u_trunc;
-
-            /* Truncate singular values */
-            CVector *s_trunc = cvector_alloc((size_t)max_rank);
-            memcpy(s_trunc->data, s_prime->data, (size_t)max_rank * sizeof(double));
-            cvector_free(s_prime);
-            s_prime = s_trunc;
-        }
-
-        *u_out = u_new;
-        *s_out = s_prime;
-    } else {
+    if (p_norm <= update->epsilon) {
         /* Vector in span - use simpler update */
         /* For now, just return unchanged (projection handles this) */
-        *u_out = cmatrix_alloc(u->rows, u->cols);
-        memcpy((*u_out)->data, u->data, u->rows * u->cols * sizeof(double));
-        *s_out = cvector_alloc(s->size);
-        memcpy((*s_out)->data, s->data, s->size * sizeof(double));
+        CMatrix *u_copy = cmatrix_alloc(u->rows, u->cols);
+        RTYPEDDATA_DATA(rb_u_new) = u_copy;
+        memcpy(u_copy->data, u->data, u->rows * u->cols * sizeof(double));
+        CVector *s_copy = cvector_alloc(s->size);
+        RTYPEDDATA_DATA(rb_s_new) = s_copy;
+        memcpy(s_copy->data, s->data, s->size * sizeof(double));
+        return rb_ary_new_from_args(2, rb_u_new, rb_s_new);
     }
 
-    cvector_free(p);
-    cvector_free(m_vec);
+    /* New direction found - rank may increase */
+
+    /* Step 3: Normalize residual */
+    update->p_hat = cvector_alloc(m);
+    double inv_p_norm = 1.0 / p_norm;
+    for (size_t i = 0; i < m; i++) {
+        update->p_hat->data[i] = update->p->data[i] * inv_p_norm;
+    }
+
+    /* Step 4: Build K matrix */
+    update->k_mat = build_k_matrix_with_growth(s, update->m_vec, p_norm);
+
+    /* Step 5: SVD of K matrix */
+    jacobi_svd(update->k_mat, &update->u_prime, &update->v_prime, &update->s_prime);
+    release_matrix(&update->k_mat);
+    release_matrix(&update->v_prime);
+
+    /* Step 6: Update U = [U | p_hat] * U' */
+    update->u_extended = cmatrix_extend_column(u, update->p_hat);
+    CMatrix *u_new = cmatrix_multiply(update->u_extended, update->u_prime);
+    RTYPEDDATA_DATA(rb_u_new) = u_new;
+    release_matrix(&update->u_extended);
+    release_matrix(&update->u_prime);
+    release_vector(&update->p_hat);
+
+    CVector *s_new = update->s_prime;
+    RTYPEDDATA_DATA(rb_s_new) = s_new;
+    update->s_prime = NULL;
+
+    /* Truncate if needed */
+    if (s_new->size > (size_t)update->max_rank) {
+        size_t max_rank = (size_t)update->max_rank;
+
+        /* Create truncated U (keep first max_rank columns) */
+        CMatrix *u_trunc = cmatrix_alloc(u_new->rows, max_rank);
+        for (size_t i = 0; i < u_new->rows; i++) {
+            memcpy(&MAT_AT(u_trunc, i, 0), &MAT_AT(u_new, i, 0),
+                   max_rank * sizeof(double));
+        }
+        RTYPEDDATA_DATA(rb_u_new) = u_trunc;
+        cmatrix_free(u_new);
+
+        /* Truncate singular values */
+        CVector *s_trunc = cvector_alloc(max_rank);
+        memcpy(s_trunc->data, s_new->data, max_rank * sizeof(double));
+        RTYPEDDATA_DATA(rb_s_new) = s_trunc;
+        cvector_free(s_new);
+    }
+
+    return rb_ary_new_from_args(2, rb_u_new, rb_s_new);
 }
 
 /* ========== Ruby Wrappers ========== */
@@ -324,28 +353,26 @@ static VALUE rb_cmatrix_batch_project(VALUE self, VALUE rb_vectors)
         return rb_ary_new();
     }
 
-    CVector **raw_vectors = ALLOC_N(CVector *, num_vectors);
     for (long i = 0; i < num_vectors; i++) {
-        VALUE rb_vec = rb_ary_entry(rb_vectors, i);
-        if (!rb_obj_is_kind_of(rb_vec, cClassifierVector)) {
-            xfree(raw_vectors);
+        if (!rb_obj_is_kind_of(rb_ary_entry(rb_vectors, i), cClassifierVector)) {
             rb_raise(rb_eTypeError, "Expected array of Vectors");
         }
-        GET_CVECTOR(rb_vec, raw_vectors[i]);
     }
-
-    CVector **lsi_vectors = ALLOC_N(CVector *, num_vectors);
-    cbatch_project(u, raw_vectors, (size_t)num_vectors, lsi_vectors);
 
     VALUE result = rb_ary_new_capa(num_vectors);
     for (long i = 0; i < num_vectors; i++) {
-        VALUE rb_lsi = TypedData_Wrap_Struct(cClassifierVector, &cvector_type,
-                                              lsi_vectors[i]);
-        rb_ary_push(result, rb_lsi);
-    }
+        CVector *raw;
+        CVector *lsi;
+        GET_CVECTOR(rb_ary_entry(rb_vectors, i), raw);
+        if (raw->size != u->rows) {
+            rb_raise(rb_eArgError,
+                     "Vector %ld size (%ld) must match matrix rows (%ld)",
+                     i, (long)raw->size, (long)u->rows);
+        }
 
-    xfree(raw_vectors);
-    xfree(lsi_vectors);
+        rb_ary_push(result, cvector_wrap_new(cClassifierVector, u->cols, &lsi));
+        cvector_project(u, raw, lsi);
+    }
 
     return result;
 }
@@ -376,18 +403,16 @@ static VALUE rb_cmatrix_incremental_update(VALUE self, VALUE rb_s, VALUE rb_c,
                  c->size, u->rows);
     }
 
-    int max_rank = NUM2INT(rb_max_rank);
-    double epsilon = NUM2DBL(rb_epsilon);
+    IncrementalUpdate update = {
+        .u = u,
+        .s = s,
+        .c = c,
+        .max_rank = NUM2INT(rb_max_rank),
+        .epsilon = NUM2DBL(rb_epsilon),
+    };
 
-    CMatrix *u_new;
-    CVector *s_new;
-
-    incremental_update(u, s, c, max_rank, epsilon, &u_new, &s_new);
-
-    VALUE rb_u_new = TypedData_Wrap_Struct(cClassifierMatrix, &cmatrix_type, u_new);
-    VALUE rb_s_new = TypedData_Wrap_Struct(cClassifierVector, &cvector_type, s_new);
-
-    return rb_ary_new_from_args(2, rb_u_new, rb_s_new);
+    return rb_ensure(incremental_update_body, (VALUE)&update,
+                     incremental_update_release, (VALUE)&update);
 }
 
 void Init_incremental_svd(void)
