@@ -16,7 +16,7 @@ class GemspecTest < Minitest::Test
   def test_gem_has_no_rails_runtime_dependency
     names = gemspec.runtime_dependencies.map(&:name)
 
-    assert_empty names.grep(/rails|active_?record|active_?support/i)
+    assert_empty names.grep(/\A(rail|active|action)/i)
   end
 
   def test_require_classifier_loads_no_rails

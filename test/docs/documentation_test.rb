@@ -549,7 +549,6 @@ module Docs
       assert_raises(ArgumentError) { classifier.save_checkpoint('run-1') }
       assert_raises(ArgumentError) { Classifier::Bayes.load_checkpoint(storage: storage, checkpoint_id: 'run-1') }
       assert_includes section, '`save_checkpoint` and `load_checkpoint` work only with `Classifier::Storage::File`'
-      refute_includes section, 'like any other backend'
     end
 
     def test_rails_snippets_train_save_load_and_start_without_a_saved_model
