@@ -29,12 +29,6 @@ module Classifier
 
         readme 'NEXT_STEPS'
       end
-
-      private
-
-      def migration_version
-        ActiveRecord::Migration.current_version
-      end
     end
   end
 end

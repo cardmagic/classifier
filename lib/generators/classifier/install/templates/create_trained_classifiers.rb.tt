@@ -1,4 +1,4 @@
-class CreateTrainedClassifiers < ActiveRecord::Migration[<%= migration_version %>]
+class CreateTrainedClassifiers < ActiveRecord::Migration[<%= ActiveRecord::Migration.current_version %>]
   def change
     create_table :trained_classifiers do |t|
       t.string :key, null: false

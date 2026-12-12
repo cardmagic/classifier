@@ -1,4 +1,5 @@
 require_relative 'test_helper'
+require 'open3'
 
 class InstallGeneratorTest < Rails::Generators::TestCase
   tests Classifier::Generators::InstallGenerator
@@ -9,8 +10,18 @@ class InstallGeneratorTest < Rails::Generators::TestCase
                       'Classifier::Bayes.load(storage: ClassifierStorage.new(key: "spam")) : ' \
                       'Classifier::Bayes.new("Spam", "Ham")'.freeze
 
-  def test_rails_finds_the_generator_by_name
-    assert_equal Classifier::Generators::InstallGenerator, Rails::Generators.find_by_namespace('classifier:install')
+  DISCOVERY_SCRIPT = <<~RUBY.freeze
+    require 'rails/generators'
+    require 'classifier'
+    abort 'The generator is loaded before the lookup.' if defined?(Classifier::Generators)
+    print Rails::Generators.find_by_namespace('classifier:install')
+  RUBY
+
+  def test_rails_finds_the_generator_by_name_in_a_new_process
+    output, errors, status = Open3.capture3(RbConfig.ruby, '-e', DISCOVERY_SCRIPT)
+
+    assert_predicate status, :success?, errors
+    assert_equal 'Classifier::Generators::InstallGenerator', output
   end
 
   def test_creates_only_the_migration_model_and_storage_class
