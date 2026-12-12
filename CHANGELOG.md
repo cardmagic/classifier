@@ -90,6 +90,13 @@
   `NameError: uninitialized constant Classifier`. The library does not change.
 - Correct the 3.0.0 release date in this changelog from 2026-12-08 to
   2026-12-09, the date of the `v3.0.0` tag and of the RubyGems release.
+- `Classifier::Linalg::Matrix#scaled_rows` on the native backend now
+  converts each row index to an Integer one time, before the bounds check.
+  Before, it called `to_int` two times for an index object that is not an
+  Integer, so an index whose `to_int` gives different answers could pass
+  the bounds check with one answer and select its row with another. Now the
+  first answer is used for both the bounds check and the row. Results and
+  errors for other input do not change.
 
 ## 3.0.0 - 2026-12-09
 
