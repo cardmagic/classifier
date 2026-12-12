@@ -1,4 +1,5 @@
 require_relative '../test_helper'
+require 'rbconfig/sizeof'
 
 class LinalgMemoryReleaseTest < Minitest::Test
   PROC_STATUS = '/proc/self/status'.freeze
@@ -10,6 +11,8 @@ class LinalgMemoryReleaseTest < Minitest::Test
   MEASURED_CALLS = 20_000
   GROWTH_LIMIT_KILOBYTES = 10 * 1024
   STRUCT_GROWTH_LIMIT_KILOBYTES = 1024
+  SIZE_T_BITS = RbConfig::SIZEOF['size_t'] * 8
+  OVERFLOWING_SIZE = 2**(SIZE_T_BITS - 2)
 
   def setup
     skip 'native extension not loaded' unless Classifier::LSI.backend == :native
@@ -90,7 +93,7 @@ class LinalgMemoryReleaseTest < Minitest::Test
 
   def test_vector_alloc_with_an_overflowing_size_releases_memory
     assert_memory_released(calls: 200_000, limit_kilobytes: STRUCT_GROWTH_LIMIT_KILOBYTES) do
-      rescue_error(ArgumentError) { vector.alloc(2**62) }
+      rescue_error(ArgumentError) { vector.alloc(OVERFLOWING_SIZE) }
     end
   end
 

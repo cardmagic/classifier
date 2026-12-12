@@ -37,8 +37,8 @@
   memory until the process ended. For example, 20,000 calls of
   `Vector.alloc([1.0] * 2000 + ["x"])` that raise `TypeError` added about
   320 MB. `Vector.alloc`, `Matrix.alloc`, `Matrix.diag`, `Vector#collect`,
-  `Matrix#batch_project`, and `Matrix#incremental_svd_update` now release
-  their memory when they raise or when the `collect` block leaves with
+  `Matrix#batch_project`, `Matrix#incremental_svd_update`, and
+  `Matrix#SV_decomp` now release their memory when they raise or when the `collect` block leaves with
   `break`. Error classes, messages, and results do not change.
 - Document in `docs/lsi.md` that `Classifier::LSI#classify` returns a
   category when every vote is 0 (text with no known terms, only skip words,
