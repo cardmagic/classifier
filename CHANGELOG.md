@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 3.1.0 - 2026-12-12
+
 - Add `rails generate classifier:install` for Rails 7.2 and later. It creates a
   migration, a `TrainedClassifier` model, and a `ClassifierStorage` class in
   your app, so every process can save and load a trained model from the app's
@@ -94,7 +96,7 @@
   ("Matrix.alloc expects an Array of rows (got Integer for row 1)").
   `Matrix._load` raises when the loaded data is not an Array of rows, and
   `Vector._load` raises when it is not an Array. Before, these calls could
-  crash the Ruby process or raise an unrelated error. Ragged rows still
+  stop the Ruby process or raise an unrelated error. Ragged rows still
   raise `ArgumentError`, and valid input does not change. The pure-Ruby
   backend does not change.
 - Start each of the five README "Quick Start" examples (Bayesian, Logistic
