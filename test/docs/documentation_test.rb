@@ -526,6 +526,44 @@ module Docs
       assert_nil storage.read
     end
 
+    def test_rails_sections_state_the_storage_limits
+      %w[README.md docs/persistence.md].each do |name|
+        section = rails_section(name)&.gsub(/\s+/, ' ')
+
+        refute_nil section, "#{name} has no Rails section"
+        assert_includes section, 'bin/rails generate classifier:install'
+        assert_includes section, 'tested on SQLite only'
+        assert_includes section, 'whole model as JSON'
+        assert_includes section, 'last write wins'
+        assert_includes section, 'no locking'
+        assert_includes section, 'call `reload`'
+      end
+    end
+
+    def test_rails_reference_states_that_checkpoints_need_file_storage
+      section = rails_section('docs/persistence.md').gsub(/\s+/, ' ')
+      storage = keyed_storage_class.new(key: 'spam')
+      classifier = Classifier::Bayes.new('Spam', 'Ham')
+      classifier.storage = storage
+
+      assert_raises(ArgumentError) { classifier.save_checkpoint('run-1') }
+      assert_raises(ArgumentError) { Classifier::Bayes.load_checkpoint(storage: storage, checkpoint_id: 'run-1') }
+      assert_includes section, '`save_checkpoint` and `load_checkpoint` work only with `Classifier::Storage::File`'
+    end
+
+    def test_rails_snippets_train_save_load_and_start_without_a_saved_model
+      %w[README.md docs/persistence.md].each do |name|
+        usage, first_run = rails_section(name).to_s.scan(/```ruby\n(.*?)```/m).flatten
+        sandbox = Module.new
+        sandbox.const_set(:ClassifierStorage, keyed_storage_class)
+
+        refute_nil first_run, "#{name} has no first-run example"
+        assert_equal ['Spam', 0], [sandbox.module_eval(first_run, name).categories.first, sandbox::ClassifierStorage.count]
+        assert_equal 'Spam', sandbox.module_eval(usage, name)
+        assert_equal 'Spam', sandbox.module_eval(first_run, name).classify('cheap pills')
+      end
+    end
+
     def test_reload_raises_when_dirty_and_reload_bang_discards
       storage = Classifier::Storage::Memory.new
       classifier = Classifier::Bayes.new(:spam, :ham)
@@ -844,6 +882,25 @@ module Docs
         'Java is a compiled language used for enterprise backend systems',
         'Rust provides memory safety without a garbage collector runtime'
       ]
+    end
+
+    def rails_section(name)
+      File.read(File.expand_path("../../#{name}", __dir__))[/^\#{2,} Rails\n(.*?)(?=^\#{2,} |\z)/m, 1]
+    end
+
+    def keyed_storage_class
+      rows = {}
+      Class.new(Classifier::Storage::Base) do
+        define_singleton_method(:count) { rows.size }
+        define_method(:initialize) do |key:|
+          super()
+          @key = key
+        end
+        define_method(:write) { |data| rows[@key] = data }
+        define_method(:read) { rows[@key] }
+        define_method(:delete) { rows.delete(@key) }
+        define_method(:exists?) { rows.key?(@key) }
+      end
     end
 
     def corpus_paths
