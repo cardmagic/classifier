@@ -83,6 +83,13 @@
   crash the Ruby process or raise an unrelated error. Ragged rows still
   raise `ArgumentError`, and valid input does not change. The pure-Ruby
   backend does not change.
+- Start each of the five README "Quick Start" examples (Bayesian, Logistic
+  Regression, LSI, k-Nearest Neighbors, and TF-IDF) with
+  `require "classifier"`. Each example now runs as written when you copy it
+  into a Ruby file. Before, each example stopped with
+  `NameError: uninitialized constant Classifier`. The library does not change.
+- Correct the 3.0.0 release date in this changelog from 2026-12-08 to
+  2026-12-09, the date of the `v3.0.0` tag and of the RubyGems release.
 - `Classifier::Linalg::Matrix#scaled_rows` on the native backend now
   converts each row index to an Integer one time, before the bounds check.
   Before, it called `to_int` two times for an index object that is not an
@@ -91,7 +98,7 @@
   first answer is used for both the bounds check and the row. Results and
   errors for other input do not change.
 
-## 3.0.0 - 2026-12-08
+## 3.0.0 - 2026-12-09
 
 - **Breaking:** requires Ruby 3.3+ (drops 3.2). The gem no longer installs
   on Ruby 3.2. Callers still on 3.2 should upgrade Ruby, or stay on
