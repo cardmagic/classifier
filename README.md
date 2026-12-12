@@ -162,6 +162,8 @@ This gives you:
 ### Bayesian
 
 ```ruby
+require "classifier"
+
 classifier = Classifier::Bayes.new(:spam, :ham)
 classifier.train(spam: "Buy viagra cheap pills now")
 classifier.train(spam: "You won million dollars prize")
@@ -173,6 +175,8 @@ classifier.classify("Cheap pills!")  # => "Spam"
 ### Logistic Regression
 
 ```ruby
+require "classifier"
+
 classifier = Classifier::LogisticRegression.new(:positive, :negative)
 classifier.train(positive: "love amazing great wonderful")
 classifier.train(negative: "hate terrible awful bad")
@@ -184,6 +188,8 @@ classifier.classify("I love it!")  # => "Positive"
 ### LSI (Latent Semantic Indexing)
 
 ```ruby
+require "classifier"
+
 lsi = Classifier::LSI.new
 lsi.add(dog: "dog puppy canine bark fetch", cat: "cat kitten feline meow purr")
 lsi.classify("My puppy barks")  # => "dog"
@@ -193,6 +199,8 @@ lsi.classify("My puppy barks")  # => "dog"
 ### k-Nearest Neighbors
 
 ```ruby
+require "classifier"
+
 knn = Classifier::KNN.new(k: 3)
 %w[laptop coding software developer programming].each { |w| knn.add(tech: w) }
 %w[football basketball soccer goal team].each { |w| knn.add(sports: w) }
@@ -203,6 +211,8 @@ knn.classify("programming code")  # => "tech"
 ### TF-IDF
 
 ```ruby
+require "classifier"
+
 tfidf = Classifier::TFIDF.new
 tfidf.fit(["Ruby is great", "Python is great", "Ruby on Rails"])
 tfidf.transform("Ruby programming")  # => {rubi: 1.0}
