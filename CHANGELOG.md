@@ -21,6 +21,11 @@
   threads no longer leave `auto_rebuild` switched off. The index is rebuilt
   once, when the last batch finishes, also when an item is removed during the
   batch.
+- Transposing, multiplying or taking the SVD of a native matrix with no rows
+  or no columns now returns at once, however long its other side is. Before, a
+  build without `-O3` (such as `rake coverage:compile`) counted through every
+  row: about 5 seconds for 2**32 rows, and no end in sight for 2**61. The
+  `-O3` build that ships was not affected.
 
 ## 3.2.0 - 2026-12-13
 
