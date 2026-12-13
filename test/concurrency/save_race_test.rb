@@ -153,4 +153,53 @@ class SaveRaceTest < Minitest::Test
 
     assert_predicate knn, :dirty?, 'a removal that finished after the save was marked saved'
   end
+
+  def test_knn_reload_in_the_middle_of_an_add_is_refused
+    knn = Classifier::KNN.new
+    knn.add(spam: 'first document')
+    knn.storage = Classifier::Storage::Memory.new
+    knn.save
+    reload_error = nil
+    lsi = knn.instance_variable_get(:@lsi)
+    lsi.singleton_class.prepend(Module.new do
+      define_method(:add) do |**items|
+        knn.save
+        begin
+          knn.reload
+        rescue StandardError => e
+          reload_error = e
+        end
+        super(**items)
+      end
+    end)
+
+    knn.add(ham: 'second document')
+
+    assert_kind_of Classifier::UnsavedChangesError, reload_error, 'reload ran while an add was unfinished'
+    assert_includes knn.items, 'second document'
+  end
+
+  def test_knn_reload_in_the_middle_of_a_remove_is_refused
+    knn = Classifier::KNN.new
+    knn.add(spam: 'first document', ham: 'second document')
+    knn.storage = Classifier::Storage::Memory.new
+    knn.save
+    reload_error = nil
+    lsi = knn.instance_variable_get(:@lsi)
+    lsi.singleton_class.prepend(Module.new do
+      define_method(:remove_item) do |item|
+        begin
+          knn.reload
+        rescue StandardError => e
+          reload_error = e
+        end
+        super(item)
+      end
+    end)
+
+    knn.remove_item('second document')
+
+    assert_kind_of Classifier::UnsavedChangesError, reload_error, 'reload ran while a removal was unfinished'
+    refute_includes knn.items, 'second document'
+  end
 end

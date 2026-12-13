@@ -26,6 +26,7 @@ module Classifier
     # @rbs @weighted: bool
     # @rbs @lsi: LSI
     # @rbs @dirty: bool
+    # @rbs @changes_in_flight: Integer?
     # @rbs @storage: Storage::Base?
 
     attr_reader :k
@@ -59,11 +60,7 @@ module Classifier
     #
     # @rbs (**untyped items) -> void
     def add(**items)
-      @lsi.add(**items)
-    ensure
-      # Marked after the LSI change lands, so a save that runs in between
-      # cannot mark this add as saved.
-      synchronize { @dirty = true }
+      changing { @lsi.add(**items) }
     end
 
     alias train add
@@ -103,9 +100,7 @@ module Classifier
 
     # @rbs (String) -> void
     def remove_item(item)
-      @lsi.remove_item(item)
-    ensure
-      synchronize { @dirty = true }
+      changing { @lsi.remove_item(item) }
     end
 
     # @rbs () -> Array[untyped]
@@ -225,7 +220,7 @@ module Classifier
 
     # @rbs () -> bool
     def dirty?
-      @dirty || saving?
+      @dirty || saving? || @changes_in_flight.to_i.positive?
     end
 
     # Loads a classifier from configured storage.
@@ -288,9 +283,7 @@ module Classifier
     # @rbs (?(String | Symbol | nil), ?IO?, ?batch_size: Integer, **IO) { (Streaming::Progress) -> void } -> void
     def train_from_stream(category = nil, io = nil, batch_size: Streaming::DEFAULT_BATCH_SIZE, **categories, &)
       # @type var categories: untyped
-      @lsi.train_from_stream(category, io, batch_size: batch_size, **categories, &)
-    ensure
-      synchronize { @dirty = true }
+      changing { @lsi.train_from_stream(category, io, batch_size: batch_size, **categories, &) }
     end
 
     # Adds items in batches.
@@ -304,9 +297,7 @@ module Classifier
     # @rbs (?(String | Symbol)?, ?Array[String]?, ?batch_size: Integer, **Array[String]) { (Streaming::Progress) -> void } -> void
     def train_batch(category = nil, documents = nil, batch_size: Streaming::DEFAULT_BATCH_SIZE, **categories, &)
       # @type var categories: Hash[Symbol, Array[String]]
-      @lsi.train_batch(category, documents, batch_size: batch_size, **categories, &) # steep:ignore
-    ensure
-      synchronize { @dirty = true }
+      changing { @lsi.train_batch(category, documents, batch_size: batch_size, **categories, &) } # steep:ignore
     end
 
     # @rbs!
@@ -314,6 +305,21 @@ module Classifier
     alias add_batch train_batch
 
     private
+
+    # Runs a change to the inner LSI index. The model counts as unsaved for
+    # the whole change, so #reload cannot swap the index out from under it,
+    # and is marked dirty when it ends, so a save that ran in the middle
+    # cannot mark the change as saved.
+    # @rbs [T] () { () -> T } -> T
+    def changing
+      synchronize { @changes_in_flight = @changes_in_flight.to_i + 1 }
+      yield
+    ensure
+      synchronize do
+        @changes_in_flight = @changes_in_flight.to_i - 1
+        @dirty = true
+      end
+    end
 
     # @rbs (String) -> Array[Hash[Symbol, untyped]]
     def find_neighbors(text)
