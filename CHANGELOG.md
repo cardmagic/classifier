@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 3.2.0 - 2026-12-13
+
 - Classifier no longer depends on the fast-stemmer gem. Its Porter stemmer is
   now part of classifier's own C extension, with a pure-Ruby copy used when the
   extension is not compiled. Stems are the same as before, so trained and saved
