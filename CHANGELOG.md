@@ -6,6 +6,11 @@
   `ArgumentError: No such category` when another thread removes the category
   between batches. Before, training crashed with `NoMethodError` and left a
   count behind for the removed category, which skewed later classifications.
+- Transposing, multiplying or taking the SVD of a native matrix with no rows
+  or no columns now returns at once, however long its other side is. Before, a
+  build without `-O3` (such as `rake coverage:compile`) counted through every
+  row: about 5 seconds for 2**32 rows, and no end in sight for 2**61. The
+  `-O3` build that ships was not affected.
 
 ## 3.2.0 - 2026-12-13
 
