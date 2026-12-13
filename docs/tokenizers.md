@@ -59,6 +59,7 @@ can start from it and change one setting:
 | `min_word_length` | `Classifier.config.min_word_length` at construction | Drop words shorter than this |
 | `stopwords` | `true` | Drop the stop words in `CORPUS_SKIP_WORDS`. `false` keeps them |
 | `symbols` | `false` | Also keep runs of punctuation as terms, as `String#word_hash` does |
+| `stemmer` | `:porter` | `:porter2` stems with Porter2, the Snowball English stemmer, instead of Porter |
 
 `Classifier::Tokenizer::NGram` joins adjacent terms of a base tokenizer with
 `_`, the joiner TF-IDF's `ngram_range` uses. `range: [1, 2]` gives the single
@@ -66,6 +67,29 @@ words followed by the pairs. The base defaults to `Default.new`.
 
 Both are frozen once built, so one instance can be shared between models and
 threads.
+
+## Porter2 stemming
+
+Porter2 (the [Snowball English stemmer](https://snowballstem.org/algorithms/english/stemmer.html))
+is a later revision of Porter's algorithm. It keeps more words whole, such as
+"generously", which Porter cuts to "gener":
+
+```ruby
+Classifier::Tokenizer::Default.new.tokenize("generously fairly")
+# => ["gener", "fairli"]
+Classifier::Tokenizer::Default.new(stemmer: :porter2).tokenize("generously fairly")
+# => ["generous", "fair"]
+
+classifier = Classifier::Bayes.new(:spam, :ham, tokenizer: Classifier::Tokenizer::Default.new(stemmer: :porter2))
+```
+
+The two stemmers give different terms, so a model keeps the stemmer it was
+trained with. To switch a trained model to Porter2, train a new model with the
+Porter2 tokenizer on the same data. A saved model stores the stemmer with its
+tokenizer and uses it again when loaded.
+
+`Classifier::Stemmer.porter(word)` and `Classifier::Stemmer.porter2(word)`
+stem one word. `String#stem` is Porter.
 
 ## N-grams
 

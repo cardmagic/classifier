@@ -16,6 +16,7 @@ gemfiles/*.lock
 *.gcno
 tmp/
 lib/classifier/classifier_ext.*
+lib/classifier/stemmer_ext.*
 Makefile
 mkmf.log
 

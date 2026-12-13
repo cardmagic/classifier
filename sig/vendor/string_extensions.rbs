@@ -1,6 +1,5 @@
-# Type stubs for fast-stemmer gem and classifier extensions
+# Type stubs for lib/classifier/extensions/string.rb, which rbs-inline does not read
 class String
-  def stem: () -> String
   def prepare_category_name: () -> Symbol
 end
 

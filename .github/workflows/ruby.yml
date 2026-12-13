@@ -46,6 +46,28 @@ jobs:
     - name: Run tests
       run: bundle exec rake test
 
+  # The test job runs without compiling, so it tests the pure-Ruby stemmers.
+  # This one compiles the stemmer's C extension and runs the stemmer tests on it.
+  stemmer-native:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        ruby-version: ['3.3', '4.0']
+
+    steps:
+    - uses: actions/checkout@v7
+    - name: Set up Ruby
+      uses: ruby/setup-ruby@v1
+      with:
+        ruby-version: ${{ matrix.ruby-version }}
+        bundler-cache: true
+    - name: Compile the stemmer extension
+      run: bundle exec rake compile:stemmer_ext
+    - name: Check that the C stemmer is loaded
+      run: bundle exec ruby -Ilib -rclassifier -e 'abort "C stemmer not loaded" unless Classifier::Stemmer.backend == :native'
+    - name: Run the stemmer and tokenizer tests
+      run: bundle exec ruby -Ilib -Itest -e 'ARGV.each { |f| require File.expand_path(f) }' test/stemmer/stemmer_test.rb test/tokenizer/tokenizer_test.rb test/tokenizer/default_fixtures_test.rb
+
   rails:
     runs-on: ubuntu-latest
     strategy:

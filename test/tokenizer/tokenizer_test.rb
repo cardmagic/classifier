@@ -439,6 +439,42 @@ class TokenizerTest < Minitest::Test
     assert_raises(ArgumentError) { Classifier::Tokenizer::Default.new(min_word_length: '3') }
   end
 
+  def test_default_stemmer_option
+    porter2 = Classifier::Tokenizer::Default.new(stemmer: :porter2)
+
+    assert_equal :porter, Classifier::Tokenizer::Default.new.stemmer
+    assert_equal :porter2, porter2.stemmer
+    assert_equal :porter2, Classifier::Tokenizer::Default.new(stemmer: 'porter2').stemmer
+    assert_equal %w[gener fairli], Classifier::Tokenizer::Default.new.tokenize('Generously, fairly')
+    assert_equal %w[generous fair], porter2.tokenize('Generously, fairly')
+    assert_equal({ 'min_word_length' => 3, 'symbols' => false, 'stopwords' => true, 'stemmer' => 'porter2' },
+                 porter2.config)
+    error = assert_raises(ArgumentError) { Classifier::Tokenizer::Default.new(stemmer: :snowball) }
+    assert_match(/stemmer must be one of \[:porter, :porter2\]/, error.message)
+  end
+
+  def test_porter2_tokenizer_round_trips
+    tokenizer = Classifier::Tokenizer::Default.new(stemmer: :porter2, stopwords: false)
+    from_json = Classifier::Tokenizer.load(JSON.parse(JSON.generate(Classifier::Tokenizer.dump(tokenizer))))
+    from_marshal = Marshal.load(Marshal.dump(tokenizer))
+
+    [from_json, from_marshal].each do |copy|
+      assert_equal tokenizer.config, copy.config
+      assert_equal tokenizer.tokenize('The generously fair games'), copy.tokenize('The generously fair games')
+    end
+  end
+
+  def test_model_with_porter2_tokenizer_saves_and_loads
+    tokenizer = Classifier::Tokenizer::Default.new(stemmer: :porter2)
+    model = Classifier::Bayes.new(:kind, :mean, tokenizer: tokenizer)
+    model.train(kind: ['Generously helping people', 'A generous gift'], mean: ['Cruelly mocking people', 'A cruel joke'])
+    loaded = Classifier::Bayes.from_json(model.to_json)
+
+    assert_equal :porter2, loaded.tokenizer.stemmer
+    assert_equal model.classifications('generously'), loaded.classifications('generously')
+    assert_equal 'Kind', loaded.classify('generously')
+  end
+
   def test_ngram_terms
     tokenizer = Classifier::Tokenizer::NGram.new(range: [1, 2], base: Classifier::Tokenizer::Default.new(stopwords: false))
 

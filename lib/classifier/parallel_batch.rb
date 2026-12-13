@@ -9,7 +9,7 @@ module Classifier
   # - +:full+ (Ruby 4.0 and newer only): the tokenizer is Ractor-shareable and
   #   passes a one-document probe, so workers tokenize and score.
   # - +:hybrid+: the calling Ractor tokenizes every text (the built-in
-  #   fast-stemmer pipeline only works there) and workers score the terms.
+  #   stemming pipeline only works there) and workers score the terms.
   #   This is the only parallel mode on Ruby 3.3 and 3.4, where the batch
   #   never runs a tokenizer, a probe, or any Regexp outside the main Ractor:
   #   Regexp matching in a non-main Ractor crashed Ruby 3.3 and 3.4 in about
