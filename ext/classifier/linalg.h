@@ -30,6 +30,7 @@ extern VALUE mClassifierLinalg;
 
 size_t linalg_non_negative_size(VALUE value, const char *negative_message);
 double *linalg_allocate_zeroed_doubles(size_t count, void *owner);
+NORETURN(void linalg_raise_uninitialized(VALUE obj));
 
 /* Vector functions */
 void Init_vector(void);
@@ -67,8 +68,18 @@ extern const rb_data_type_t cvector_type;
 extern const rb_data_type_t cmatrix_type;
 
 /* Helper macros */
-#define GET_CVECTOR(obj, ptr) TypedData_Get_Struct(obj, CVector, &cvector_type, ptr)
-#define GET_CMATRIX(obj, ptr) TypedData_Get_Struct(obj, CMatrix, &cmatrix_type, ptr)
+/*
+ * A wrapper whose allocation failed has no CVector or CMatrix, but Ruby code
+ * can still reach it through ObjectSpace. Raise instead of reading through NULL.
+ */
+#define GET_CVECTOR(obj, ptr) do { \
+    TypedData_Get_Struct(obj, CVector, &cvector_type, ptr); \
+    if (!(ptr)) linalg_raise_uninitialized(obj); \
+} while (0)
+#define GET_CMATRIX(obj, ptr) do { \
+    TypedData_Get_Struct(obj, CMatrix, &cmatrix_type, ptr); \
+    if (!(ptr)) linalg_raise_uninitialized(obj); \
+} while (0)
 
 /* Matrix element access (row-major) */
 #define MAT_AT(m, i, j) ((m)->data[(i) * (m)->cols + (j)])

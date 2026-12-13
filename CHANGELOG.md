@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Fix two crashes in the native backend. `Classifier::Linalg::Matrix#*` now
+  raises `ArgumentError` ("Matrix dimensions are too large: R x C") when the
+  result would have more elements than fit in memory, for example
+  `Matrix.zeros(2**32, 0) * Matrix.zeros(0, 2**32)`. Before, it wrote past the
+  end of the result's buffer and crashed the process. A
+  `Classifier::Linalg::Vector` or `Classifier::Linalg::Matrix` left behind by
+  a failed allocation (still reachable through `ObjectSpace`) now raises
+  `TypeError` ("uninitialized Classifier::Linalg::Vector") when you call a
+  method on it, instead of crashing the process.
+
 ## 3.1.0 - 2026-12-12
 
 - Add `rails generate classifier:install` for Rails 7.2 and later. It creates a

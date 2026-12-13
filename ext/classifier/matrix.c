@@ -18,6 +18,12 @@ const rb_data_type_t cmatrix_type = {
 /* Allocate a new CMatrix */
 CMatrix *cmatrix_alloc(size_t rows, size_t cols)
 {
+    if (cols != 0 && rows > SIZE_MAX / cols) {
+        rb_raise(rb_eArgError,
+                 "Matrix dimensions are too large: %"PRIuSIZE" x %"PRIuSIZE,
+                 rows, cols);
+    }
+
     CMatrix *m = ALLOC(CMatrix);
     m->rows = rows;
     m->cols = cols;
