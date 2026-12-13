@@ -322,11 +322,8 @@ static void step_1b(porter2 *z)
     size_t d;
     if (r < 0) return;
     start = z->len - (int)strlen(rules[r].suffix);
-    if (rules[r].replacement) {
-        if (start >= z->p1) replace_end(z, start, rules[r].replacement);
-        return;
-    }
-    if (!vowel_before(z, start)) return;
+    if (rules[r].replacement && start >= z->p1) replace_end(z, start, rules[r].replacement);
+    if (rules[r].replacement || !vowel_before(z, start)) return;
     z->len = start;
 
     if (ends_with(z, "at") || ends_with(z, "bl") || ends_with(z, "iz")) {
@@ -373,10 +370,10 @@ static void step_2(porter2 *z)
     if (start < z->p1) return;
     if (rules[r].replacement) {
         replace_end(z, start, rules[r].replacement);
-    } else if (strcmp(rules[r].suffix, "ogi") == 0) {
-        if (start > 0 && z->b[start - 1] == 'l') replace_end(z, start, "og");
-    } else { /* li */
-        if (start > 0 && is_valid_li(z->b[start - 1])) z->len = start;
+    } else if (strcmp(rules[r].suffix, "ogi") == 0 && start > 0 && z->b[start - 1] == 'l') {
+        replace_end(z, start, "og");
+    } else if (strcmp(rules[r].suffix, "li") == 0 && start > 0 && is_valid_li(z->b[start - 1])) {
+        z->len = start;
     }
 }
 
@@ -424,10 +421,10 @@ static void step_5(porter2 *z)
     int start;
     if (z->len < 1) return;
     start = z->len - 1;
-    if (z->b[start] == 'e') {
-        if (start >= z->p2 || (start >= z->p1 && !short_syllable(z, start))) z->len = start;
-    } else if (z->b[start] == 'l') {
-        if (start >= z->p2 && start > 0 && z->b[start - 1] == 'l') z->len = start;
+    if (z->b[start] == 'e' && (start >= z->p2 || (start >= z->p1 && !short_syllable(z, start)))) {
+        z->len = start;
+    } else if (z->b[start] == 'l' && start >= z->p2 && start > 0 && z->b[start - 1] == 'l') {
+        z->len = start;
     }
 }
 

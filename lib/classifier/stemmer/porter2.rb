@@ -53,6 +53,7 @@ module Classifier
       VOWELS = 'aeiouy'.bytes.freeze #: Array[Integer]
       V_WXY = 'aeiouywxY'.bytes.freeze #: Array[Integer]
       VALID_LI = 'cdeghkmnrt'.bytes.freeze #: Array[Integer]
+      L_BYTE = 'l'.bytes.freeze #: Array[Integer]
 
       class << self
         # Returns the stem of +word+: its bytes up to the first NUL, stemmed,
@@ -254,13 +255,17 @@ module Classifier
           suffix = longest(STEP1B) or return
           start = @b.bytesize - suffix.bytesize
           replacement = STEP1B[suffix]
-          if replacement
-            replace_end(start, replacement) if start >= @p1
-            return
-          end
-          return unless vowel_before?(start)
+          replace_end(start, replacement) if replacement && start >= @p1
+          return if replacement || !vowel_before?(start)
 
           truncate(start)
+          step1b_ending
+        end
+
+        # After step1b removes a suffix: undouble a final double consonant, or
+        # add an e after at/bl/iz or a short word.
+        # @rbs () -> void
+        def step1b_ending
           if @b.end_with?(*DOUBLES)
             truncate(@b.bytesize - 1)
           elsif @b.end_with?('at', 'bl', 'iz') || (@b.bytesize == @p1 && short_syllable?(@b.bytesize))
@@ -288,9 +293,9 @@ module Classifier
           replacement = STEP2[suffix]
           if replacement
             replace_end(start, replacement)
-          elsif suffix == 'ogi'
-            replace_end(start, 'og') if start.positive? && byte(start - 1) == 'l'.ord
-          elsif start.positive? && VALID_LI.include?(byte(start - 1))
+          elsif suffix == 'ogi' && preceded_by?(start, L_BYTE)
+            replace_end(start, 'og')
+          elsif suffix == 'li' && preceded_by?(start, VALID_LI)
             truncate(start)
           end
         end
@@ -324,11 +329,22 @@ module Classifier
           start = @b.bytesize - 1
           return if start.negative?
 
+          truncate(start) if step5_delete?(start)
+        end
+
+        # @rbs (Integer, Array[Integer]) -> bool
+        def preceded_by?(pos, bytes)
+          pos.positive? && bytes.include?(byte(pos - 1))
+        end
+
+        # A final e goes in R2, or in R1 when it doesn't end a short syllable;
+        # a final l goes in R2 after another l.
+        # @rbs (Integer) -> bool
+        def step5_delete?(start)
           case byte(start)
-          when 'e'.ord
-            truncate(start) if start >= @p2 || (start >= @p1 && !short_syllable?(start))
-          when 'l'.ord
-            truncate(start) if start >= @p2 && start.positive? && byte(start - 1) == 'l'.ord
+          when 'e'.ord then start >= @p2 || (start >= @p1 && !short_syllable?(start))
+          when 'l'.ord then start >= @p2 && preceded_by?(start, L_BYTE)
+          else false
           end
         end
 
