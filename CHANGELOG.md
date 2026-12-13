@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 3.2.1 - 2026-12-13
+
 - `Bayes#train_batch` and `Bayes#train_from_stream` now stop with
   `ArgumentError: No such category` when another thread removes the category
   between batches. Before, training crashed with `NoMethodError` and left a
