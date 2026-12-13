@@ -59,8 +59,11 @@ module Classifier
     #
     # @rbs (**untyped items) -> void
     def add(**items)
-      synchronize { @dirty = true }
       @lsi.add(**items)
+    ensure
+      # Marked after the LSI change lands, so a save that runs in between
+      # cannot mark this add as saved.
+      synchronize { @dirty = true }
     end
 
     alias train add
@@ -100,8 +103,9 @@ module Classifier
 
     # @rbs (String) -> void
     def remove_item(item)
-      synchronize { @dirty = true }
       @lsi.remove_item(item)
+    ensure
+      synchronize { @dirty = true }
     end
 
     # @rbs () -> Array[untyped]
@@ -196,7 +200,7 @@ module Classifier
     # @rbs () -> self
     def reload
       raise ArgumentError, 'No storage configured' unless storage
-      raise UnsavedChangesError, 'Unsaved changes would be lost. Call save first or use reload!' if @dirty
+      raise UnsavedChangesError, 'Unsaved changes would be lost. Call save first or use reload!' if dirty?
 
       data = storage.read
       raise StorageError, 'No saved state found' unless data
@@ -221,7 +225,7 @@ module Classifier
 
     # @rbs () -> bool
     def dirty?
-      @dirty
+      @dirty || saving?
     end
 
     # Loads a classifier from configured storage.
@@ -285,6 +289,7 @@ module Classifier
     def train_from_stream(category = nil, io = nil, batch_size: Streaming::DEFAULT_BATCH_SIZE, **categories, &)
       # @type var categories: untyped
       @lsi.train_from_stream(category, io, batch_size: batch_size, **categories, &)
+    ensure
       synchronize { @dirty = true }
     end
 
@@ -300,6 +305,7 @@ module Classifier
     def train_batch(category = nil, documents = nil, batch_size: Streaming::DEFAULT_BATCH_SIZE, **categories, &)
       # @type var categories: Hash[Symbol, Array[String]]
       @lsi.train_batch(category, documents, batch_size: batch_size, **categories, &) # steep:ignore
+    ensure
       synchronize { @dirty = true }
     end
 

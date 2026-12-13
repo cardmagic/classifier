@@ -55,4 +55,23 @@ class LSIBatchOverlapTest < Minitest::Test
     assert lsi.auto_rebuild, 'auto_rebuild was left off after overlapping streams'
     refute_predicate lsi, :needs_rebuild?
   end
+
+  def test_removing_an_item_during_a_batch_waits_for_the_batch_rebuild
+    lsi = Classifier::LSI.new(auto_rebuild: true)
+    lsi.add(Dog: 'dogs are loyal friends', Cat: 'cats nap in the sun')
+    rebuilds = 0
+    lsi.singleton_class.prepend(Module.new do
+      define_method(:build_index) do |*args, **kwargs|
+        rebuilds += 1
+        super(*args, **kwargs)
+      end
+    end)
+
+    lsi.add_batch(batch_size: 1, Bird: ['birds sing at dawn', 'parrots talk']) do |progress|
+      lsi.remove_item('cats nap in the sun') if progress.current_batch == 1
+    end
+
+    assert_equal 1, rebuilds, 'a removal during the batch rebuilt the index before the batch ended'
+    refute_predicate lsi, :needs_rebuild?
+  end
 end

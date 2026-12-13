@@ -312,7 +312,7 @@ module Classifier
         @dirty = true
         true
       end
-      build_index if removed && @auto_rebuild
+      build_index if removed && @auto_rebuild && !batching?
     end
 
     # Returns an array of items that are indexed.
@@ -637,7 +637,7 @@ module Classifier
     # @rbs () -> self
     def reload
       raise ArgumentError, 'No storage configured' unless storage
-      raise UnsavedChangesError, 'Unsaved changes would be lost. Call save first or use reload!' if @dirty
+      raise UnsavedChangesError, 'Unsaved changes would be lost. Call save first or use reload!' if dirty?
 
       data = storage.read
       raise StorageError, 'No saved state found' unless data
@@ -665,7 +665,7 @@ module Classifier
     #
     # @rbs () -> bool
     def dirty?
-      @dirty
+      @dirty || saving?
     end
 
     # Loads an LSI index from the configured storage.

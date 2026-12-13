@@ -10,13 +10,17 @@
   no longer mark the model saved when training lands while the write is
   running. Before, that training was left out of the saved file but the model
   reported `dirty? == false`, so `reload` threw it away without warning. A
-  write that raises now leaves the model unsaved as well.
+  write that raises now leaves the model unsaved as well. Two saves of one
+  model from different threads now run one after the other, so an older
+  snapshot can no longer overwrite a newer one, and `reload` refuses while a
+  save is still writing.
 - `to_json` and `as_json` on those classes now take the model's lock. Before,
   saving a `Bayes` model while another thread trained it could raise
   "can't add a new key into hash during iteration" in the training thread.
 - Overlapping `LSI#add_batch` and `LSI#train_from_stream` calls from two
   threads no longer leave `auto_rebuild` switched off. The index is rebuilt
-  once, when the last batch finishes.
+  once, when the last batch finishes, also when an item is removed during the
+  batch.
 
 ## 3.2.0 - 2026-12-13
 

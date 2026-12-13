@@ -6,6 +6,8 @@ class SaveRaceTest < Minitest::Test
   # A storage that runs a block in the middle of each write, the way a second
   # thread can train while a slow store (a file, Redis, S3) is being written.
   class MidWriteStorage < Classifier::Storage::Memory
+    attr_writer :during_write
+
     def initialize(&during_write)
       super()
       @during_write = during_write
@@ -72,5 +74,83 @@ class SaveRaceTest < Minitest::Test
 
       assert_includes reader.value, 'document'
     end
+
+    define_method("test_#{name}_reload_during_a_save_is_refused") do
+      classifier = build.call
+      train(classifier, 'first document')
+      storage = MidWriteStorage.new
+      classifier.storage = storage
+      classifier.save
+      train(classifier, 'second document')
+      reload_error = nil
+      storage.during_write = lambda do
+        classifier.reload
+      rescue StandardError => e
+        reload_error = e
+      end
+
+      classifier.save
+
+      assert_kind_of Classifier::UnsavedChangesError, reload_error,
+                     'reload ran while a save was still writing'
+      assert_includes storage.read, 'second'
+    end
+
+    define_method("test_#{name}_an_older_save_never_lands_after_a_newer_one") do
+      classifier = build.call
+      train(classifier, 'first document')
+      in_write = Queue.new
+      finish_write = Queue.new
+      storage = MidWriteStorage.new do
+        in_write << true
+        finish_write.pop
+      end
+      classifier.storage = storage
+
+      older = Thread.new { classifier.save }
+      in_write.pop
+      train(classifier, 'second document')
+      newer = Thread.new { classifier.save }
+      Thread.pass while newer.alive? && newer.status != 'sleep'
+      finish_write << true
+      [older, newer].each(&:join)
+
+      assert_includes storage.read, 'second', 'the older snapshot was written last'
+      refute_predicate classifier, :dirty?
+    end
+  end
+
+  def test_knn_save_in_the_middle_of_an_add_leaves_it_unsaved
+    knn = Classifier::KNN.new
+    knn.add(spam: 'first document')
+    knn.storage = Classifier::Storage::Memory.new
+    lsi = knn.instance_variable_get(:@lsi)
+    lsi.singleton_class.prepend(Module.new do
+      define_method(:add) do |**items|
+        knn.save
+        super(**items)
+      end
+    end)
+
+    knn.add(spam: 'second document')
+
+    assert_predicate knn, :dirty?, 'an add that finished after the save was marked saved'
+  end
+
+  def test_knn_save_in_the_middle_of_a_remove_leaves_it_unsaved
+    knn = Classifier::KNN.new
+    knn.add(spam: 'first document', ham: 'second document')
+    knn.storage = Classifier::Storage::Memory.new
+    lsi = knn.instance_variable_get(:@lsi)
+    lsi.singleton_class.prepend(Module.new do
+      define_method(:remove_item) do |item|
+        knn.save
+        super(item)
+      end
+    end)
+
+    knn.remove_item('second document')
+
+    assert_predicate knn, :dirty?, 'a removal that finished after the save was marked saved'
   end
 end
