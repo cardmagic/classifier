@@ -6,6 +6,17 @@
   `ArgumentError: No such category` when another thread removes the category
   between batches. Before, training crashed with `NoMethodError` and left a
   count behind for the removed category, which skewed later classifications.
+- `save` and `save_to_file` on `Bayes`, `LogisticRegression`, `LSI` and `KNN`
+  no longer mark the model saved when training lands while the write is
+  running. Before, that training was left out of the saved file but the model
+  reported `dirty? == false`, so `reload` threw it away without warning. A
+  write that raises now leaves the model unsaved as well.
+- `to_json` and `as_json` on those classes now take the model's lock. Before,
+  saving a `Bayes` model while another thread trained it could raise
+  "can't add a new key into hash during iteration" in the training thread.
+- Overlapping `LSI#add_batch` and `LSI#train_from_stream` calls from two
+  threads no longer leave `auto_rebuild` switched off. The index is rebuilt
+  once, when the last batch finishes.
 
 ## 3.2.0 - 2026-12-13
 

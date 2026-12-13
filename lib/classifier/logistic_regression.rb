@@ -20,6 +20,7 @@ module Classifier
   #
   class LogisticRegression # rubocop:disable Metrics/ClassLength
     include Mutex_m
+    include LockedSave
     include Streaming
 
     # @rbs @categories: Array[Symbol]
@@ -347,6 +348,12 @@ module Classifier
     #
     # @rbs (?untyped) -> Hash[Symbol, untyped]
     def as_json(_options = nil)
+      synchronize { as_json_unlocked }
+    end
+
+    # The hash #as_json returns, built without taking the lock.
+    # @rbs () -> Hash[Symbol, untyped]
+    def as_json_unlocked
       {
         version: 1,
         type: 'logistic_regression',
@@ -364,6 +371,7 @@ module Classifier
         feature_scaling: @feature_scaling.to_s
       }.tap { |data| data[:tokenizer] = Tokenizer.dump(@tokenizer) if @tokenizer }
     end
+    private :as_json_unlocked
 
     # Serializes the classifier state to a JSON string.
     #
@@ -391,17 +399,14 @@ module Classifier
     def save
       raise ArgumentError, 'No storage configured' unless storage
 
-      storage.write(to_json)
-      @dirty = false
+      write_snapshot { |json| storage.write(json) }
     end
 
     # Saves the classifier state to a file.
     #
     # @rbs (String) -> Integer
     def save_to_file(path)
-      result = File.write(path, to_json)
-      @dirty = false
-      result
+      write_snapshot { |json| File.write(path, json) }
     end
 
     # Loads a classifier from the configured storage.

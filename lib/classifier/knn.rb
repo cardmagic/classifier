@@ -19,6 +19,7 @@ module Classifier
   #
   class KNN
     include Mutex_m
+    include LockedSave
     include Streaming
 
     # @rbs @k: Integer
@@ -141,6 +142,12 @@ module Classifier
 
     # @rbs (?untyped) -> untyped
     def as_json(_options = nil)
+      synchronize { as_json_unlocked }
+    end
+
+    # The hash #as_json returns, built without taking the lock.
+    # @rbs () -> untyped
+    def as_json_unlocked
       {
         version: 1,
         type: 'knn',
@@ -149,6 +156,7 @@ module Classifier
         lsi: @lsi.as_json
       }
     end
+    private :as_json_unlocked
 
     # @rbs (?untyped) -> String
     def to_json(_options = nil)
@@ -175,16 +183,13 @@ module Classifier
     def save
       raise ArgumentError, 'No storage configured. Use save_to_file(path) or set storage=' unless storage
 
-      storage.write(to_json)
-      @dirty = false
+      write_snapshot { |json| storage.write(json) }
     end
 
     # Saves the classifier to a file.
     # @rbs (String) -> Integer
     def save_to_file(path)
-      result = File.write(path, to_json)
-      @dirty = false
-      result
+      write_snapshot { |json| File.write(path, json) }
     end
 
     # Reloads the classifier from configured storage.
