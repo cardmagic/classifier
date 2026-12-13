@@ -41,6 +41,11 @@ double *linalg_allocate_zeroed_doubles(size_t count, void *owner)
     return (double *)data;
 }
 
+void linalg_raise_uninitialized(VALUE obj)
+{
+    rb_raise(rb_eTypeError, "uninitialized %"PRIsVALUE, rb_obj_class(obj));
+}
+
 void Init_classifier_ext(void)
 {
     /* Define Classifier::Linalg module */
