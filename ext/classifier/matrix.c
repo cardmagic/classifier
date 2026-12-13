@@ -54,6 +54,9 @@ void cmatrix_free(void *ptr)
 CMatrix *cmatrix_transpose(CMatrix *m)
 {
     CMatrix *result = cmatrix_alloc(m->cols, m->rows);
+    /* An empty matrix has nothing to copy. Without this, a matrix with
+     * billions of rows and no columns would run billions of empty passes. */
+    if (m->rows == 0 || m->cols == 0) return result;
     for (size_t i = 0; i < m->rows; i++) {
         for (size_t j = 0; j < m->cols; j++) {
             MAT_AT(result, j, i) = MAT_AT(m, i, j);
@@ -71,6 +74,10 @@ CMatrix *cmatrix_multiply(CMatrix *a, CMatrix *b)
     }
 
     CMatrix *result = cmatrix_alloc(a->rows, b->cols);
+    /* The result starts zero-filled. When it is empty, or the shared
+     * dimension is 0, every entry stays 0, so skip loops that would only
+     * count through a huge empty dimension. */
+    if (result->rows == 0 || result->cols == 0 || a->cols == 0) return result;
 
     for (size_t i = 0; i < a->rows; i++) {
         for (size_t j = 0; j < b->cols; j++) {
@@ -93,6 +100,8 @@ CVector *cmatrix_multiply_vector(CMatrix *m, CVector *v)
     }
 
     CVector *result = cvector_alloc(m->rows);
+    /* The result starts zero-filled, so with no columns it is done. */
+    if (m->cols == 0) return result;
 
     for (size_t i = 0; i < m->rows; i++) {
         double sum = 0.0;
