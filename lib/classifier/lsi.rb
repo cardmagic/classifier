@@ -66,6 +66,7 @@ module Classifier
   # please consult Wikipedia[http://en.wikipedia.org/wiki/Latent_Semantic_Indexing].
   class LSI
     include Mutex_m
+    include LockedSave
     include Streaming
 
     # @rbs @auto_rebuild: bool
@@ -275,7 +276,7 @@ module Classifier
       # Use incremental update if enabled and we have a U matrix
       return perform_incremental_update(node, clean_word_hash) if @incremental_mode && @u_matrix
 
-      build_index if @auto_rebuild
+      build_index if @auto_rebuild && !batching?
     end
 
     # A less flexible shorthand for add_item that assumes
@@ -311,7 +312,7 @@ module Classifier
         @dirty = true
         true
       end
-      build_index if removed && @auto_rebuild
+      build_index if removed && @auto_rebuild && !batching?
     end
 
     # Returns an array of items that are indexed.
@@ -541,6 +542,12 @@ module Classifier
     #
     # @rbs () -> untyped
     def as_json(*)
+      synchronize { as_json_unlocked }
+    end
+
+    # The hash #as_json returns, built without taking the lock.
+    # @rbs () -> untyped
+    def as_json_unlocked
       items_data = @items.transform_values do |node|
         {
           word_hash: node.word_hash.transform_keys(&:to_s),
@@ -558,6 +565,7 @@ module Classifier
         items: items_data
       }.tap { |data| data[:tokenizer] = Tokenizer.dump(@tokenizer) if @tokenizer }
     end
+    private :as_json_unlocked
 
     # Serializes the LSI index to a JSON string.
     # Only source data (word_hash, categories) is serialized, not computed vectors.
@@ -612,17 +620,14 @@ module Classifier
     def save
       raise ArgumentError, 'No storage configured. Use save_to_file(path) or set storage=' unless storage
 
-      storage.write(to_json)
-      @dirty = false
+      write_snapshot { |json| storage.write(json) }
     end
 
     # Saves the LSI index to a file (legacy API).
     #
     # @rbs (String) -> Integer
     def save_to_file(path)
-      result = File.write(path, to_json)
-      @dirty = false
-      result
+      write_snapshot { |json| File.write(path, json) }
     end
 
     # Reloads the LSI index from the configured storage.
@@ -632,7 +637,7 @@ module Classifier
     # @rbs () -> self
     def reload
       raise ArgumentError, 'No storage configured' unless storage
-      raise UnsavedChangesError, 'Unsaved changes would be lost. Call save first or use reload!' if @dirty
+      raise UnsavedChangesError, 'Unsaved changes would be lost. Call save first or use reload!' if dirty?
 
       data = storage.read
       raise StorageError, 'No saved state found' unless data
@@ -660,7 +665,7 @@ module Classifier
     #
     # @rbs () -> bool
     def dirty?
-      @dirty
+      @dirty || saving?
     end
 
     # Loads an LSI index from the configured storage.
@@ -723,15 +728,10 @@ module Classifier
       pairs.each_value do |io|
         raise ArgumentError, 'Stream must respond to #each_line' unless io.respond_to?(:each_line)
       end
-      begin
-        original_auto_rebuild = @auto_rebuild
-        @auto_rebuild = false
+      batching do
         pairs.each do |cat, stream|
           stream_train_category(cat, stream, batch_size:, &)
         end
-      ensure
-        @auto_rebuild = original_auto_rebuild
-        build_index if original_auto_rebuild
       end
     end
 
@@ -745,10 +745,7 @@ module Classifier
     #
     # @rbs (?batch_size: Integer, **Array[String]) { (Streaming::Progress) -> void } -> void
     def add_batch(batch_size: Streaming::DEFAULT_BATCH_SIZE, **items)
-      original_auto_rebuild = @auto_rebuild
-      @auto_rebuild = false
-
-      begin
+      batching do
         total_docs = items.values.sum { |v| Array(v).size }
         progress = Streaming::Progress.new(total: total_docs)
 
@@ -760,9 +757,6 @@ module Classifier
             yield progress if block_given?
           end
         end
-      ensure
-        @auto_rebuild = original_auto_rebuild
-        build_index if original_auto_rebuild
       end
     end
 
@@ -779,6 +773,24 @@ module Classifier
     end
 
     private
+
+    # Runs a batch add with per-item rebuilds held off, then rebuilds once
+    # when the last overlapping batch ends. A count, not a flip of
+    # auto_rebuild, so batches running at the same time in other threads
+    # cannot leave auto_rebuild switched off.
+    # @rbs [T] () { () -> T } -> T
+    def batching
+      synchronize { @batch_depth = @batch_depth.to_i + 1 }
+      yield
+    ensure
+      last = synchronize { (@batch_depth = @batch_depth.to_i - 1).zero? }
+      build_index if last && @auto_rebuild
+    end
+
+    # @rbs () -> bool
+    def batching?
+      synchronize { @batch_depth.to_i.positive? }
+    end
 
     # Trains from an IO stream with a single category.
     # @rbs (String | Symbol, IO, batch_size: Integer) { (Streaming::Progress) -> void } -> void

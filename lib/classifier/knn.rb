@@ -19,12 +19,14 @@ module Classifier
   #
   class KNN
     include Mutex_m
+    include LockedSave
     include Streaming
 
     # @rbs @k: Integer
     # @rbs @weighted: bool
     # @rbs @lsi: LSI
     # @rbs @dirty: bool
+    # @rbs @changes_in_flight: Integer?
     # @rbs @storage: Storage::Base?
 
     attr_reader :k
@@ -58,8 +60,7 @@ module Classifier
     #
     # @rbs (**untyped items) -> void
     def add(**items)
-      synchronize { @dirty = true }
-      @lsi.add(**items)
+      changing { @lsi.add(**items) }
     end
 
     alias train add
@@ -99,8 +100,7 @@ module Classifier
 
     # @rbs (String) -> void
     def remove_item(item)
-      synchronize { @dirty = true }
-      @lsi.remove_item(item)
+      changing { @lsi.remove_item(item) }
     end
 
     # @rbs () -> Array[untyped]
@@ -141,6 +141,12 @@ module Classifier
 
     # @rbs (?untyped) -> untyped
     def as_json(_options = nil)
+      synchronize { as_json_unlocked }
+    end
+
+    # The hash #as_json returns, built without taking the lock.
+    # @rbs () -> untyped
+    def as_json_unlocked
       {
         version: 1,
         type: 'knn',
@@ -149,6 +155,7 @@ module Classifier
         lsi: @lsi.as_json
       }
     end
+    private :as_json_unlocked
 
     # @rbs (?untyped) -> String
     def to_json(_options = nil)
@@ -175,23 +182,20 @@ module Classifier
     def save
       raise ArgumentError, 'No storage configured. Use save_to_file(path) or set storage=' unless storage
 
-      storage.write(to_json)
-      @dirty = false
+      write_snapshot { |json| storage.write(json) }
     end
 
     # Saves the classifier to a file.
     # @rbs (String) -> Integer
     def save_to_file(path)
-      result = File.write(path, to_json)
-      @dirty = false
-      result
+      write_snapshot { |json| File.write(path, json) }
     end
 
     # Reloads the classifier from configured storage.
     # @rbs () -> self
     def reload
       raise ArgumentError, 'No storage configured' unless storage
-      raise UnsavedChangesError, 'Unsaved changes would be lost. Call save first or use reload!' if @dirty
+      raise UnsavedChangesError, 'Unsaved changes would be lost. Call save first or use reload!' if dirty?
 
       data = storage.read
       raise StorageError, 'No saved state found' unless data
@@ -216,7 +220,7 @@ module Classifier
 
     # @rbs () -> bool
     def dirty?
-      @dirty
+      @dirty || saving? || @changes_in_flight.to_i.positive?
     end
 
     # Loads a classifier from configured storage.
@@ -279,8 +283,7 @@ module Classifier
     # @rbs (?(String | Symbol | nil), ?IO?, ?batch_size: Integer, **IO) { (Streaming::Progress) -> void } -> void
     def train_from_stream(category = nil, io = nil, batch_size: Streaming::DEFAULT_BATCH_SIZE, **categories, &)
       # @type var categories: untyped
-      @lsi.train_from_stream(category, io, batch_size: batch_size, **categories, &)
-      synchronize { @dirty = true }
+      changing { @lsi.train_from_stream(category, io, batch_size: batch_size, **categories, &) }
     end
 
     # Adds items in batches.
@@ -294,8 +297,7 @@ module Classifier
     # @rbs (?(String | Symbol)?, ?Array[String]?, ?batch_size: Integer, **Array[String]) { (Streaming::Progress) -> void } -> void
     def train_batch(category = nil, documents = nil, batch_size: Streaming::DEFAULT_BATCH_SIZE, **categories, &)
       # @type var categories: Hash[Symbol, Array[String]]
-      @lsi.train_batch(category, documents, batch_size: batch_size, **categories, &) # steep:ignore
-      synchronize { @dirty = true }
+      changing { @lsi.train_batch(category, documents, batch_size: batch_size, **categories, &) } # steep:ignore
     end
 
     # @rbs!
@@ -303,6 +305,21 @@ module Classifier
     alias add_batch train_batch
 
     private
+
+    # Runs a change to the inner LSI index. The model counts as unsaved for
+    # the whole change, so #reload cannot swap the index out from under it,
+    # and is marked dirty when it ends, so a save that ran in the middle
+    # cannot mark the change as saved.
+    # @rbs [T] () { () -> T } -> T
+    def changing
+      synchronize { @changes_in_flight = @changes_in_flight.to_i + 1 }
+      yield
+    ensure
+      synchronize do
+        @changes_in_flight = @changes_in_flight.to_i - 1
+        @dirty = true
+      end
+    end
 
     # @rbs (String) -> Array[Hash[Symbol, untyped]]
     def find_neighbors(text)

@@ -10,6 +10,7 @@ require 'mutex_m'
 module Classifier
   class Bayes # rubocop:disable Metrics/ClassLength
     include Mutex_m
+    include LockedSave
     include Streaming
 
     # @rbs @categories: Hash[Symbol, Hash[Symbol, Integer]]
@@ -184,6 +185,12 @@ module Classifier
     #
     # @rbs (?untyped) -> untyped
     def as_json(_options = nil)
+      synchronize { as_json_unlocked }
+    end
+
+    # The hash #as_json returns, built without taking the lock.
+    # @rbs () -> untyped
+    def as_json_unlocked
       {
         version: 1,
         type: 'bayes',
@@ -194,6 +201,7 @@ module Classifier
         min_word_length: @min_word_length
       }.tap { |data| data[:tokenizer] = Tokenizer.dump(@tokenizer) if @tokenizer }
     end
+    private :as_json_unlocked
 
     # Serializes the classifier state to a JSON string.
     # This can be saved to a file and later loaded with Bayes.from_json.
@@ -222,17 +230,14 @@ module Classifier
     def save
       raise ArgumentError, 'No storage configured. Use save_to_file(path) or set storage=' unless storage
 
-      storage.write(to_json)
-      @dirty = false
+      write_snapshot { |json| storage.write(json) }
     end
 
     # Saves the classifier state to a file (legacy API).
     #
     # @rbs (String) -> Integer
     def save_to_file(path)
-      result = File.write(path, to_json)
-      @dirty = false
-      result
+      write_snapshot { |json| File.write(path, json) }
     end
 
     # Reloads the classifier from the configured storage.
@@ -242,7 +247,7 @@ module Classifier
     # @rbs () -> self
     def reload
       raise ArgumentError, 'No storage configured' unless storage
-      raise UnsavedChangesError, 'Unsaved changes would be lost. Call save first or use reload!' if @dirty
+      raise UnsavedChangesError, 'Unsaved changes would be lost. Call save first or use reload!' if dirty?
 
       data = storage.read
       raise StorageError, 'No saved state found' unless data
@@ -270,7 +275,7 @@ module Classifier
     #
     # @rbs () -> bool
     def dirty?
-      @dirty
+      @dirty || saving?
     end
 
     # Loads a classifier from the configured storage.
