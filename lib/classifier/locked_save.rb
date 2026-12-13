@@ -32,13 +32,18 @@ module Classifier
           @saving = true
           snapshot
         end
+        completed = false
         begin
-          yield json
-        rescue Exception # rubocop:disable Lint/RescueException -- re-raised; any failed write must stay unsaved
-          synchronize { @dirty = true }
-          raise
+          result = yield json
+          completed = true
+          result
         ensure
-          synchronize { @saving = false }
+          # Runs for a raise and for Thread#kill alike: a write that did not
+          # finish leaves the model unsaved.
+          synchronize do
+            @dirty = true unless completed
+            @saving = false
+          end
         end
       end
     end

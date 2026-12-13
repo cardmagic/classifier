@@ -61,6 +61,23 @@ class SaveRaceTest < Minitest::Test
       assert_predicate classifier, :dirty?
     end
 
+    define_method("test_#{name}_killed_save_stays_dirty") do
+      classifier = build.call
+      train(classifier, 'first document')
+      in_write = Queue.new
+      classifier.storage = MidWriteStorage.new do
+        in_write << true
+        sleep
+      end
+
+      saver = Thread.new { classifier.save }
+      in_write.pop
+      saver.kill
+      saver.join
+
+      assert_predicate classifier, :dirty?, 'a save killed before its write finished was marked saved'
+    end
+
     define_method("test_#{name}_to_json_waits_for_the_lock") do
       classifier = build.call
       train(classifier, 'first document')
