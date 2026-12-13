@@ -351,4 +351,44 @@ class BayesStreamingTest < Minitest::Test
       assert_equal 'Ham', final.classify('hello meeting')
     end
   end
+
+  # A category removed between batches must stop the rest of the training
+  # cleanly, with no count left behind for the removed category.
+
+  def test_train_batch_stops_cleanly_when_category_removed_between_batches
+    @classifier.train(ham: 'hello friend')
+
+    error = assert_raises(ArgumentError) do
+      @classifier.train_batch(:spam, ['buy now', 'cheap pills', 'win money'], batch_size: 1) do |progress|
+        @classifier.remove_category('Spam') if progress.current_batch == 1
+      end
+    end
+
+    assert_match(/No such category: Spam/, error.message)
+    assert_removed_category_left_no_trace
+  end
+
+  def test_train_from_stream_stops_cleanly_when_category_removed_between_batches
+    @classifier.train(ham: 'hello friend')
+    io = StringIO.new("buy now\ncheap pills\nwin money\n")
+
+    error = assert_raises(ArgumentError) do
+      @classifier.train_from_stream(:spam, io, batch_size: 1) do |progress|
+        @classifier.remove_category('Spam') if progress.current_batch == 1
+      end
+    end
+
+    assert_match(/No such category: Spam/, error.message)
+    assert_removed_category_left_no_trace
+  end
+
+  private
+
+  def assert_removed_category_left_no_trace
+    assert_equal ['Ham'], @classifier.categories
+    refute @classifier.instance_variable_get(:@category_counts).key?(:Spam)
+    refute @classifier.instance_variable_get(:@category_word_count).key?(:Spam)
+    assert_equal 2, @classifier.instance_variable_get(:@total_words)
+    assert_equal 'Ham', @classifier.classify('buy now')
+  end
 end
