@@ -19,6 +19,14 @@ class GemspecTest < Minitest::Test
     assert_empty names.grep(/\A(rail|active|action)/i)
   end
 
+  def test_gem_builds_the_stemmer_extension
+    stemmer_files = %w[extconf.rb porter.c porter2.c stemmer.c stemmer.h].map { |f| "ext/classifier_stemmer/#{f}" }
+
+    assert_empty stemmer_files - gemspec.files
+    assert_includes gemspec.extensions, 'ext/classifier_stemmer/extconf.rb'
+    refute_includes gemspec.runtime_dependencies.map(&:name), 'fast-stemmer'
+  end
+
   def test_require_classifier_loads_no_rails
     script = 'require "classifier"; abort "Rails loaded" if defined?(Rails) || defined?(ActiveRecord)'
     output, status = Open3.capture2e(RbConfig.ruby, '-I', File.join(ROOT, 'lib'), '-e', script)

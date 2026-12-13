@@ -116,7 +116,7 @@ bundle exec rake doc
 **String Extensions** (`lib/classifier/extensions/word_hash.rb`)
 - `word_hash` / `clean_word_hash` - tokenize text to stemmed word frequencies
 - `CORPUS_SKIP_WORDS` - stopwords filtered during tokenization
-- Uses `fast-stemmer` gem for Porter stemming
+- Stems with `Classifier::Stemmer` (`lib/classifier/stemmer.rb`): Porter by default, Porter2 opt-in. C in `ext/classifier_stemmer`, with a pure-Ruby copy when it is not compiled
 
 **Vector Extensions** (`lib/classifier/extensions/vector.rb`)
 - Pure Ruby SVD implementation (`Matrix#SV_decomp`) - used as fallback

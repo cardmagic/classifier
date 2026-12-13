@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Classifier no longer depends on the fast-stemmer gem. Its Porter stemmer is
+  now part of classifier's own C extension, with a pure-Ruby copy used when the
+  extension is not compiled. Stems are the same as before, so trained and saved
+  models need no change. `String#stem` and `Stemmer.stem_word` still work.
+  The copy fixes a one-byte read before the start of the word for "ion" and
+  for words such as "ies", and stems a long run of y's in linear time: a word
+  of 100,000 y's took about 7 seconds before.
+- Add Porter2, the Snowball English stemmer, as an option:
+  `Classifier::Tokenizer::Default.new(stemmer: :porter2)`, or
+  `Classifier::Stemmer.porter2(word)` for one word. Porter stays the default.
+  Porter2 gives different terms, so retrain a model to switch it to Porter2.
 - Fix two crashes in the native backend. `Classifier::Linalg::Matrix#*` now
   raises `ArgumentError` ("Matrix dimensions are too large: R x C") when the
   result would have more elements than fit in memory, for example

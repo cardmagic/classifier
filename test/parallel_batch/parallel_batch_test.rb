@@ -5,7 +5,8 @@ require 'rbconfig'
 class ParallelBatchTest < Minitest::Test
   include ClassifyBatchHelper
 
-  # fast-stemmer's C extension is not declared Ractor-safe, so the built-in
+  # The stemmer runs only on the main Ractor (its C extension is not declared
+  # Ractor-safe, and the pure-Ruby copy refuses too), so the built-in
   # pipeline cannot run in a worker. This confirms it on the running Ruby.
   def test_stem_raises_outside_the_main_ractor
     ractor = Ractor.new do

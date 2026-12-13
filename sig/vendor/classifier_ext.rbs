@@ -11,3 +11,13 @@ module Classifier
     end
   end
 end
+
+# Type stubs for the stemmer extension (ext/classifier_stemmer)
+module Classifier
+  module Stemmer
+    module Native
+      def self.porter: (String) -> String
+      def self.porter2: (String) -> String
+    end
+  end
+end

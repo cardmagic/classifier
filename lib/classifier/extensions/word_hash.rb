@@ -7,6 +7,12 @@
 # These are extensions to the String class to provide convenience
 # methods for the Classifier package.
 class String
+  # The Porter stem of this word, as Classifier::Stemmer.porter returns it.
+  # @rbs () -> String
+  def stem
+    Classifier::Stemmer::IMPLEMENTATION.porter(self)
+  end
+
   # Removes common punctuation symbols, returning a new string.
   # E.g.,
   #   "Hello (greeting's), with {braces} < >...?".without_punctuation

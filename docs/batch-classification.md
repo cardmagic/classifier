@@ -33,8 +33,8 @@ With `parallel: true`, the batch runs in one of three modes:
 - **Hybrid**: the built-in pipeline (no `tokenizer:`), `Tokenizer::Default`,
   `Tokenizer::NGram`, any tokenizer that is not shareable, and, on Ruby 3.3
   and 3.4, every tokenizer. The calling Ractor tokenizes every text and the
-  workers score the terms. The built-in stemmers use the fast-stemmer C
-  extension, which cannot run outside the main Ractor.
+  workers score the terms. The built-in stemmers (`Classifier::Stemmer`)
+  run only on the main Ractor.
 - **Serial**: Ruby older than 3.3 or without a usable `Ractor`, a batch of
   fewer than 256 texts, a batch with a non-String element, an unfitted
   logistic regression, a subclass that overrides `classify`, or a model or

@@ -9,6 +9,10 @@ begin
     ext.lib_dir = 'lib/classifier'
     ext.ext_dir = 'ext/classifier'
   end
+  Rake::ExtensionTask.new('stemmer_ext') do |ext|
+    ext.lib_dir = 'lib/classifier'
+    ext.ext_dir = 'ext/classifier_stemmer'
+  end
   HAVE_EXTENSION = true
 rescue LoadError
   HAVE_EXTENSION = false

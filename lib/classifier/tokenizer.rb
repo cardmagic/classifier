@@ -166,21 +166,39 @@ module Classifier
     # String#word_hash does (Bayes and LogisticRegression); +symbols: false+
     # matches String#clean_word_hash (LSI and TFIDF). +stopwords: false+
     # keeps stop words, so "New York" can become one n-gram.
+    #
+    # +stemmer:+ picks the stemmer: +:porter+ (the default, Martin Porter's
+    # algorithm, the one String#stem uses) or +:porter2+ (the Snowball
+    # English stemmer). The two give different terms, so a model trained
+    # with one must be retrained to use the other.
     class Default
       include Tokenizer
 
       attr_reader :min_word_length #: Integer
       attr_reader :symbols #: bool
       attr_reader :stopwords #: bool
+      attr_reader :stemmer #: Symbol
 
-      # @rbs (?min_word_length: Integer, ?symbols: bool, ?stopwords: bool) -> void
-      def initialize(min_word_length: Classifier.config.min_word_length, symbols: false, stopwords: true)
+      # @rbs (?min_word_length: Integer, ?symbols: bool, ?stopwords: bool, ?stemmer: Symbol | String) -> void
+      def initialize(min_word_length: Classifier.config.min_word_length, symbols: false, stopwords: true,
+                     stemmer: :porter)
         raise ArgumentError, 'min_word_length must be an Integer' unless min_word_length.is_a?(Integer)
 
         @min_word_length = min_word_length
         @symbols = symbols ? true : false
         @stopwords = stopwords ? true : false
+        @stemmer = Default.stemmer_name(stemmer)
         freeze
+      end
+
+      # The stemmer option as a Symbol, from a Symbol or (as saved JSON has
+      # it) a String. Raises ArgumentError for an unknown stemmer.
+      # @rbs (untyped) -> Symbol
+      def self.stemmer_name(stemmer)
+        name = stemmer.is_a?(String) ? stemmer.to_sym : stemmer
+        return name if Stemmer::ALGORITHMS.include?(name)
+
+        raise ArgumentError, "stemmer must be one of #{Stemmer::ALGORITHMS.inspect}, got #{stemmer.inspect}"
       end
 
       # @rbs (String) -> Array[String]
@@ -191,15 +209,19 @@ module Classifier
           next if @stopwords && String::CORPUS_SKIP_WORDS.include?(word)
           next if word.length < @min_word_length
 
-          terms << word.stem
+          terms << (@stemmer == :porter ? word.stem : Stemmer.porter2(word))
         end
         terms.concat(text.gsub(/\w/, ' ').split) if @symbols
         terms
       end
 
+      # The stemmer is saved only when it is not the default, so a model
+      # saved with the default tokenizer reads the same as before.
       # @rbs () -> Hash[String, untyped]
       def config
-        { 'min_word_length' => @min_word_length, 'symbols' => @symbols, 'stopwords' => @stopwords }
+        config = { 'min_word_length' => @min_word_length, 'symbols' => @symbols, 'stopwords' => @stopwords } #: Hash[String, untyped]
+        config['stemmer'] = @stemmer.to_s unless @stemmer == :porter
+        config
       end
 
       # @rbs () -> Hash[String, untyped]

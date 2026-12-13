@@ -72,6 +72,6 @@ class DefaultFixturesTest < Minitest::Test
   def test_runtime_dependencies_are_unchanged
     spec = Gem::Specification.load(File.expand_path('../../classifier.gemspec', __dir__))
 
-    assert_equal %w[fast-stemmer mutex_m rake matrix].sort, spec.runtime_dependencies.map(&:name).sort
+    assert_equal %w[mutex_m rake matrix].sort, spec.runtime_dependencies.map(&:name).sort
   end
 end

@@ -23,10 +23,9 @@ Gem::Specification.new do |s|
                 'README.md', 'CHANGELOG.md', 'docs/**/*.md', 'test/*']
   s.bindir = 'exe'
   s.executables = %w[classifier keywords]
-  s.extensions = ['ext/classifier/extconf.rb']
+  s.extensions = ['ext/classifier/extconf.rb', 'ext/classifier_stemmer/extconf.rb']
   s.license = 'LGPL'
 
-  s.add_dependency 'fast-stemmer', '~> 1.0'
   s.add_dependency 'mutex_m', '~> 0.2'
   s.add_dependency 'rake'
   s.add_dependency 'matrix'
