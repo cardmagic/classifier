@@ -505,6 +505,9 @@ module Classifier
     # @rbs (Symbol, Array[String]) -> void
     def train_batch_internal(category, batch)
       synchronize do
+        # Checked again under the lock: #remove_category can run between batches.
+        raise ArgumentError, "No such category: #{category}" unless @categories.key?(category)
+
         invalidate_caches
         @dirty = true
         batch.each do |text|
