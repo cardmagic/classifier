@@ -297,6 +297,47 @@ class BayesianTest < Minitest::Test
     assert_operator total_words, :>=, 0, 'Total words should not go negative'
   end
 
+  def test_untrain_more_than_trained_clamps_category_count_at_zero
+    classifier = Classifier::Bayes.new 'Spam', 'Ham'
+    classifier.train spam: 'buy cheap meds now'
+    2.times { classifier.untrain spam: 'buy cheap meds now' }
+
+    counts = classifier.instance_variable_get(:@category_counts)
+
+    assert_equal 0, counts[:Spam], 'Category count should clamp at 0, not go negative'
+  end
+
+  def test_untrain_on_empty_model_category_never_goes_negative
+    classifier = Classifier::Bayes.new 'Spam', 'Ham'
+
+    3.times { classifier.untrain_spam 'never trained text' }
+
+    counts = classifier.instance_variable_get(:@category_counts)
+
+    assert_equal 0, counts[:Spam], 'Untraining a never-trained category should not lower its count'
+  end
+
+  def test_classify_after_one_category_was_over_untrained
+    classifier = Classifier::Bayes.new 'Spam', 'Ham'
+    classifier.train spam: 'buy cheap meds now'
+    2.times { classifier.untrain spam: 'buy cheap meds now' }
+
+    assert_raises(Classifier::NotFittedError) { classifier.classify 'buy meds' }
+
+    classifier.train ham: 'hello friend meeting'
+
+    assert_equal 'Ham', classifier.classify('hello friend')
+    assert_equal ['Ham'], classifier.classify_batch(['hello friend'])
+
+    scores = classifier.classifications('hello friend')
+
+    assert_equal %w[Spam Ham], scores.keys
+    assert_predicate scores['Ham'], :finite?, 'The trained category should score finite'
+    assert_equal(-Float::INFINITY, scores['Spam'],
+                 'An emptied category keeps the empty-category prior, as in ' \
+                 'BayesUntrainedTest#test_one_trained_category_next_to_an_empty_one_is_unchanged')
+  end
+
   def test_untrain_nonexistent_words
     @classifier.train_interesting 'existing words'
     initial_total = @classifier.instance_variable_get(:@total_words)
