@@ -294,6 +294,15 @@ class CrossValidateTest < Minitest::Test
     end
   end
 
+  def test_nil_gold_labels_raise_before_training
+    rows = labeled(:spam, 3) + labeled(:ham, 3) + labeled(nil, 3)
+
+    error = assert_raises(ArgumentError) do
+      Classifier::Evaluation.cross_validate(rows, folds: 3, seed: 42) { flunk 'the block must not run' }
+    end
+    assert_match(/nil gold label/, error.message)
+  end
+
   def test_folds_equal_to_the_largest_label_count_is_accepted
     rows = labeled(:ham, 3) + labeled(:spam, 1)
     result = Classifier::Evaluation.cross_validate(rows, folds: 3, seed: 42) { oracle(rows) }
