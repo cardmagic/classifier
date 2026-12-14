@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `Bayes#untrain` no longer lets a category's document count go below 0.
+  Untraining a category more times than it was trained used to store a
+  negative count, which made `classify` raise even after another category
+  was trained. Extra `untrain` calls on a category with no training left
+  are now a no-op for the document count.
+
 ## 3.2.1 - 2026-12-13
 
 - `Bayes#train_batch` and `Bayes#train_from_stream` now stop with

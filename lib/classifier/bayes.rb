@@ -558,7 +558,7 @@ module Classifier
 
         invalidate_caches
         @dirty = true
-        @category_counts[category] -= 1
+        @category_counts[category] -= 1 if @category_counts[category].positive?
         word_hash.each do |word, count|
           next unless @total_words >= 0
 
