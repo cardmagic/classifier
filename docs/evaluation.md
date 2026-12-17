@@ -141,6 +141,7 @@ example `"spam"` and `"Spam"`, cause an `ArgumentError` before any training.
 `cross_validate` raises `ArgumentError` before it calls the block when:
 
 - `examples` is empty.
+- An example has a `nil` gold label.
 - `folds` is not an Integer, or is less than 2.
 - `folds` is more than the count of examples.
 - `folds` is more than the count of the largest label. A validation fold

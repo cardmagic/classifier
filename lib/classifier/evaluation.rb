@@ -103,6 +103,7 @@ module Classifier
       # @rbs (Array[[untyped, String]], untyped) -> void
       def validate_examples!(examples, folds)
         raise ArgumentError, 'examples must not be empty' if examples.empty?
+        raise ArgumentError, 'examples must not have a nil gold label' if examples.any? { |label, _| label.nil? }
         raise ArgumentError, "folds must be an Integer, got #{folds.inspect}" unless folds.is_a?(Integer)
         raise ArgumentError, "folds must be at least 2, got #{folds}" if folds < 2
         raise ArgumentError, "folds (#{folds}) exceeds the example count (#{examples.size})" if folds > examples.size

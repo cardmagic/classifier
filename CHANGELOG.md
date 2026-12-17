@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `Evaluation.cross_validate` now raises `ArgumentError` when examples include a
+  nil gold label. Before, nil-labeled rows were accepted, and a model that
+  abstained (returned `nil`) was counted correct on those rows, inflating
+  accuracy and adding a `nil` key to `per_class_f1`.
 - `Bayes#untrain` no longer lets a category's document count go below 0.
   Untraining a category more times than it was trained used to store a
   negative count, which made `classify` raise even after another category
