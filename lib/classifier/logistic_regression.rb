@@ -189,13 +189,14 @@ module Classifier
       # @rbs (Hash[Symbol, Integer], Array[Symbol], Hash[Symbol, Hash[Symbol, Float]], Hash[Symbol, Float], Symbol)
       #   -> Hash[Symbol, Float]
       def compute_scores(features, categories, weights, bias, feature_scaling)
+        scaled = features #: Hash[Symbol, Integer | Float]
         unless feature_scaling == :counts
           known = features.select { |word, _| weights.each_value.any? { |cat_weights| cat_weights.key?(word) } }
-          features = scale_features(known, feature_scaling)
+          scaled = scale_features(known, feature_scaling)
         end
         categories.to_h do |cat|
           score = bias[cat]
-          features.each { |word, value| score += (weights[cat][word] || 0.0) * value }
+          scaled.each { |word, value| score += (weights[cat][word] || 0.0) * value }
           [cat, score] #: [Symbol, Float]
         end
       end
