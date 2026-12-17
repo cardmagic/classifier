@@ -541,6 +541,9 @@ class LogisticRegressionTest < Minitest::Test
     scores = @classifier.classifications('')
     probs = @classifier.probabilities('')
 
+    assert_equal @classifier.categories.sort, scores.keys.sort
+    assert_equal @classifier.categories.sort, probs.keys.sort
+
     scores.each_value { |v| assert_predicate v, :finite? }
     probs.each_value { |p| assert_predicate p, :finite? }
     assert_equal scores, @classifier.classifications('')
@@ -557,6 +560,9 @@ class LogisticRegressionTest < Minitest::Test
     scores = @classifier.classifications(text)
     probs = @classifier.probabilities(text)
 
+    assert_equal @classifier.categories.sort, scores.keys.sort
+    assert_equal @classifier.categories.sort, probs.keys.sort
+
     scores.each_value { |v| assert_predicate v, :finite? }
     probs.each_value { |p| assert_predicate p, :finite? }
     assert_equal scores, @classifier.classifications(text)
@@ -569,6 +575,9 @@ class LogisticRegressionTest < Minitest::Test
 
     scores = @classifier.classifications(text)
     probs = @classifier.probabilities(text)
+
+    assert_equal @classifier.categories.sort, scores.keys.sort
+    assert_equal @classifier.categories.sort, probs.keys.sort
 
     scores.each_value { |v| assert_predicate v, :finite? }
     probs.each_value { |p| assert_predicate p, :finite? }
@@ -585,6 +594,9 @@ class LogisticRegressionTest < Minitest::Test
 
     scores = @classifier.classifications(text)
     probs = @classifier.probabilities(text)
+
+    assert_equal @classifier.categories.sort, scores.keys.sort
+    assert_equal @classifier.categories.sort, probs.keys.sort
 
     scores.each_value { |v| assert_predicate v, :finite? }
     probs.each_value { |p| assert_predicate p, :finite? }
