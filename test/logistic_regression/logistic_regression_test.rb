@@ -531,6 +531,79 @@ class LogisticRegressionTest < Minitest::Test
     @classifier.classify('!@#$%^&*()')
   end
 
+  # Degenerate scoring inputs. #classify on '' and punctuation-only inputs is
+  # covered by test_empty_string_classification and test_special_characters;
+  # these tests cover the remaining scoring entry points for the same inputs.
+
+  def test_empty_string_classifications_and_probabilities
+    train_and_fit
+
+    scores = @classifier.classifications('')
+    probs = @classifier.probabilities('')
+
+    assert_equal @classifier.categories.sort, scores.keys.sort
+    assert_equal @classifier.categories.sort, probs.keys.sort
+
+    scores.each_value { |v| assert_predicate v, :finite? }
+    probs.each_value { |p| assert_predicate p, :finite? }
+    assert_equal scores, @classifier.classifications('')
+    assert_equal probs, @classifier.probabilities('')
+  end
+
+  def test_whitespace_only_input_classifies_deterministically
+    train_and_fit
+    text = "   \t\n"
+
+    assert_includes @classifier.categories, @classifier.classify(text)
+    assert_equal @classifier.classify(text), @classifier.classify(text)
+
+    scores = @classifier.classifications(text)
+    probs = @classifier.probabilities(text)
+
+    assert_equal @classifier.categories.sort, scores.keys.sort
+    assert_equal @classifier.categories.sort, probs.keys.sort
+
+    scores.each_value { |v| assert_predicate v, :finite? }
+    probs.each_value { |p| assert_predicate p, :finite? }
+    assert_equal scores, @classifier.classifications(text)
+    assert_equal probs, @classifier.probabilities(text)
+  end
+
+  def test_punctuation_only_input_scores_deterministically
+    train_and_fit
+    text = '!!! ...'
+
+    scores = @classifier.classifications(text)
+    probs = @classifier.probabilities(text)
+
+    assert_equal @classifier.categories.sort, scores.keys.sort
+    assert_equal @classifier.categories.sort, probs.keys.sort
+
+    scores.each_value { |v| assert_predicate v, :finite? }
+    probs.each_value { |p| assert_predicate p, :finite? }
+    assert_equal scores, @classifier.classifications(text)
+    assert_equal probs, @classifier.probabilities(text)
+  end
+
+  def test_unseen_token_input_classifies_deterministically
+    train_and_fit
+    text = 'zzzquux wrgbl'
+
+    assert_includes @classifier.categories, @classifier.classify(text)
+    assert_equal @classifier.classify(text), @classifier.classify(text)
+
+    scores = @classifier.classifications(text)
+    probs = @classifier.probabilities(text)
+
+    assert_equal @classifier.categories.sort, scores.keys.sort
+    assert_equal @classifier.categories.sort, probs.keys.sort
+
+    scores.each_value { |v| assert_predicate v, :finite? }
+    probs.each_value { |p| assert_predicate p, :finite? }
+    assert_equal scores, @classifier.classifications(text)
+    assert_equal probs, @classifier.probabilities(text)
+  end
+
   # Numerical stability tests
 
   def test_softmax_numerical_stability
