@@ -11,6 +11,13 @@
   negative count, which made `classify` raise even after another category
   was trained. Extra `untrain` calls on a category with no training left
   are now a no-op for the document count.
+- Long-running `Classifier::Linalg::Matrix` computations can now be
+  interrupted with `Timeout.timeout`: `symmetric_eigen`, `svd`, and
+  `sparse_gram` check for pending interrupts during their loops, so
+  `Timeout::Error` is raised instead of the call running to completion.
+  `sparse_gram` also rejects term indexes above `2**24 - 1` (16,777,215)
+  with `ArgumentError`; before, a single huge index was accepted and
+  reserved hundreds of megabytes of work buffers.
 
 ## 3.2.1 - 2026-12-13
 

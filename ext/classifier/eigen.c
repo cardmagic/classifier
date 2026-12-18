@@ -10,6 +10,8 @@
 #include "linalg.h"
 
 #define EIGEN_MAX_ITERATIONS 64
+/* Largest term index sparse_gram accepts; work arrays are sized by it. */
+#define MAX_TERM_INDEX ((1L << 24) - 1)
 
 /*
  * Checks every document before anything is allocated, so a bad argument
@@ -34,6 +36,10 @@ static long validate_sparse_columns(VALUE rb_indices, VALUE rb_values, long coun
             VALUE value = rb_ary_entry(values, a);
             if (!FIXNUM_P(term)) rb_raise(rb_eTypeError, "term indices must be Integers");
             if (FIX2LONG(term) < 0) rb_raise(rb_eArgError, "term indices must not be negative");
+            if (FIX2LONG(term) > MAX_TERM_INDEX) {
+                rb_raise(rb_eArgError, "term index %ld is larger than the maximum of %ld",
+                         FIX2LONG(term), (long)MAX_TERM_INDEX);
+            }
             if (!RB_INTEGER_TYPE_P(value) && !RB_FLOAT_TYPE_P(value)) {
                 rb_raise(rb_eTypeError, "term values must be Numeric");
             }
@@ -76,6 +82,7 @@ static VALUE rb_cmatrix_s_sparse_gram(VALUE klass, VALUE rb_indices, VALUE rb_va
     memset(offsets, 0, sizeof(long) * ((size_t)term_count + 1));
     long position = 0;
     for (long j = 0; j < count; j++) {
+        rb_thread_check_ints();
         VALUE indices = rb_ary_entry(rb_indices, j);
         VALUE values = rb_ary_entry(rb_values, j);
         starts[j] = position;
@@ -91,6 +98,7 @@ static VALUE rb_cmatrix_s_sparse_gram(VALUE klass, VALUE rb_indices, VALUE rb_va
 
     if (term_count > 0) memcpy(fill, offsets, sizeof(long) * (size_t)term_count);
     for (long j = 0; j < count; j++) {
+        rb_thread_check_ints();
         for (long p = starts[j]; p < starts[j + 1]; p++) {
             long term = terms[p];
             posting_documents[fill[term]] = j;
@@ -102,6 +110,7 @@ static VALUE rb_cmatrix_s_sparse_gram(VALUE klass, VALUE rb_indices, VALUE rb_va
     CMatrix *gram = cmatrix_alloc((size_t)count, (size_t)count);
     VALUE rb_gram = TypedData_Wrap_Struct(cClassifierMatrix, &cmatrix_type, gram);
     for (long i = 0; i < count; i++) {
+        rb_thread_check_ints();
         double *row = gram->data + (size_t)i * (size_t)count;
         for (long q = starts[i]; q < starts[i + 1]; q++) {
             long term = terms[q];
@@ -133,6 +142,7 @@ static void tridiagonalize(double *v, size_t n, double *d, double *e)
     for (size_t j = 0; j < n; j++) d[j] = V_AT(v, n, n - 1, j);
 
     for (size_t i = n - 1; i > 0; i--) {
+        rb_thread_check_ints();
         double scale = 0.0;
         double h = 0.0;
         for (size_t k = 0; k < i; k++) scale += fabs(d[k]);
@@ -225,6 +235,7 @@ static int diagonalize(double *v, size_t n, double *d, double *e)
     const double eps = pow(2.0, -52.0);
 
     for (size_t l = 0; l < n; l++) {
+        rb_thread_check_ints();
         double magnitude = fabs(d[l]) + fabs(e[l]);
         if (magnitude > tst1) tst1 = magnitude;
         size_t m = l;
