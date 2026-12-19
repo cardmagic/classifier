@@ -14,6 +14,36 @@
 #define MAX_TERM_INDEX ((1L << 24) - 1)
 
 /*
+ * Validates one sparse entry and returns its term index. The sizing pass and
+ * the copy pass share it, so an input array that changes between the two
+ * passes cannot slip a different value past the second check.
+ */
+static long validate_sparse_entry(VALUE term, VALUE value)
+{
+    if (!RB_INTEGER_TYPE_P(term)) rb_raise(rb_eTypeError, "term indices must be Integers");
+    if (!FIXNUM_P(term)) {
+        /* Every Bignum is outside the accepted range: negative Bignums are
+           below zero and positive Bignums are above MAX_TERM_INDEX, since
+           Bignum magnitudes start at 2**62. Classify by sign without
+           converting, so a Bignum index raises the documented ArgumentError
+           instead of a TypeError. */
+        if (NUM2DBL(term) < 0) rb_raise(rb_eArgError, "term indices must not be negative");
+        rb_raise(rb_eArgError, "term index is larger than the maximum of %ld",
+                 (long)MAX_TERM_INDEX);
+    }
+    long index = FIX2LONG(term);
+    if (index < 0) rb_raise(rb_eArgError, "term indices must not be negative");
+    if (index > MAX_TERM_INDEX) {
+        rb_raise(rb_eArgError, "term index %ld is larger than the maximum of %ld",
+                 index, (long)MAX_TERM_INDEX);
+    }
+    if (!RB_INTEGER_TYPE_P(value) && !RB_FLOAT_TYPE_P(value)) {
+        rb_raise(rb_eTypeError, "term values must be Numeric");
+    }
+    return index;
+}
+
+/*
  * Checks every document before anything is allocated, so a bad argument
  * raises without leaking. Returns the total number of nonzero entries and
  * sets *term_count to one past the largest term index.
@@ -32,18 +62,8 @@ static long validate_sparse_columns(VALUE rb_indices, VALUE rb_values, long coun
             rb_raise(rb_eArgError, "indices and values must have the same length");
         }
         for (long a = 0; a < length; a++) {
-            VALUE term = rb_ary_entry(indices, a);
-            VALUE value = rb_ary_entry(values, a);
-            if (!FIXNUM_P(term)) rb_raise(rb_eTypeError, "term indices must be Integers");
-            if (FIX2LONG(term) < 0) rb_raise(rb_eArgError, "term indices must not be negative");
-            if (FIX2LONG(term) > MAX_TERM_INDEX) {
-                rb_raise(rb_eArgError, "term index %ld is larger than the maximum of %ld",
-                         FIX2LONG(term), (long)MAX_TERM_INDEX);
-            }
-            if (!RB_INTEGER_TYPE_P(value) && !RB_FLOAT_TYPE_P(value)) {
-                rb_raise(rb_eTypeError, "term values must be Numeric");
-            }
-            if (FIX2LONG(term) + 1 > *term_count) *term_count = FIX2LONG(term) + 1;
+            long term = validate_sparse_entry(rb_ary_entry(indices, a), rb_ary_entry(values, a));
+            if (term + 1 > *term_count) *term_count = term + 1;
         }
         total += length;
     }
@@ -56,7 +76,10 @@ static long validate_sparse_columns(VALUE rb_indices, VALUE rb_values, long coun
  * The result is the symmetric matrix of document dot products.
  *
  * Work buffers come from ALLOCV, so Ruby frees them if an allocation
- * raises NoMemoryError partway through.
+ * raises NoMemoryError partway through. The copy pass re-checks every
+ * entry against the allocated limits, so an input array changed by
+ * another thread between the sizing pass and the copy raises ArgumentError
+ * instead of writing out of bounds.
  */
 static VALUE rb_cmatrix_s_sparse_gram(VALUE klass, VALUE rb_indices, VALUE rb_values)
 {
@@ -85,11 +108,34 @@ static VALUE rb_cmatrix_s_sparse_gram(VALUE klass, VALUE rb_indices, VALUE rb_va
         rb_thread_check_ints();
         VALUE indices = rb_ary_entry(rb_indices, j);
         VALUE values = rb_ary_entry(rb_values, j);
+        Check_Type(indices, T_ARRAY);
+        Check_Type(values, T_ARRAY);
+        long length = RARRAY_LEN(indices);
+        if (RARRAY_LEN(values) != length) {
+            rb_raise(rb_eArgError, "indices and values must have the same length");
+        }
         starts[j] = position;
-        for (long a = 0; a < RARRAY_LEN(indices); a++) {
-            terms[position] = FIX2LONG(rb_ary_entry(indices, a));
-            weights[position] = NUM2DBL(rb_ary_entry(values, a));
-            offsets[terms[position] + 1]++;
+        /*
+         * rb_thread_check_ints above can let another Ruby thread change the
+         * input arrays after validate_sparse_columns sized the buffers, so
+         * re-validate every entry and check every write against the
+         * allocated limits: a changed input raises instead of writing out
+         * of bounds.
+         */
+        for (long a = 0; a < length; a++) {
+            VALUE term_entry = rb_ary_entry(indices, a);
+            VALUE weight_entry = rb_ary_entry(values, a);
+            long term = validate_sparse_entry(term_entry, weight_entry);
+            if (position >= total) {
+                rb_raise(rb_eArgError, "sparse input grew while it was being copied");
+            }
+            if (term >= term_count) {
+                rb_raise(rb_eArgError, "term index %ld is out of range for the validated input",
+                         term);
+            }
+            terms[position] = term;
+            weights[position] = NUM2DBL(weight_entry);
+            offsets[term + 1]++;
             position++;
         }
     }
@@ -122,6 +168,7 @@ static VALUE rb_cmatrix_s_sparse_gram(VALUE klass, VALUE rb_indices, VALUE rb_va
         }
     }
     for (long i = 0; i < count; i++) {
+        rb_thread_check_ints();
         for (long j = i + 1; j < count; j++) MAT_AT(gram, j, i) = MAT_AT(gram, i, j);
     }
 

@@ -11,7 +11,7 @@ class LinalgInterruptTest < Minitest::Test
   EIGEN_TIMEOUT_SECONDS = 0.2
   SVD_TIMEOUT_SECONDS = 0.2
   GRAM_TIMEOUT_SECONDS = 0.2
-  MEMORY_SVD_CALLS = 200
+  MEMORY_SVD_CALLS = 25
   MEMORY_SVD_TIMEOUT_SECONDS = 0.01
   MEMORY_GROWTH_LIMIT_KILOBYTES = 50 * 1024
 
@@ -48,13 +48,28 @@ class LinalgInterruptTest < Minitest::Test
     end
   end
 
+  # The svd computation must run much longer than the timeout so every call
+  # is cut short: a short run can finish before the timeout is delivered,
+  # which would let the loop pass without proving an interrupted call
+  # released its memory. 600x450 takes ~2.1 s against the 0.01 s timeout;
+  # 25 calls exceed the growth limit below if per-call cleanup ever stops
+  # running.
   def test_repeated_interrupted_svd_releases_memory
     skip "#{PROC_STATUS} is not available" unless File.exist?(PROC_STATUS)
 
-    matrix = random_matrix(200, 150, 11)
+    matrix = random_matrix(600, 450, 11)
+    # One unmeasured call first so the allocator arena is warm; measuring
+    # from a cold heap would fold heap initialization into the growth.
+    assert_raises(Timeout::Error) do
+      Timeout.timeout(MEMORY_SVD_TIMEOUT_SECONDS) { matrix.svd }
+    end
+
     before = resident_kilobytes
+
     MEMORY_SVD_CALLS.times do
-      interrupt_svd(matrix)
+      assert_raises(Timeout::Error) do
+        Timeout.timeout(MEMORY_SVD_TIMEOUT_SECONDS) { matrix.svd }
+      end
     end
     growth = resident_kilobytes - before
 
@@ -63,12 +78,6 @@ class LinalgInterruptTest < Minitest::Test
   end
 
   private
-
-  def interrupt_svd(matrix)
-    Timeout.timeout(MEMORY_SVD_TIMEOUT_SECONDS) { matrix.svd }
-  rescue Timeout::Error
-    nil # the interruption is the point; the loop only measures memory
-  end
 
   def symmetric_matrix(size, seed)
     random = Random.new(seed)
