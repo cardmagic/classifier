@@ -8,6 +8,12 @@ It uses Singular Value Decomposition. A [native C extension](configuration.md)
 makes that 5 to 50 times faster, and pure Ruby runs when the extension is
 absent.
 
+Long native computations can be interrupted with `Timeout.timeout`: the SVD,
+eigen decomposition, and `sparse_gram` loops check for pending interrupts, so
+`Timeout::Error` is raised instead of the call running to completion.
+`Classifier::Linalg::Matrix.sparse_gram` rejects term indexes above `2**24 - 1`
+(16,777,215) with `ArgumentError`.
+
 ## Classify
 
 ```ruby

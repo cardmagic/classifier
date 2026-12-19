@@ -133,11 +133,13 @@ static VALUE jacobi_svd_body(VALUE argument)
 
     /* Jacobi iteration */
     for (int sweep = 0; sweep < SVD_MAX_SWEEPS; sweep++) {
+        rb_thread_check_ints();
         /* Apply rotations to diagonalize Q. Write the bound as p + 1 < size,
          * not p < size - 1: size_t is unsigned, so size - 1 wraps to SIZE_MAX
          * when size is 0 (a matrix with no rows or no columns), and the loop
          * would never end. */
         for (size_t p = 0; p + 1 < size; p++) {
+            rb_thread_check_ints();
             for (size_t r = p + 1; r < size; r++) {
                 double qpr = MAT_AT(q, p, r);
                 double qpp = MAT_AT(q, p, p);

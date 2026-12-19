@@ -110,6 +110,39 @@ class SparseIndexTest < Minitest::Test
     assert_equal [[9.0]], gram.call([[0]], [[3]]).to_a
   end
 
+  def test_native_sparse_gram_rejects_term_indexes_above_the_bound
+    skip 'native backend only' unless Classifier::LSI.native_available?
+
+    gram = Classifier::Linalg::Matrix.method(:sparse_gram)
+    error = assert_raises(ArgumentError) { gram.call([[2**24]], [[1.0]]) }
+
+    assert_equal 'term index 16777216 is larger than the maximum of 16777215', error.message
+    error = assert_raises(ArgumentError) { gram.call([[50_000_000]], [[1.0]]) }
+
+    assert_equal 'term index 50000000 is larger than the maximum of 16777215', error.message
+  end
+
+  def test_native_sparse_gram_rejects_bignum_term_indexes_with_argument_error
+    skip 'native backend only' unless Classifier::LSI.native_available?
+
+    gram = Classifier::Linalg::Matrix.method(:sparse_gram)
+    error = assert_raises(ArgumentError) { gram.call([[2**64]], [[1.0]]) }
+
+    assert_equal 'term index is larger than the maximum of 16777215', error.message
+    error = assert_raises(ArgumentError) { gram.call([[-(2**64)]], [[1.0]]) }
+
+    assert_equal 'term indices must not be negative', error.message
+  end
+
+  def test_native_sparse_gram_accepts_term_indexes_at_or_below_the_bound
+    skip 'native backend only' unless Classifier::LSI.native_available?
+
+    gram = Classifier::Linalg::Matrix.method(:sparse_gram)
+
+    assert_equal [[4.0]], gram.call([[100_000]], [[2.0]]).to_a
+    assert_equal [[1.0]], gram.call([[16_777_215]], [[1.0]]).to_a
+  end
+
   def test_native_symmetric_eigen_reconstructs_matrix
     skip 'native backend only' unless Classifier::LSI.native_available?
 
