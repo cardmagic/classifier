@@ -236,6 +236,20 @@ module Docs
       assert_equal ['dog', 1.0], lsi.classify_with_confidence('My puppy barks')
     end
 
+    # "Add documents": add converts keyword categories to Strings while
+    # add_item stores the category as passed, so classify returns "dog" vs :dog.
+    def test_lsi_add_documents_category_types
+      lsi = Classifier::LSI.new
+      lsi.add(dog: 'dog puppy canine bark fetch')
+
+      assert_equal 'dog', lsi.classify('My puppy barks')
+
+      symbol_lsi = Classifier::LSI.new
+      symbol_lsi.add_item('dog puppy canine bark fetch', :dog)
+
+      assert_equal :dog, symbol_lsi.classify('My puppy barks')
+    end
+
     def test_lsi_voting_settings
       assert_equal 10, Classifier::LSI.new(vote_neighbors: 10).vote_neighbors
       assert_equal :sum, Classifier::LSI.new(vote: :sum).vote_rule
