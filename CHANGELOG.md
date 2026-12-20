@@ -18,6 +18,10 @@
   `sparse_gram` also rejects term indexes above `2**24 - 1` (16,777,215)
   with `ArgumentError`; before, a single huge index was accepted and
   reserved hundreds of megabytes of work buffers.
+- Document in `docs/lsi.md` that `Classifier::LSI#add` converts keyword
+  categories to Strings, while `Classifier::LSI#add_item` stores the category
+  exactly as passed (a Symbol stays a Symbol), so `classify` and
+  `classify_with_confidence` return the category in that stored form.
 
 ## 3.2.1 - 2026-12-13
 
