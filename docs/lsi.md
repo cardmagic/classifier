@@ -118,12 +118,29 @@ lsi.add(dog: "dog puppy canine bark fetch")
 lsi.add(tech: ["Ruby is elegant", "Python is popular"])
 ```
 
-`add_item` takes the item first, then its categories, and accepts a block that
-converts the item to text:
+`add` converts each keyword category to a String. `add_item` takes the item
+first, then its categories, and accepts a block that converts the item to
+text:
 
 ```ruby
 lsi.add_item("dog puppy canine", :dog)
 lsi.add_item(article, :tech) { |a| a.body }
+```
+
+`add_item` stores each category exactly as you pass it, so a Symbol category
+stays a Symbol. `classify` and `classify_with_confidence` return the category
+in the stored form:
+
+```ruby
+lsi = Classifier::LSI.new
+lsi.add(dog: "dog puppy canine bark fetch")
+lsi.classify("My puppy barks")
+# => "dog"
+
+lsi = Classifier::LSI.new
+lsi.add_item("dog puppy canine bark fetch", :dog)
+lsi.classify("My puppy barks")
+# => :dog
 ```
 
 ## The index

@@ -129,6 +129,23 @@ class LSITest < Minitest::Test
     assert_equal lsi1.classify(test_text), lsi2.classify(test_text)
   end
 
+  def test_add_and_add_item_category_return_types
+    lsi = Classifier::LSI.new
+    lsi.add(dog: 'dog puppy canine bark fetch', cat: 'cat kitten feline meow purr')
+
+    assert_equal 'dog', lsi.classify('My puppy barks')
+    assert_kind_of String, lsi.classify('My puppy barks')
+    assert_equal ['dog', 1.0], lsi.classify_with_confidence('My puppy barks')
+
+    symbol_lsi = Classifier::LSI.new
+    symbol_lsi.add_item('dog puppy canine bark fetch', :dog)
+    symbol_lsi.add_item('cat kitten feline meow purr', :cat)
+
+    assert_equal :dog, symbol_lsi.classify('My puppy barks')
+    assert_kind_of Symbol, symbol_lsi.classify('My puppy barks')
+    assert_equal [:dog, 1.0], symbol_lsi.classify_with_confidence('My puppy barks')
+  end
+
   def test_add_triggers_auto_rebuild
     lsi = Classifier::LSI.new auto_rebuild: true
     lsi.add('Dog' => ['Dogs are great', 'More about dogs'])
