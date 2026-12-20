@@ -130,8 +130,6 @@ class LSITest < Minitest::Test
   end
 
   def test_add_and_add_item_category_return_types
-    # add converts keyword categories to Strings, add_item stores the
-    # category object as passed, so classify returns "dog" vs :dog.
     lsi = Classifier::LSI.new
     lsi.add(dog: 'dog puppy canine bark fetch', cat: 'cat kitten feline meow purr')
 
