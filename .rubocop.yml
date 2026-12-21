@@ -38,7 +38,6 @@ Metrics/MethodLength:
   Exclude:
     - 'test/**/*'
     - 'lib/classifier/extensions/vector.rb'
-    - 'lib/classifier/lsi/content_node.rb'
     - 'lib/classifier/cli.rb'
     - 'lib/classifier/keywords/cli.rb'
 
@@ -49,7 +48,6 @@ Metrics/AbcSize:
     - 'test/**/*'
     - 'lib/classifier/extensions/vector.rb'
     - 'lib/classifier/lsi.rb'
-    - 'lib/classifier/lsi/content_node.rb'
     - 'lib/classifier/cli.rb'
     - 'lib/classifier/keywords/cli.rb'
 
@@ -57,7 +55,6 @@ Metrics/CyclomaticComplexity:
   Max: 10
   Exclude:
     - 'lib/classifier/extensions/vector.rb'
-    - 'lib/classifier/lsi/content_node.rb'
     - 'lib/classifier/cli.rb'
     - 'lib/classifier/keywords/cli.rb'
 
@@ -65,7 +62,6 @@ Metrics/PerceivedComplexity:
   Max: 10
   Exclude:
     - 'lib/classifier/extensions/vector.rb'
-    - 'lib/classifier/lsi/content_node.rb'
     - 'lib/classifier/cli.rb'
     - 'lib/classifier/keywords/cli.rb'
 

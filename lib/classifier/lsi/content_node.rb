@@ -64,6 +64,23 @@ module Classifier
     #
     # @rbs (WordList) -> untyped
     def raw_vector_with(word_list)
+      vec = build_count_vector(word_list)
+      total_words = vector_total(vec)
+
+      # Perform first-order association transform if this vector has more
+      # than one word in it.
+      vec = scaled_vector(vec, total_words) if scaling_applies?(vec, total_words)
+
+      store_raw_vectors(vec)
+    end
+
+    private
+
+    # Allocates a zero-filled vector sized to word_list, then fills it with
+    # the term counts from word_hash for words present in word_list.
+    #
+    # @rbs (WordList) -> untyped
+    def build_count_vector(word_list)
       vec = if Classifier::LSI.native_available?
               Classifier::LSI.vector_class.alloc(word_list.size)
             else
@@ -74,30 +91,51 @@ module Classifier
         vec[word_list[word]] = @word_hash[word] if word_list[word]
       end
 
-      # Perform the scaling transform
-      total_words = Classifier::LSI.native_available? ? vec.sum : vec.sum_with_identity
-      vec_array = Classifier::LSI.native_available? ? vec.to_a : vec
-      total_unique_words = vec_array.count { |word| word != 0 }
+      vec
+    end
 
-      # Perform first-order association transform if this vector has more
-      # than one word in it.
-      if total_words > 1.0 && total_unique_words > 1
-        weighted_total = 0.0
+    # Sums the term counts with the active backend's sum.
+    #
+    # @rbs (untyped) -> Float
+    def vector_total(vec)
+      Classifier::LSI.native_available? ? vec.sum : vec.sum_with_identity
+    end
 
-        vec.each do |term|
-          next unless term.positive?
-          next if total_words.zero?
+    # The scaling transform applies when the document has more than one
+    # word and more than one unique term.
+    #
+    # @rbs (untyped, Float) -> bool
+    def scaling_applies?(vec, total_words)
+      return false unless total_words > 1.0
 
-          term_over_total = term / total_words
-          val = term_over_total * Math.log(term_over_total)
-          weighted_total += val unless val.nan?
-        end
+      entries = Classifier::LSI.native_available? ? vec.to_a : vec
+      entries.count { |term| term != 0 } > 1
+    end
 
-        sign = weighted_total.negative? ? 1.0 : -1.0
-        divisor = sign * [weighted_total.abs, Vector::EPSILON].max
-        vec = vec.collect { |val| Math.log(val + 1) / divisor }
+    # Applies the first-order association scaling transform: each term
+    # becomes log(term + 1) / divisor, where divisor carries the sign of
+    # the weighted first-order association total.
+    #
+    # @rbs (untyped, Float) -> untyped
+    def scaled_vector(vec, total_words)
+      weighted_total = 0.0
+
+      vec.each do |term|
+        next unless term.positive?
+        next if total_words.zero?
+
+        weighted_total += association_value(term, total_words)
       end
 
+      divisor = scaling_divisor(weighted_total)
+      vec.collect { |val| Math.log(val + 1) / divisor }
+    end
+
+    # Stores the raw vector and its normalized form in the representation
+    # used by the active backend.
+    #
+    # @rbs (untyped) -> untyped
+    def store_raw_vectors(vec)
       if Classifier::LSI.native_available?
         @raw_norm   = vec.normalize
         @raw_vector = vec
@@ -107,21 +145,33 @@ module Classifier
       end
     end
 
-    private
-
     # @rbs (Array[Float]) -> Array[Float]
     def weighted_values(counts)
       total_words = counts.sum
       return counts unless total_words > 1.0 && counts.size > 1
 
-      weighted_total = counts.sum do |term|
-        term_over_total = term / total_words
-        value = term_over_total * Math.log(term_over_total)
-        value.nan? ? 0.0 : value
-      end
-      sign = weighted_total.negative? ? 1.0 : -1.0
-      divisor = sign * [weighted_total.abs, Vector::EPSILON].max
+      weighted_total = counts.sum { |term| association_value(term, total_words) }
+      divisor = scaling_divisor(weighted_total)
       counts.map { |count| Math.log(count + 1) / divisor }
+    end
+
+    # First-order association value of one term: its share of the document
+    # total, times the log of that share.
+    #
+    # @rbs (Float, Float) -> Float
+    def association_value(term, total_words)
+      term_over_total = term / total_words
+      value = term_over_total * Math.log(term_over_total)
+      value.nan? ? 0.0 : value
+    end
+
+    # Divisor for the scaling transform: the magnitude of the weighted
+    # association total, clamped away from zero, with its sign flipped.
+    #
+    # @rbs (Float) -> Float
+    def scaling_divisor(weighted_total)
+      sign = weighted_total.negative? ? 1.0 : -1.0
+      sign * [weighted_total.abs, Vector::EPSILON].max
     end
   end
 end
