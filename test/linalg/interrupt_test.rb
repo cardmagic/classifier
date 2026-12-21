@@ -5,12 +5,25 @@ require 'timeout'
 # The long eigen, SVD, and sparse_gram loops check for pending interrupts, so
 # Timeout.timeout can cut a running computation short. Tests skip unless the
 # native backend is active; the pure Ruby backend runs inside the VM and is
-# interruptible without these checks.
+# interruptible without these checks. Each interrupt test also bounds how
+# long the call may take: assert_raises alone passes vacuously when the C-side
+# checkpoints regress, because the computation then runs to completion and a
+# late Timeout::Error can still be delivered inside the Timeout.timeout block.
 class LinalgInterruptTest < Minitest::Test
   PROC_STATUS = '/proc/self/status'.freeze
   EIGEN_TIMEOUT_SECONDS = 0.2
   SVD_TIMEOUT_SECONDS = 0.2
   GRAM_TIMEOUT_SECONDS = 0.2
+  # Upper bounds, in seconds, for how long an interrupted call may take.
+  # Issue #268's acceptance criterion is that an interrupted call returns
+  # well before the un-interrupted one would. Each bound sits in the measured
+  # gap between where interrupts land on the development machine (~0.2-0.9 s)
+  # and where the full computations finish (~3 s for sparse_gram, ~8 s for
+  # symmetric_eigen, ~9 s for svd). The sparse_gram bound is issue #268's own
+  # 1.5 s figure for the reference machine.
+  EIGEN_INTERRUPT_BOUND_SECONDS = 2.0
+  SVD_INTERRUPT_BOUND_SECONDS = 3.0
+  GRAM_INTERRUPT_BOUND_SECONDS = 1.5
   MEMORY_SVD_CALLS = 25
   MEMORY_SVD_TIMEOUT_SECONDS = 0.01
   MEMORY_GROWTH_LIMIT_KILOBYTES = 50 * 1024
@@ -22,7 +35,7 @@ class LinalgInterruptTest < Minitest::Test
   def test_timeout_interrupts_symmetric_eigen
     matrix = symmetric_matrix(2000, 99)
 
-    assert_raises(Timeout::Error) do
+    assert_interrupted_within(EIGEN_INTERRUPT_BOUND_SECONDS) do
       Timeout.timeout(EIGEN_TIMEOUT_SECONDS) { matrix.symmetric_eigen }
     end
   end
@@ -30,7 +43,7 @@ class LinalgInterruptTest < Minitest::Test
   def test_timeout_interrupts_svd
     matrix = random_matrix(800, 600, 7)
 
-    assert_raises(Timeout::Error) do
+    assert_interrupted_within(SVD_INTERRUPT_BOUND_SECONDS) do
       Timeout.timeout(SVD_TIMEOUT_SECONDS) { matrix.svd }
     end
   end
@@ -45,11 +58,13 @@ class LinalgInterruptTest < Minitest::Test
   # interrupt lands at ~0.3-0.5 s, so the test finishes in about half a
   # second with seconds of margin. A computation that runs to completion
   # means the interrupt failed to land. That is the regression this test
-  # exists to catch.
+  # exists to catch; the elapsed bound is issue #268's own 1.5 s figure, so
+  # a build that runs the computation to completion fails the test even when
+  # a late Timeout::Error still lands inside the block.
   def test_timeout_interrupts_sparse_gram
     indices, values = sparse_documents(6000, 300, 1000, 5)
 
-    assert_raises(Timeout::Error) do
+    assert_interrupted_within(GRAM_INTERRUPT_BOUND_SECONDS) do
       Timeout.timeout(GRAM_TIMEOUT_SECONDS) do
         Classifier::Linalg::Matrix.sparse_gram(indices, values)
       end
@@ -86,6 +101,26 @@ class LinalgInterruptTest < Minitest::Test
   end
 
   private
+
+  # Asserts the yielded computation raises Timeout::Error and returns within
+  # bound_seconds. The elapsed bound is what makes these tests a real guard
+  # for the C-side interrupt checkpoints: when the checkpoints regress, the
+  # computation runs to completion, and a late Timeout::Error can still be
+  # delivered inside the Timeout.timeout block (for example, when the native
+  # call returns and the pending exception is picked up), so assert_raises
+  # alone would pass vacuously. An interrupted call returns in a fraction of
+  # the full computation time; a regressed build takes the full time instead.
+  def assert_interrupted_within(bound_seconds, &)
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+    assert_raises(Timeout::Error, &)
+    elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+
+    assert_operator elapsed, :<, bound_seconds,
+                    "interrupted call took #{elapsed.round(2)}s (bound #{bound_seconds}s): " \
+                    'the computation ran to completion instead of being cut short, ' \
+                    'so the C-side interrupt checkpoints may have regressed'
+  end
 
   def symmetric_matrix(size, seed)
     random = Random.new(seed)
