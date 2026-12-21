@@ -76,7 +76,11 @@ class LinalgInterruptTest < Minitest::Test
   # which would let the loop pass without proving an interrupted call
   # released its memory. 600x450 takes ~2.1 s against the 0.01 s timeout;
   # 25 calls exceed the growth limit below if per-call cleanup ever stops
-  # running.
+  # running. Each loop call is also held to the same measured-full-run timing
+  # bound as the single-shot tests: when the C-side checkpoints regress, the
+  # calls run to completion, a late Timeout::Error can still satisfy
+  # assert_raises, and per-completed-call cleanup keeps the growth bound
+  # passing too, so only the timing bound fails.
   def test_repeated_interrupted_svd_releases_memory
     skip "#{PROC_STATUS} is not available" unless File.exist?(PROC_STATUS)
 
@@ -87,12 +91,21 @@ class LinalgInterruptTest < Minitest::Test
       Timeout.timeout(MEMORY_SVD_TIMEOUT_SECONDS) { matrix.svd }
     end
 
+    # Measure the local full-run time once; every loop call below must return
+    # in a fraction of it, so a call that runs to completion fails the test
+    # even when its late Timeout::Error satisfies assert_raises.
+    full_seconds = measure_full_run_seconds { matrix.svd }
+
     before = resident_kilobytes
 
     MEMORY_SVD_CALLS.times do
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       assert_raises(Timeout::Error) do
         Timeout.timeout(MEMORY_SVD_TIMEOUT_SECONDS) { matrix.svd }
       end
+      elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+
+      assert_interrupted_within(elapsed, full_seconds)
     end
     growth = resident_kilobytes - before
 
@@ -103,23 +116,10 @@ class LinalgInterruptTest < Minitest::Test
   private
 
   # Asserts the yielded computation raises Timeout::Error and returns in well
-  # under the time it takes to run to completion on this machine. It first runs
-  # the computation to completion once to measure that local full-run time, so
-  # the bound adapts to the runner instead of being pinned to one reference
-  # machine. This is what makes the test a real guard for the C-side interrupt
-  # checkpoints: when the checkpoints regress, the computation runs to
-  # completion, and a late Timeout::Error can still be delivered inside the
-  # Timeout.timeout block (for example, when the native call returns and the
-  # pending exception is picked up), so assert_raises alone would pass
-  # vacuously. A regressed build takes the full computation time, which stays
-  # above this fraction of the measured full time (two full runs of the same
-  # computation take about the same time).
+  # under the time it takes to run to completion on this machine. The bound
+  # and the reason it is needed are documented in assert_interrupted_within.
   def assert_interrupted_before_completion(timeout_seconds, &computation)
-    calibration_started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    computation.call
-    full_seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - calibration_started
-
-    bound_seconds = full_seconds * INTERRUPT_BOUND_FRACTION
+    full_seconds = measure_full_run_seconds(&computation)
 
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     assert_raises(Timeout::Error) do
@@ -127,8 +127,33 @@ class LinalgInterruptTest < Minitest::Test
     end
     elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
 
-    assert_operator elapsed, :<, bound_seconds,
-                    "interrupted call took #{elapsed.round(2)}s (bound #{bound_seconds.round(2)}s = " \
+    assert_interrupted_within(elapsed, full_seconds)
+  end
+
+  # Runs the computation once to completion and returns the seconds it took on
+  # this machine, so timing bounds adapt to the runner instead of being pinned
+  # to one reference machine.
+  def measure_full_run_seconds(&computation)
+    calibration_started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    computation.call
+    Process.clock_gettime(Process::CLOCK_MONOTONIC) - calibration_started
+  end
+
+  # Asserts an interrupted call that took elapsed_seconds returned in under
+  # INTERRUPT_BOUND_FRACTION of the locally-measured full-run time. This is
+  # what makes the interrupt tests a real guard for the C-side interrupt
+  # checkpoints: when the checkpoints regress, the computation runs to
+  # completion, and a late Timeout::Error can still be delivered inside the
+  # Timeout.timeout block (for example, when the native call returns and the
+  # pending exception is picked up), so assert_raises alone would pass
+  # vacuously. A regressed build takes the full computation time, which stays
+  # above this fraction of the measured full time (two full runs of the same
+  # computation take about the same time).
+  def assert_interrupted_within(elapsed_seconds, full_seconds)
+    bound_seconds = full_seconds * INTERRUPT_BOUND_FRACTION
+
+    assert_operator elapsed_seconds, :<, bound_seconds,
+                    "interrupted call took #{elapsed_seconds.round(2)}s (bound #{bound_seconds.round(2)}s = " \
                     "#{INTERRUPT_BOUND_FRACTION} of the #{full_seconds.round(2)}s full run on this " \
                     'machine): the computation ran to completion instead of being cut short, so the ' \
                     'C-side interrupt checkpoints may have regressed'
