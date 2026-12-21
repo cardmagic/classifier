@@ -48,6 +48,15 @@ class ContentNodeTest < Minitest::Test
     assert_in_delta 0.0, norm[2], 1e-12
   end
 
+  def test_raw_vector_with_raises_domain_error_for_negative_counts
+    # Scaling applies because the document has more than one term and
+    # its total exceeds one word. A term below -1 puts log(count + 1)
+    # outside the log domain, so the call raises Math::DomainError.
+    node = Classifier::ContentNode.new({ alpha: -2, beta: 4 })
+
+    assert_raises(Math::DomainError) { node.raw_vector_with(@word_list) }
+  end
+
   def test_raw_vector_with_leaves_single_unique_term_unscaled
     node = Classifier::ContentNode.new({ alpha: 7 })
     vector = node.raw_vector_with(@word_list)
