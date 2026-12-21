@@ -529,4 +529,49 @@ class TFIDFTest < Minitest::Test
     assert_predicate tfidf, :fitted?
     assert_equal 3, tfidf.num_documents
   end
+
+  def test_transform_empty_and_whitespace_documents
+    tfidf = Classifier::TFIDF.new
+    tfidf.fit(@corpus)
+
+    # Inputs with no terms produce an empty vector instead of raising.
+    documents = ['', '   ', "\t\n ", '!!! ???']
+    documents.each do |document|
+      vector = tfidf.transform(document)
+
+      assert_empty vector, document.inspect
+    end
+  end
+
+  def test_transform_mixed_known_and_unseen_terms
+    tfidf = Classifier::TFIDF.new
+    tfidf.fit(['apple banana', 'cherry date'])
+
+    # The unseen term is dropped; the known term carries the whole,
+    # normalized vector.
+    vector = tfidf.transform('apple xyzzy')
+
+    assert_equal [:appl], vector.keys
+    assert_in_delta 1.0, vector[:appl]
+  end
+
+  def test_transform_frozen_empty_string
+    tfidf = Classifier::TFIDF.new
+    tfidf.fit(@corpus)
+
+    assert_empty tfidf.transform(''.freeze)
+  end
+
+  def test_fit_documents_with_only_empty_content
+    tfidf = Classifier::TFIDF.new
+
+    # A corpus of empty, whitespace-only, and punctuation-only documents
+    # still fits: it counts the documents but has no vocabulary.
+    tfidf.fit(['', '   ', '!!!'])
+
+    assert_predicate tfidf, :fitted?
+    assert_empty tfidf.vocabulary
+    assert_equal 3, tfidf.num_documents
+    assert_empty tfidf.transform('dogs')
+  end
 end
