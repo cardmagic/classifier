@@ -36,10 +36,18 @@ class LinalgInterruptTest < Minitest::Test
   end
 
   # Issue #268 sized this at 6000 documents x 300 terms (~2.6 s, ~330 MB on
-  # the reference machine). Scaled down to stay under 5 s on slower CI runners,
-  # as the issue allows.
+  # the reference machine). An earlier reduction to 4000 x 200 left only
+  # ~0.44 s of computation against the 0.2 s timeout: the watcher thread has
+  # to reacquire the GVL to raise, which under load can lag the deadline by
+  # hundreds of milliseconds, so the computation could finish before
+  # Timeout::Error was delivered and the test failed intermittently under
+  # full-suite load. At this size the computation runs ~2.3 s locally and the
+  # interrupt lands at ~0.3-0.5 s, so the test finishes in about half a
+  # second with seconds of margin. A computation that runs to completion
+  # means the interrupt failed to land. That is the regression this test
+  # exists to catch.
   def test_timeout_interrupts_sparse_gram
-    indices, values = sparse_documents(4000, 200, 1000, 5)
+    indices, values = sparse_documents(6000, 300, 1000, 5)
 
     assert_raises(Timeout::Error) do
       Timeout.timeout(GRAM_TIMEOUT_SECONDS) do
