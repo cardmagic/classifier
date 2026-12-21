@@ -79,6 +79,59 @@ class StemmerTest < Minitest::Test
     each_stemmer { |name, stemmer| assert_equal 'run', stemmer.call(word), name }
   end
 
+  # Edge-case inputs: every stemmer passes through what it cannot stem,
+  # on both algorithms and both backends.
+  def test_edge_case_empty_and_whitespace_inputs
+    each_stemmer do |name, stemmer|
+      # Empty and whitespace-only input comes back unchanged.
+      assert_equal '', stemmer.call(''), name
+      assert_equal '   ', stemmer.call('   '), name
+      assert_equal "\t\n ", stemmer.call("\t\n "), name
+    end
+  end
+
+  def test_edge_case_short_words_and_punctuation
+    each_stemmer do |name, stemmer|
+      # One- and two-character words are below any stem rule.
+      assert_equal 'a', stemmer.call('a'), name
+      assert_equal 'ab', stemmer.call('ab'), name
+
+      # Punctuation is not a stem rule; it passes through with the word.
+      assert_equal '!', stemmer.call('!'), name
+      assert_equal '...', stemmer.call('...'), name
+      assert_equal 'hello!', stemmer.call('hello!'), name
+    end
+  end
+
+  def test_edge_case_case_and_non_ascii_inputs
+    each_stemmer do |name, stemmer|
+      # Only lower-case ASCII letters are stemmed; callers downcase first.
+      assert_equal 'RUNNING', stemmer.call('RUNNING'), name
+      assert_equal 'Run', stemmer.call('Running'), name
+
+      # Non-ASCII input comes back as the same bytes, binary-encoded.
+      %w[café über].each do |word|
+        result = stemmer.call(word)
+
+        assert_equal word.b, result, name
+        assert_equal Encoding::BINARY, result.encoding, name
+      end
+    end
+  end
+
+  def test_edge_case_frozen_inputs
+    each_stemmer do |name, stemmer|
+      # Frozen input is fine; the result is a new, unfrozen String.
+      frozen = 'running'.freeze
+      result = stemmer.call(frozen)
+
+      assert_equal 'run', result, name
+      refute_predicate result, :frozen?, name
+      assert_equal 'running', frozen, name
+      assert_equal 'café'.b, stemmer.call('café'.freeze), name
+    end
+  end
+
   # fast-stemmer took time quadratic in the length of a run of y's: about 7
   # seconds for 100,000 of them.
   def test_a_long_run_of_y_is_quick

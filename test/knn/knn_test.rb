@@ -604,6 +604,45 @@ class KNNTest < Minitest::Test
     assert_equal 1, knn.items.size
   end
 
+  def test_classify_queries_without_matching_terms
+    knn = Classifier::KNN.new(k: 3)
+    knn.add(
+      'Dog' => [@str1, @str2],
+      'Cat' => [@str3, @str4]
+    )
+
+    # Empty, whitespace-only, punctuation-only, and unseen-token queries
+    # have no terms the index knows, so every item ties. Classification
+    # still returns one of the trained categories instead of raising.
+    queries = ['', '   ', "\t\n ", '!!! ???', 'xyzzy plugh fqork']
+    queries.each do |query|
+      result = knn.classify(query)
+
+      assert_instance_of String, result, query.inspect
+      assert_includes knn.categories, result, query.inspect
+    end
+  end
+
+  def test_classify_with_neighbors_empty_query_ties_at_zero_similarity
+    knn = Classifier::KNN.new(k: 3)
+    knn.add(
+      'Dog' => [@str1, @str2],
+      'Cat' => [@str3, @str4]
+    )
+
+    # An empty query has no vector direction: every item ties at 0.0,
+    # and the result keeps the full neighbor structure.
+    result = knn.classify_with_neighbors('')
+
+    assert_equal 3, result[:neighbors].size
+    result[:neighbors].each do |neighbor|
+      assert_in_delta 0.0, neighbor[:similarity], 0.0001
+    end
+    assert_includes knn.categories, result[:category]
+    assert_operator result[:confidence], :>=, 0.0
+    assert_operator result[:confidence], :<=, 1.0
+  end
+
   # API consistency tests (with Bayes and LogisticRegression)
 
   def test_train_alias_for_add
