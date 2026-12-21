@@ -9,6 +9,7 @@ class LinalgArgumentTypesTest < Minitest::Test
   ALLOC_MESSAGE = 'Matrix.alloc expects an Array of rows'.freeze
   MATRIX_LOAD_MESSAGE = 'Matrix._load expects an Array of rows'.freeze
   VECTOR_LOAD_MESSAGE = 'Vector._load expects an Array'.freeze
+  EXPECTED_ARRAY_MESSAGE = 'expected Array'.freeze
 
   def test_matrix_alloc_rejects_integer_arguments
     assert_type_error(ALLOC_MESSAGE) { NativeMatrix.alloc(1, 2, 3) }
@@ -182,6 +183,30 @@ class LinalgArgumentTypesTest < Minitest::Test
     refute orientation_flag(round_trip(vector.row))
     assert orientation_flag(round_trip(vector.col))
     assert_equal [1.0, 2.0], round_trip(vector.col).to_a
+  end
+
+  def test_sparse_gram_rejects_non_array_indices
+    assert_type_error(EXPECTED_ARRAY_MESSAGE) { NativeMatrix.sparse_gram('x', []) }
+    assert_type_error(EXPECTED_ARRAY_MESSAGE) { NativeMatrix.sparse_gram(nil, []) }
+  end
+
+  def test_sparse_gram_rejects_non_array_values
+    assert_type_error(EXPECTED_ARRAY_MESSAGE) { NativeMatrix.sparse_gram([[0]], nil) }
+    assert_type_error(EXPECTED_ARRAY_MESSAGE) { NativeMatrix.sparse_gram([[0]], 'x') }
+  end
+
+  def test_scaled_rows_rejects_non_array_indices
+    matrix = NativeMatrix.alloc([[1.0, 2.0], [3.0, 4.0]])
+
+    assert_type_error(EXPECTED_ARRAY_MESSAGE) { matrix.scaled_rows('x', [1.0]) }
+    assert_type_error(EXPECTED_ARRAY_MESSAGE) { matrix.scaled_rows(nil, [1.0]) }
+  end
+
+  def test_scaled_rows_rejects_non_array_scales
+    matrix = NativeMatrix.alloc([[1.0, 2.0], [3.0, 4.0]])
+
+    assert_type_error(EXPECTED_ARRAY_MESSAGE) { matrix.scaled_rows([0], 'x') }
+    assert_type_error(EXPECTED_ARRAY_MESSAGE) { matrix.scaled_rows([0], nil) }
   end
 
   private
