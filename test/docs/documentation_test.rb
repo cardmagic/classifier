@@ -868,9 +868,14 @@ module Docs
       knn = Classifier::KNN.new(k: 3)
       %w[laptop coding software developer programming].each { |w| knn.add(tech: w) }
       %w[football basketball soccer goal team].each { |w| knn.add(sports: w) }
+      result = knn.classify_with_neighbors('programming code')
 
-      assert_includes section, 'knn.classify("programming code")  # => "tech"'
-      assert_equal 'tech', knn.classify('programming code')
+      assert_includes section, 'result = knn.classify_with_neighbors("programming code")'
+      assert_equal 'tech', result[:category]
+      assert_equal({ 'tech' => 2.0, 'sports' => 1.0 }, result[:votes])
+      assert_in_delta 2.0 / 3.0, result[:confidence]
+      assert_equal 3, result[:neighbors].size
+      assert_equal 'programming', result[:neighbors].first[:item]
     end
 
     def test_skill_tfidf_quickstart

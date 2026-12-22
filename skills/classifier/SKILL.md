@@ -53,8 +53,14 @@ lsi.classify("My puppy barks")  # => "dog"
 knn = Classifier::KNN.new(k: 3)
 %w[laptop coding software developer programming].each { |w| knn.add(tech: w) }
 %w[football basketball soccer goal team].each { |w| knn.add(sports: w) }
-knn.classify("programming code")  # => "tech"
+
+result = knn.classify_with_neighbors("programming code")
+result[:category]   # => "tech"
+result[:votes]      # => {"tech" => 2.0, "sports" => 1.0}
+result[:confidence] # => 0.6666666666666666
 ```
+
+`classify_with_neighbors` also returns `:neighbors`, the training items that drove the vote, each with its `:item`, `:category`, and `:similarity`.
 
 ### TF-IDF: term weights for keyword extraction
 
