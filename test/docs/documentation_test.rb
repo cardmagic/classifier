@@ -1,6 +1,9 @@
 require_relative '../test_helper'
+require 'yaml'
+require 'classifier/keywords/cli'
 
-# Executes the code examples published in README.md and docs/*.md.
+# Executes the code examples published in README.md, docs/*.md, and
+# skills/classifier/SKILL.md.
 #
 # Every assertion mirrors a value printed in the documentation. A failure here
 # means the docs claim something the code no longer does. Fix the docs or the
@@ -802,6 +805,124 @@ module Docs
       end
     end
 
+    # --- skills/classifier/SKILL.md -----------------------------------------
+
+    def test_skill_frontmatter_names_the_gem_and_lists_triggers
+      frontmatter = skill_frontmatter
+      description = frontmatter['description'].to_s
+
+      assert_equal 'classifier', frontmatter['name']
+      assert_match(/classif/i, description)
+      assert_match(/spam/i, description)
+      assert_match(/sentiment/i, description)
+      assert_match(/routing/i, description)
+      assert_match(/LSI/i, description)
+      assert_match(/TF-IDF/i, description)
+      assert_match(/Rails/i, description)
+      assert_match(/classifier and keywords command/i, description)
+    end
+
+    def test_skill_choosing_section_tracks_the_gemspec_ruby_floor
+      section = skill_section('Choosing the Right Gem', 2)
+      gemspec = Gem::Specification.load(File.expand_path('../../classifier.gemspec', __dir__))
+      operator, version = gemspec.required_ruby_version.requirements.first
+
+      assert_includes section, "gem 'classifier'"
+      assert_includes section, 'classifier-reborn'
+      assert_includes section, "Ruby #{operator} #{version}"
+    end
+
+    def test_skill_bayes_quickstart
+      section = skill_subsection('Bayes: spam, sentiment, routing')
+      classifier = Classifier::Bayes.new(:spam, :ham)
+      classifier.train(spam: 'Buy viagra cheap pills now')
+      classifier.train(spam: 'You won million dollars prize')
+      classifier.train(ham: ['Meeting tomorrow at 3pm', 'Quarterly report attached'])
+
+      assert_includes section, 'classifier.classify("Cheap pills!")  # => "Spam"'
+      assert_equal 'Spam', classifier.classify('Cheap pills!')
+    end
+
+    def test_skill_logistic_regression_quickstart
+      section = skill_subsection('Logistic Regression: calibrated probabilities')
+      classifier = Classifier::LogisticRegression.new(:positive, :negative)
+      classifier.train(positive: 'love amazing great wonderful')
+      classifier.train(negative: 'hate terrible awful bad')
+      classifier.fit
+
+      assert_includes section, 'classifier.classify("I love it!")  # => "Positive"'
+      assert_equal 'Positive', classifier.classify('I love it!')
+    end
+
+    def test_skill_lsi_quickstart
+      section = skill_subsection('LSI: semantic classification and search')
+      lsi = Classifier::LSI.new
+      lsi.add(dog: 'dog puppy canine bark fetch', cat: 'cat kitten feline meow purr')
+
+      assert_includes section, 'lsi.classify("My puppy barks")  # => "dog"'
+      assert_equal 'dog', lsi.classify('My puppy barks')
+    end
+
+    def test_skill_knn_quickstart
+      section = skill_subsection('k-Nearest Neighbors: see which examples drove the answer')
+      knn = Classifier::KNN.new(k: 3)
+      %w[laptop coding software developer programming].each { |w| knn.add(tech: w) }
+      %w[football basketball soccer goal team].each { |w| knn.add(sports: w) }
+
+      assert_includes section, 'knn.classify("programming code")  # => "tech"'
+      assert_equal 'tech', knn.classify('programming code')
+    end
+
+    def test_skill_tfidf_quickstart
+      section = skill_subsection('TF-IDF: term weights for keyword extraction')
+      tfidf = Classifier::TFIDF.new
+      tfidf.fit(['Ruby is great', 'Python is great', 'Ruby on Rails'])
+
+      assert_includes section, 'tfidf.transform("Ruby programming")  # => {rubi: 1.0}'
+      assert_equal({ rubi: 1.0 }, tfidf.transform('Ruby programming'))
+    end
+
+    def test_skill_persistence_quickstart
+      section = skill_subsection('Persistence: save and load a trained model')
+      classifier = Classifier::Bayes.new(:spam, :ham)
+      classifier.train(spam: 'cheap pills', ham: 'meeting tomorrow')
+      classifier.storage = Classifier::Storage::File.new(path: File.join(@tmpdir, 'model.json'))
+      classifier.save
+      loaded = Classifier::Bayes.load(storage: classifier.storage)
+
+      assert_includes section, 'loaded.classify("pills")  # => "Spam"'
+      assert_equal 'Spam', loaded.classify('pills')
+    end
+
+    def test_skill_rails_section_names_the_generator_commands
+      section = skill_section('Rails', 2)
+      usage = File.read(File.expand_path('../../lib/generators/classifier/install/USAGE', __dir__))
+      generator = File.expand_path('../../lib/generators/classifier/install/install_generator.rb', __dir__)
+
+      assert_includes section, 'bin/rails generate classifier:install'
+      assert_includes section, 'bin/rails db:migrate'
+      assert_includes usage, 'bin/rails generate classifier:install'
+      assert_path_exists generator, 'the Rails install generator is missing'
+    end
+
+    def test_skill_keywords_command
+      section = skill_section('keywords Command', 2)
+      model = File.join(@tmpdir, 'keywords.json')
+      corpus = File.join(@tmpdir, 'corpus.txt')
+      File.write(corpus, "Ruby is a programming language\n")
+
+      fit = Classifier::Keywords::CLI.new(['-m', model, 'fit', corpus]).run
+      score = Classifier::Keywords::CLI.new(['-m', model, 'Ruby is a programming language']).run
+      info = Classifier::Keywords::CLI.new(['-m', model, 'info']).run
+
+      assert_includes section, 'keywords fit corpus/*.txt'
+      assert_includes section, '# => language:0.58 programming:0.58 ruby:0.58'
+      assert_match(/\ASaved to /, fit[:output])
+      assert_equal 0, fit[:exit_code]
+      assert_equal 'language:0.58 programming:0.58 ruby:0.58', score[:output]
+      assert_equal 'Documents: 1', info[:output].lines.first.chomp
+    end
+
     private
 
     def evaluation_example_result
@@ -900,6 +1021,34 @@ module Docs
 
     def rails_section(name)
       File.read(File.expand_path("../../#{name}", __dir__))[/^\#{2,} Rails\n(.*?)(?=^\#{2,} |\z)/m, 1]
+    end
+
+    def skill_frontmatter
+      block = File.read(skill_path)[/\A---\n(.*?)\n---\n/m, 1]
+
+      refute_nil block, 'skills/classifier/SKILL.md is missing YAML frontmatter'
+      YAML.safe_load(block)
+    end
+
+    def skill_section(heading, level)
+      hashes = '#' * level
+      pattern = "^#{hashes} #{Regexp.escape(heading)}\\n(.*?)(?=^#{hashes}\\s|\\z)"
+      section = File.read(skill_path)[Regexp.new(pattern, Regexp::MULTILINE), 1]
+
+      refute_nil section, "the skill is missing the '#{hashes} #{heading}' section"
+      section
+    end
+
+    def skill_subsection(heading)
+      pattern = "^### #{Regexp.escape(heading)}\\n(.*?)(?=^###\\s|^##\\s|\\z)"
+      section = File.read(skill_path)[Regexp.new(pattern, Regexp::MULTILINE), 1]
+
+      refute_nil section, "the skill is missing the '### #{heading}' subsection"
+      section
+    end
+
+    def skill_path
+      File.expand_path('../../skills/classifier/SKILL.md', __dir__)
     end
 
     def keyed_storage_class
