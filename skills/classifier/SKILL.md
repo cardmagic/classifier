@@ -30,16 +30,22 @@ classifier.classify("Cheap pills!")  # => "Spam"
 ### Logistic Regression: calibrated probabilities
 
 ```ruby
+require "classifier"
+
 classifier = Classifier::LogisticRegression.new(:positive, :negative)
 classifier.train(positive: "love amazing great wonderful")
 classifier.train(negative: "hate terrible awful bad")
 classifier.fit                      # required before the first classify
 classifier.classify("I love it!")  # => "Positive"
+classifier.probabilities("I love it!")
+# => {"Positive" => 0.8023910993846316, "Negative" => 0.19760890061536837}
 ```
 
 ### LSI: semantic classification and search
 
 ```ruby
+require "classifier"
+
 lsi = Classifier::LSI.new
 lsi.add(dog: "dog puppy canine bark fetch", cat: "cat kitten feline meow purr")
 lsi.classify("My puppy barks")  # => "dog"
@@ -50,6 +56,8 @@ lsi.classify("My puppy barks")  # => "dog"
 ### k-Nearest Neighbors: see which examples drove the answer
 
 ```ruby
+require "classifier"
+
 knn = Classifier::KNN.new(k: 3)
 %w[laptop coding software developer programming].each { |w| knn.add(tech: w) }
 %w[football basketball soccer goal team].each { |w| knn.add(sports: w) }
@@ -65,6 +73,8 @@ result[:confidence] # => 0.6666666666666666
 ### TF-IDF: term weights for keyword extraction
 
 ```ruby
+require "classifier"
+
 tfidf = Classifier::TFIDF.new
 tfidf.fit(["Ruby is great", "Python is great", "Ruby on Rails"])
 tfidf.transform("Ruby programming")  # => {rubi: 1.0}
@@ -73,6 +83,8 @@ tfidf.transform("Ruby programming")  # => {rubi: 1.0}
 ### Persistence: save and load a trained model
 
 ```ruby
+require "classifier"
+
 classifier = Classifier::Bayes.new(:spam, :ham)
 classifier.train(spam: "cheap pills", ham: "meeting tomorrow")
 classifier.storage = Classifier::Storage::File.new(path: "model.json")

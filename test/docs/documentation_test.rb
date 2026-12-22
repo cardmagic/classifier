@@ -849,9 +849,23 @@ module Docs
       classifier.train(positive: 'love amazing great wonderful')
       classifier.train(negative: 'hate terrible awful bad')
       classifier.fit
+      probabilities = classifier.probabilities('I love it!')
 
       assert_includes section, 'classifier.classify("I love it!")  # => "Positive"'
+      assert_includes section, 'classifier.probabilities("I love it!")'
       assert_equal 'Positive', classifier.classify('I love it!')
+      assert_in_delta 1.0, probabilities.values.sum
+      assert_operator probabilities['Positive'], :>, probabilities['Negative']
+    end
+
+    def test_skill_ruby_snippets_are_independently_copyable
+      blocks = File.read(skill_path).scan(/^```ruby\n(.*?)^```/m).flatten
+
+      refute_empty blocks
+      blocks.each do |block|
+        assert block.start_with?('require "classifier"'),
+               "every Ruby snippet must start with require \"classifier\": #{block[0, 40]}"
+      end
     end
 
     def test_skill_lsi_quickstart
