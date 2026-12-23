@@ -389,7 +389,7 @@ module Classifier
         .gsub(/[^\w\s]/, '')
         .split
         .map(&:downcase)
-        .reject { |w| w.length <= 2 || String::CORPUS_SKIP_WORDS.include?(w) }
+        .reject { |w| w.length < @min_word_length || String::CORPUS_SKIP_WORDS.include?(w) }
         .map(&:stem)
     end
 

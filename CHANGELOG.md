@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `TFIDF` n-grams now honor `min_word_length`. Before, words in bigrams and
+  longer n-grams were always filtered at 3 characters, so
+  `TFIDF.new(ngram_range: [1, 2], min_word_length: 6)` still indexed
+  `:quick_brown`.
 - `Evaluation.cross_validate` now raises `ArgumentError` when examples include a
   nil gold label. Before, nil-labeled rows were accepted, and a model that
   abstained (returned `nil`) was counted correct on those rows, inflating

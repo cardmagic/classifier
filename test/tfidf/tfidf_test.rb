@@ -287,6 +287,18 @@ class TFIDFTest < Minitest::Test
     refute_empty trigram_terms, 'Should have trigram terms'
   end
 
+  def test_bigrams_respect_min_word_length
+    long_words = Classifier::TFIDF.new(ngram_range: [2, 2], min_word_length: 6)
+    long_words.fit(['quick brown foxes jumped', 'lazy brown dogs sleeping'])
+
+    assert_empty long_words.vocabulary
+
+    short_words = Classifier::TFIDF.new(ngram_range: [2, 2], min_word_length: 2)
+    short_words.fit(['ox farm', 'ox farm go'])
+
+    assert_includes short_words.vocabulary.keys, :ox_farm
+  end
+
   # feature_names tests
 
   def test_feature_names
