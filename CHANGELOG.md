@@ -22,6 +22,14 @@
   categories to Strings, while `Classifier::LSI#add_item` stores the category
   exactly as passed (a Symbol stays a Symbol), so `classify` and
   `classify_with_confidence` return the category in that stored form.
+- The Claude Code skill in `skills/classifier/SKILL.md` now opens with YAML
+  frontmatter (name and trigger description) so coding agents discover and
+  load it, and it adds a Ruby library quickstart covering
+  `Classifier::Bayes`, `Classifier::LogisticRegression`, `Classifier::LSI`,
+  `Classifier::KNN`, `Classifier::TFIDF`, `Classifier::Storage::File`, the
+  Rails `classifier:install` generator, and the `keywords` command. The Ruby
+  quickstart examples are executed by the documentation tests, so CI catches
+  drift between the skill and the library.
 
 ## 3.2.1 - 2026-12-13
 
