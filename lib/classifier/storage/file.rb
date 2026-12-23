@@ -27,9 +27,32 @@ module Classifier
         @path = path
       end
 
+      # Writes `data` atomically: the payload goes to a temp file in the same
+      # directory as the target, then a single rename replaces the target, so
+      # readers never observe a partially written file. If the write or the
+      # rename fails, the temp file is removed and any existing file at the
+      # target path is left intact.
       # @rbs (String) -> Integer
       def write(data)
-        ::File.write(@path, data)
+        dir = ::File.dirname(@path)
+        tmp_path = ::File.join(dir, ".#{::File.basename(@path)}.#{::Process.pid}.#{Thread.current.object_id}.tmp")
+
+        begin
+          written = ::File.open(tmp_path, ::File::WRONLY | ::File::CREAT | ::File::EXCL) do |tmp|
+            bytes = tmp.write(data)
+            tmp.flush
+            bytes
+          end
+          ::File.chmod(::File.stat(@path).mode & 0o777, tmp_path) if ::File.exist?(@path)
+          ::File.rename(tmp_path, @path)
+          written
+        ensure
+          begin
+            ::File.unlink(tmp_path)
+          rescue Errno::ENOENT
+            nil # Already renamed into place, or never created.
+          end
+        end
       end
 
       # @rbs () -> String?
