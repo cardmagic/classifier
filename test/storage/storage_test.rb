@@ -238,6 +238,25 @@ class StorageTest < Minitest::Test
       assert_equal ['model.json'], Dir.children(dir), 'temp file must be cleaned up after rename failure'
     end
   end
+
+  def test_file_storage_write_replaces_symlinked_target_with_regular_file
+    Dir.mktmpdir do |dir|
+      real_path = File.join(dir, 'real_model.json')
+      link_path = File.join(dir, 'model.json')
+      File.write(real_path, 'real content')
+      File.symlink(real_path, link_path)
+      storage = Classifier::Storage::File.new(path: link_path)
+
+      storage.write('replacement')
+
+      # The rename replaces the target itself, so the symlink becomes a
+      # regular file and its old target is left untouched.
+      refute File.symlink?(link_path), 'the symlink must be replaced by a regular file'
+      assert File.file?(link_path)
+      assert_equal 'replacement', File.read(link_path)
+      assert_equal 'real content', File.read(real_path), 'the link target must be untouched'
+    end
+  end
 end
 
 class BayesStorageTest < Minitest::Test

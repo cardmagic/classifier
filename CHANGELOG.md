@@ -4,9 +4,11 @@
 
 - `Classifier::Storage::File#write` now replaces the model file atomically:
   data is written to a temp file in the same directory and renamed into
-  place, so a crash mid-write or a concurrent reader can no longer observe a
-  half-written model file, and a failed write leaves the previous file
-  intact instead of truncating it. Existing file permissions are preserved.
+  place, so a process crash mid-write or a concurrent reader can no longer
+  observe a half-written model file, and a failed write leaves the previous
+  file intact instead of truncating it. Existing file permissions are
+  preserved. A symlinked target path is replaced by a regular file, since
+  the rename replaces the target itself instead of following the link.
 - `Evaluation.cross_validate` now raises `ArgumentError` when examples include a
   nil gold label. Before, nil-labeled rows were accepted, and a model that
   abstained (returned `nil`) was counted correct on those rows, inflating

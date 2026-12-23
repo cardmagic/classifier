@@ -43,7 +43,15 @@ module Classifier
             tmp.flush
             bytes
           end
-          ::File.chmod(::File.stat(@path).mode & 0o777, tmp_path) if ::File.exist?(@path)
+          # Preserve the existing file's permissions; if the target is absent
+          # (or vanishes before the stat), there is nothing to preserve.
+          begin
+            ::File.chmod(::File.stat(@path).mode & 0o777, tmp_path)
+          rescue Errno::ENOENT
+            nil # Target absent: nothing to preserve.
+          end
+          # The rename is atomic and replaces the target itself, so a
+          # symlinked target becomes a regular file.
           ::File.rename(tmp_path, @path)
           written
         ensure
