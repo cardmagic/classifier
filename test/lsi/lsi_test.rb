@@ -341,6 +341,15 @@ class LSITest < Minitest::Test
     assert_empty lsi.highest_relative_content(0)
   end
 
+  def test_highest_relative_content_with_a_negative_count_raises
+    lsi = Classifier::LSI.new
+    lsi.add_item @str1, 'Dog'
+    lsi.add_item @str2, 'Dog'
+    lsi.add_item @str3, 'Cat'
+
+    assert_raises(ArgumentError) { lsi.highest_relative_content(-1) }
+  end
+
   def test_summary
     summary = [@str1, @str2, @str3, @str4, @str5].join.summary(2)
     # Summary should contain 2 sentences separated by [...]
