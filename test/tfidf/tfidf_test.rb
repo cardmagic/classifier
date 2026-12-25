@@ -287,6 +287,20 @@ class TFIDFTest < Minitest::Test
     refute_empty trigram_terms, 'Should have trigram terms'
   end
 
+  def test_bigrams_respect_min_word_length
+    long_words = Classifier::TFIDF.new(ngram_range: [2, 2], min_word_length: 6)
+    long_words.fit(['quick brown jumped higher', 'lazy brown dogs sleeping'])
+
+    assert_equal [:jump_higher], long_words.vocabulary.keys
+    assert_equal [:jump_higher], long_words.transform('quick brown jumped higher').keys
+
+    short_words = Classifier::TFIDF.new(ngram_range: [2, 2], min_word_length: 2)
+    short_words.fit(['x ox farm', 'ox farm go'])
+
+    assert_includes short_words.vocabulary.keys, :ox_farm
+    refute_includes short_words.vocabulary.keys, :x_ox
+  end
+
   # feature_names tests
 
   def test_feature_names
@@ -440,6 +454,22 @@ class TFIDFTest < Minitest::Test
       assert_equal 1, marshaled.instance_variable_get(:@min_word_length)
       assert_equal original, marshaled.transform(query)
     end
+  end
+
+  def test_marshal_load_without_min_word_length_uses_config_default
+    tfidf = Classifier::TFIDF.new(min_word_length: 1)
+    tfidf.fit(short_word_tfidf_corpus)
+    data = tfidf.marshal_dump.first(8)
+
+    original = Classifier.config.min_word_length
+    Classifier.config.min_word_length = 1
+    loaded = Classifier::TFIDF.allocate
+    loaded.marshal_load(data)
+
+    assert_equal 1, loaded.instance_variable_get(:@min_word_length)
+    assert_equal tfidf.transform('ox on television and tv'), loaded.transform('ox on television and tv')
+  ensure
+    Classifier.config.min_word_length = original if original
   end
 
   def test_reload_without_min_word_length_uses_config_default

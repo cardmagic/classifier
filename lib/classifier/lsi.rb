@@ -365,13 +365,16 @@ module Classifier
     #
     # @rbs (?Integer) -> Array[String]
     def highest_relative_content(max_chunks = 10)
+      raise ArgumentError, "max_chunks must not be negative, got #{max_chunks}" if max_chunks.negative?
+      return [] if max_chunks.zero?
+
       synchronize do
         return [] if needs_rebuild_unlocked?
 
         avg_density = {}
         @items.each_key { |x| avg_density[x] = proximity_array_for_content_unlocked(x).sum { |pair| pair[1] } }
 
-        avg_density.keys.sort_by { |x| avg_density[x] }.reverse[0..(max_chunks - 1)]
+        avg_density.keys.sort_by { |x| avg_density[x] }.reverse.first(max_chunks)
       end
     end
 

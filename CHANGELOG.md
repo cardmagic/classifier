@@ -10,6 +10,22 @@
   read-only snapshot, use `Bayes#packed_inference`. See the packed inference
   guide for compatibility fallbacks and memory tradeoffs.
 
+- **Breaking:** `LSI#highest_relative_content`, `String#summary`, and
+  `String#paragraph_summary` now raise `ArgumentError` for a negative count.
+  Before, a negative count dropped items from the end of the result. Pass 0 or
+  more.
+- `TFIDF` n-grams now honor `min_word_length`. Before, words in bigrams and
+  longer n-grams were always filtered at 3 characters, so
+  `TFIDF.new(ngram_range: [1, 2], min_word_length: 6)` still indexed
+  `:quick_brown`, and `min_word_length: 2` dropped 2-character words. Refit
+  saved `TFIDF` models that use n-grams and a `min_word_length` other than 3.
+  Without a refit, `transform` can miss terms or return `{}`.
+- `LSI#highest_relative_content(0)` now returns `[]`, and `String#summary(0)`
+  and `String#paragraph_summary(0)` now return `""`. Before, a count of 0
+  returned every indexed item, sentence, or paragraph.
+- `TFIDF` models saved with `Marshal` before the `min_word_length` option
+  existed now load with `Classifier.config.min_word_length`. Before,
+  `transform` raised `ArgumentError` on these models.
 - `Classifier::Storage::File#write` now replaces the model file atomically:
   data is written to a temp file in the same directory and renamed into
   place, so a process crash mid-write or a concurrent reader can no longer

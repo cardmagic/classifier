@@ -332,6 +332,58 @@ class LSITest < Minitest::Test
     assert_empty Classifier::LSI.new.highest_relative_content(2)
   end
 
+  def test_highest_relative_content_with_zero_returns_nothing
+    lsi = Classifier::LSI.new
+    lsi.add_item @str1, 'Dog'
+    lsi.add_item @str2, 'Dog'
+    lsi.add_item @str3, 'Cat'
+
+    assert_empty lsi.highest_relative_content(0)
+  end
+
+  def test_highest_relative_content_with_a_negative_count_raises
+    lsi = Classifier::LSI.new
+    lsi.add_item @str1, 'Dog'
+    lsi.add_item @str2, 'Dog'
+    lsi.add_item @str3, 'Cat'
+
+    assert_raises(ArgumentError) { lsi.highest_relative_content(-1) }
+  end
+
+  def test_highest_relative_content_with_a_negative_count_raises_before_a_rebuild
+    lsi = Classifier::LSI.new auto_rebuild: false
+    lsi.add_item @str1, 'Dog'
+    lsi.add_item @str2, 'Dog'
+
+    assert_predicate lsi, :needs_rebuild?
+    assert_raises(ArgumentError) { lsi.highest_relative_content(-1) }
+  end
+
+  def test_highest_relative_content_with_zero_skips_the_density_calculation
+    lsi = Classifier::LSI.new
+    lsi.add_item @str1, 'Dog'
+    lsi.add_item @str2, 'Dog'
+    lsi.define_singleton_method(:proximity_array_for_content_unlocked) { |*| raise 'density was calculated' }
+
+    assert_empty lsi.highest_relative_content(0)
+  end
+
+  def test_summary_with_zero_returns_an_empty_string
+    assert_equal '', [@str1, @str2, @str3].join.summary(0)
+  end
+
+  def test_summary_with_a_negative_count_raises
+    assert_raises(ArgumentError) { [@str1, @str2, @str3].join.summary(-1) }
+  end
+
+  def test_paragraph_summary_with_zero_returns_an_empty_string
+    assert_equal '', [@str1, @str2, @str3].join("\n\n").paragraph_summary(0)
+  end
+
+  def test_paragraph_summary_with_a_negative_count_raises
+    assert_raises(ArgumentError) { [@str1, @str2, @str3].join("\n\n").paragraph_summary(-1) }
+  end
+
   def test_summary
     summary = [@str1, @str2, @str3, @str4, @str5].join.summary(2)
     # Summary should contain 2 sentences separated by [...]
