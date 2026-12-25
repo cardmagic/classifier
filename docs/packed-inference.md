@@ -50,17 +50,18 @@ with Ruby 4.0.10, using the seven public Bayes models from
 [classifier-models](https://github.com/cardmagic/classifier-models/tree/10ee879):
 2,002 pretokenized inputs and 606 end-to-end text inputs per model (18,256
 total). Every score and label matched exactly. Median results from five
-rotating trials using the candidate FloatRows binding:
+rotating trials using the candidate FloatRows binding and Classifier's
+locally compiled native stemmer:
 
 | Model | Scoring speedup | End-to-end speedup | Retained table size change |
 | --- | ---: | ---: | ---: |
-| SMS spam | 2.0× | 1.04× | −14% |
-| IMDb sentiment | 2.0× | 1.12× | −48% |
-| Toxic comments | 2.1× | 1.07× | +7% |
-| AG News | 2.9× | 1.19× | −3% |
-| BBC News | 3.9× | 1.19× | −40% |
-| Emotion detection | 4.4× | 1.25× | −14% |
-| Language detection | 5.1× | 1.63× | +41% |
+| SMS spam | 2.0× | 1.05× | −14% |
+| IMDb sentiment | 2.3× | 1.17× | −48% |
+| Toxic comments | 2.2× | 1.06× | +7% |
+| AG News | 3.2× | 1.26× | −3% |
+| BBC News | 4.0× | 1.23× | −40% |
+| Emotion detection | 4.6× | 1.36× | −14% |
+| Language detection | 5.4× | 1.72× | +41% |
 
 The table-size column compares retained count/log-likelihood tables and
 vocabulary indexes, not total process RSS; retaining the original model
