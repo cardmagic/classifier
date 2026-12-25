@@ -20,21 +20,23 @@ module Classifier
       # @rbs @min_word_length: Integer
       # @rbs @lock: Thread::Mutex
       # @rbs @closed: bool
+      # @rbs @source_categories: Array[Hash[Symbol, Integer]]?
+      # @rbs @totals: Array[Float]
 
-      # @rbs (Hash[Symbol, untyped], untyped) -> void
-      def initialize(snapshot, tokenizer)
+      # @rbs (Hash[Symbol, untyped], untyped, ?lazy: bool) -> void
+      def initialize(snapshot, tokenizer, lazy: false)
         categories = snapshot[:categories]
         keys = categories.keys
         @names = keys.map { |key| key.to_s.freeze }.freeze
         @width, @span = layout(keys.size)
 
         @priors = keys.map { |key| Math.log((snapshot[:category_counts][key] || 0.1) / snapshot[:training_count]) }.freeze
-        totals = keys.map { |key| ((snapshot[:category_word_count][key] || 0) + snapshot[:vocab_size]).to_f }
+        @totals = keys.map { |key| ((snapshot[:category_word_count][key] || 0) + snapshot[:vocab_size]).to_f }
         @tokenizer = tokenizer
         @min_word_length = snapshot[:min_word_length]
         @lock = Mutex.new
         @closed = false
-        populate(categories.values, totals)
+        initialize_rows(categories.values, snapshot[:vocab_size], lazy)
       end
 
       # Scores exactly the distinct terms that Bayes#classifications scores.
@@ -76,6 +78,7 @@ module Classifier
         @lock.synchronize do
           unless @closed
             @rows.close
+            @source_categories = nil
             @closed = true
           end
         end
@@ -104,9 +107,48 @@ module Classifier
 
       # @rbs (Array[Symbol]) -> Hash[String, Float]
       def score_terms(words)
-        ids = words.map { |word| @word_rows.fetch(word, @unknown) }
+        ids = words.map { |word| @word_rows.fetch(word) { lazy_row(word) } }
         sums = sum_rows(ids)
         @names.each_with_index.to_h { |name, column| [name, sums[column] + @priors[column]] }
+      end
+
+      # @rbs (Array[Hash[Symbol, Integer]], Integer, bool) -> void
+      def initialize_rows(categories, vocab_size, lazy)
+        @source_categories = nil
+        if lazy
+          prepare_lazy_rows(categories, vocab_size)
+        else
+          populate(categories, @totals)
+        end
+      end
+
+      # Used only by the owning Bayes model while it holds its mutex.
+      # Training hashes are not copied or scanned. Only queried known words
+      # receive rows, bounded by the model's vocabulary size.
+      # @rbs (Array[Hash[Symbol, Integer]], Integer) -> void
+      def prepare_lazy_rows(categories, vocab_size)
+        @source_categories = categories
+        @word_rows = {}
+        @rows = rows_class.new(columns: @width, max_rows: (vocab_size + 1) * @span)
+        begin
+          @unknown = append_weights(Array.new(categories.size, 0), @totals)
+        rescue StandardError
+          @rows.close
+          raise
+        end
+      end
+
+      # Do not retain unknown tokens: arbitrary user text must not grow the
+      # cache beyond the vocabulary of the trained model.
+      # @rbs (Symbol) -> Integer
+      def lazy_row(word)
+        categories = @source_categories
+        return @unknown unless categories
+
+        counts = categories.map { |category| category[word] || 0 }
+        return @unknown if counts.all?(&:zero?)
+
+        @word_rows[word] = append_weights(counts, @totals)
       end
 
       # @rbs (Array[Hash[Symbol, Integer]], Array[Float]) -> void

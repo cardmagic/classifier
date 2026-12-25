@@ -227,6 +227,37 @@ class PackedInferenceTest < Minitest::Test
     end
   end
 
+  def test_one_shot_and_first_after_training_do_not_build_native_cache
+    bayes = train_model
+    expected = bayes.send(:ruby_scores, bayes.send(:tokenize, 'cheap').keys)
+
+    assert_equal expected, bayes.classifications('cheap')
+    assert_nil cached_scorer(bayes)
+    assert_equal expected, bayes.classifications('cheap')
+    assert_instance_of Classifier::Bayes::PackedInference, cached_scorer(bayes)
+    previous = cached_scorer(bayes)
+    bayes.train(:ham, 'cheap')
+
+    assert_predicate previous, :closed?
+    assert_equal bayes.send(:ruby_scores, bayes.send(:tokenize, 'cheap').keys), bayes.classifications('cheap')
+    assert_nil cached_scorer(bayes)
+  end
+
+  def test_lazy_native_cache_only_stores_queried_known_terms
+    bayes = train_model
+    bayes.classifications('unrecognized')
+    bayes.classifications('unrecognized')
+    cache = cached_scorer(bayes).instance_variable_get(:@word_rows)
+
+    assert_empty cache
+    assert_default_parity(bayes, 'cheap')
+    assert_equal 1, cache.size
+    assert_default_parity(bayes, 'unknownword unknownother')
+    assert_equal 1, cache.size
+    assert_default_parity(bayes, 'meeting cheap')
+    assert_equal 2, cache.size
+  end
+
   def test_default_uses_live_tokenizer_without_snapshotting_it
     tokenizer = PrefixTokenizer.new(prefix: 'terms-')
     bayes = train_model(tokenizer: tokenizer)

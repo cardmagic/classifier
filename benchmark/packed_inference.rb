@@ -34,15 +34,21 @@ def verify(variants, queries)
   median_seconds(variants, queries)
 end
 
+def packed_bytes(packed)
+  arena = packed.instance_variable_get(:@rows)
+  native = arena.instance_variable_get(:@native)
+  ObjectSpace.memsize_of(packed.instance_variable_get(:@word_rows)) +
+    ObjectSpace.memsize_of(arena) + (native ? ObjectSpace.memsize_of(native) : 0)
+end
+
 def table_bytes(model, packed)
   # Retained scoring tables only, not process RSS, compilation transients or
   # shared symbols. Native TypedData reports its arena storage to ObjectSpace.
   counts = model.instance_variable_get(:@categories)
-  arena = packed.instance_variable_get(:@rows)
-  native = arena.instance_variable_get(:@native)
+  automatic = model.instance_variable_get(:@packed_cache).scorer
   { baseline: ObjectSpace.memsize_of(counts) + counts.values.sum { |row| ObjectSpace.memsize_of(row) },
-    packed: ObjectSpace.memsize_of(packed.instance_variable_get(:@word_rows)) +
-            ObjectSpace.memsize_of(arena) + (native ? ObjectSpace.memsize_of(native) : 0) }
+    packed_snapshot: packed_bytes(packed), automatic_cache: packed_bytes(automatic),
+    automatic_cached_terms: automatic.instance_variable_get(:@word_rows).size }
 end
 
 directory = ARGV.fetch(0) { abort "usage: ruby -Ilib #{__FILE__} /path/to/classifier-models/models" }

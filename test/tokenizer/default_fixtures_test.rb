@@ -69,9 +69,13 @@ class DefaultFixturesTest < Minitest::Test
     assert_equal backend_fixture('scores'), normalize(F.scores(default_models(**tokenizers)))
   end
 
-  def test_runtime_dependencies_are_unchanged
+  def test_runtime_dependencies_include_packed_arena
     spec = Gem::Specification.load(File.expand_path('../../classifier.gemspec', __dir__))
 
-    assert_equal %w[mutex_m rake matrix].sort, spec.runtime_dependencies.map(&:name).sort
+    assert_equal %w[mutex_m rake matrix packed_arena].sort, spec.runtime_dependencies.map(&:name).sort
+    dependency = spec.runtime_dependencies.find { |entry| entry.name == 'packed_arena' }
+
+    assert dependency.requirement.satisfied_by?(Gem::Version.new('0.3.0'))
+    refute dependency.requirement.satisfied_by?(Gem::Version.new('0.2.0'))
   end
 end

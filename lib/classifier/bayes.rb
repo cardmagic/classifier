@@ -100,7 +100,7 @@ module Classifier
 
         packed = packed_scorer
         if packed
-          packed.classifications_for_words(words)
+          packed_scores(packed, words)
         else
           ruby_scores(words)
         end
@@ -624,6 +624,7 @@ module Classifier
     class PackedCache
       # @rbs @scorer: PackedInference | bool | nil
       # @rbs @disabled: bool
+      # @rbs @seen: bool
 
       attr_accessor :scorer #: PackedInference | bool | nil
 
@@ -631,6 +632,7 @@ module Classifier
       def initialize
         @scorer = nil
         @disabled = false
+        @seen = false
       end
 
       # @rbs () -> bool
@@ -638,11 +640,20 @@ module Classifier
         @disabled
       end
 
+      # Delay allocation until the model is used for more than one scoring call.
+      # @rbs () -> bool
+      def reused?
+        seen = @seen
+        @seen = true
+        seen
+      end
+
       # @rbs () -> void
       def invalidate
         scorer = @scorer
         scorer.close if scorer.is_a?(PackedInference)
         @scorer = nil
+        @seen = false
       end
 
       # @rbs () -> void
@@ -667,6 +678,8 @@ module Classifier
       return nil unless Ractor.current == Ractor.main
       return nil unless SCORING_METHODS.all? { |name| method(name).owner == Bayes }
 
+      return nil unless @packed_cache.reused?
+
       @packed_cache.scorer = build_packed_scorer if @packed_cache.scorer.nil?
       scorer = @packed_cache.scorer
       scorer.is_a?(PackedInference) ? scorer : nil
@@ -674,11 +687,20 @@ module Classifier
 
     # @rbs () -> (PackedInference | bool)
     def build_packed_scorer
-      PackedInference.new(scoring_snapshot, nil)
+      PackedInference.new(scoring_snapshot(copy: false), nil, lazy: true)
     rescue LoadError, ArgumentError, RangeError, Math::DomainError
       # The Ruby scorer still supports models outside the native arena's
       # bounds and preserves the original errors for unusual model data.
       false
+    end
+
+    # @rbs (PackedInference, Array[Symbol]) -> Hash[String, Float]
+    def packed_scores(scorer, words)
+      scorer.classifications_for_words(words)
+    rescue ArgumentError, RangeError, Math::DomainError
+      @packed_cache.invalidate
+      @packed_cache.scorer = false
+      ruby_scores(words)
     end
 
     # @rbs (Array[Symbol]) -> Hash[String, Float]
@@ -715,10 +737,10 @@ module Classifier
       end
     end
 
-    # @rbs () -> Hash[Symbol, untyped]
-    def scoring_snapshot
+    # @rbs (?copy: bool) -> Hash[Symbol, untyped]
+    def scoring_snapshot(copy: true)
       {
-        categories: @categories.transform_values(&:dup),
+        categories: copy ? @categories.transform_values(&:dup) : @categories,
         category_word_count: @category_word_count.dup,
         category_counts: @category_counts.dup,
         vocab_size: cached_vocab_size,
