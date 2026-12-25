@@ -289,14 +289,16 @@ class TFIDFTest < Minitest::Test
 
   def test_bigrams_respect_min_word_length
     long_words = Classifier::TFIDF.new(ngram_range: [2, 2], min_word_length: 6)
-    long_words.fit(['quick brown foxes jumped', 'lazy brown dogs sleeping'])
+    long_words.fit(['quick brown jumped higher', 'lazy brown dogs sleeping'])
 
-    assert_empty long_words.vocabulary
+    assert_equal [:jump_higher], long_words.vocabulary.keys
+    assert_equal [:jump_higher], long_words.transform('quick brown jumped higher').keys
 
     short_words = Classifier::TFIDF.new(ngram_range: [2, 2], min_word_length: 2)
-    short_words.fit(['ox farm', 'ox farm go'])
+    short_words.fit(['x ox farm', 'ox farm go'])
 
     assert_includes short_words.vocabulary.keys, :ox_farm
+    refute_includes short_words.vocabulary.keys, :x_ox
   end
 
   # feature_names tests
@@ -452,6 +454,15 @@ class TFIDFTest < Minitest::Test
       assert_equal 1, marshaled.instance_variable_get(:@min_word_length)
       assert_equal original, marshaled.transform(query)
     end
+  end
+
+  def test_marshal_load_without_min_word_length_uses_config_default
+    tfidf = Classifier::TFIDF.new(ngram_range: [2, 2])
+    tfidf.fit(['quick brown foxes', 'lazy brown dogs'])
+    loaded = Classifier::TFIDF.allocate
+    loaded.marshal_load(tfidf.marshal_dump.first(8))
+
+    assert_equal tfidf.transform('quick brown foxes'), loaded.transform('quick brown foxes')
   end
 
   def test_reload_without_min_word_length_uses_config_default

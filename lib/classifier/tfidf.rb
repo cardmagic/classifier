@@ -271,6 +271,7 @@ module Classifier
     def marshal_load(data)
       @min_df, @max_df, @ngram_range, @sublinear_tf, @vocabulary, @idf, @num_documents, @fitted,
         @min_word_length = data
+      @min_word_length ||= Classifier.config.min_word_length
       @tokenizer = data[9]
       @dirty = false
       @storage = nil
