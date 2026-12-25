@@ -457,12 +457,19 @@ class TFIDFTest < Minitest::Test
   end
 
   def test_marshal_load_without_min_word_length_uses_config_default
-    tfidf = Classifier::TFIDF.new(ngram_range: [2, 2])
-    tfidf.fit(['quick brown foxes', 'lazy brown dogs'])
-    loaded = Classifier::TFIDF.allocate
-    loaded.marshal_load(tfidf.marshal_dump.first(8))
+    tfidf = Classifier::TFIDF.new(min_word_length: 1)
+    tfidf.fit(short_word_tfidf_corpus)
+    data = tfidf.marshal_dump.first(8)
 
-    assert_equal tfidf.transform('quick brown foxes'), loaded.transform('quick brown foxes')
+    original = Classifier.config.min_word_length
+    Classifier.config.min_word_length = 1
+    loaded = Classifier::TFIDF.allocate
+    loaded.marshal_load(data)
+
+    assert_equal 1, loaded.instance_variable_get(:@min_word_length)
+    assert_equal tfidf.transform('ox on television and tv'), loaded.transform('ox on television and tv')
+  ensure
+    Classifier.config.min_word_length = original if original
   end
 
   def test_reload_without_min_word_length_uses_config_default
