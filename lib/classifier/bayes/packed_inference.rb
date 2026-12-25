@@ -1,0 +1,160 @@
+# rbs_inline: enabled
+
+module Classifier
+  class Bayes
+    # A read-only inference snapshot of a trained Bayes model. The packed
+    # rows contain precomputed log likelihoods, not training counts.
+    class PackedInference
+      ROW_WIDTH = 8
+      MAX_SPAN = 32
+      MAX_BATCH_ROWS = 4096
+
+      # @rbs @names: Array[String]
+      # @rbs @priors: Array[Float]
+      # @rbs @word_rows: Hash[Symbol, Integer]
+      # @rbs @unknown: Integer
+      # @rbs @width: Integer
+      # @rbs @span: Integer
+      # @rbs @rows: untyped
+      # @rbs @tokenizer: untyped
+      # @rbs @min_word_length: Integer
+      # @rbs @lock: Thread::Mutex
+      # @rbs @closed: bool
+
+      # @rbs (Hash[Symbol, untyped], untyped) -> void
+      def initialize(snapshot, tokenizer)
+        categories = snapshot[:categories]
+        keys = categories.keys
+        @names = keys.map { |key| key.to_s.freeze }.freeze
+        @width, @span = layout(keys.size)
+
+        @priors = keys.map { |key| Math.log((snapshot[:category_counts][key] || 0.1) / snapshot[:training_count]) }.freeze
+        totals = keys.map { |key| ((snapshot[:category_word_count][key] || 0) + snapshot[:vocab_size]).to_f }
+        @tokenizer = tokenizer
+        @min_word_length = snapshot[:min_word_length]
+        @lock = Mutex.new
+        @closed = false
+        populate(categories.values, totals)
+      end
+
+      # Scores exactly the distinct terms that Bayes#classifications scores.
+      # @rbs (String) -> Hash[String, Float]
+      def classifications(text)
+        @lock.synchronize do
+          raise IOError, 'Packed inference is closed' if @closed
+
+          words = (@tokenizer ? Tokenizer.term_counts(@tokenizer, text) : text.word_hash(@min_word_length)).keys
+          score_terms(words)
+        end
+      end
+
+      # @rbs (String) -> String
+      def classify(text)
+        Bayes.best_label(classifications(text))
+      end
+
+      # Serial inference in input order; the packed arena is not shared across
+      # Ractors. The original Bayes#classify_batch is unchanged.
+      # @rbs (Array[String]) -> Array[String]
+      def classify_batch(texts)
+        texts.map { |text| classify(text) }
+      end
+
+      # Release the arena's native storage. Calling close twice is harmless.
+      # @rbs () -> void
+      def close
+        @lock.synchronize do
+          unless @closed
+            @rows.close
+            @closed = true
+          end
+        end
+      end
+
+      # @rbs () -> bool
+      def closed?
+        @lock.synchronize { @closed }
+      end
+
+      private
+
+      # @rbs (untyped) -> void
+      def initialize_copy(_other)
+        raise TypeError, 'Packed inference snapshots cannot be copied'
+      end
+
+      # @rbs (Integer) -> [Integer, Integer]
+      def layout(size)
+        width = size.clamp(1, ROW_WIDTH)
+        span = [(size + width - 1) / width, 1].max
+        raise ArgumentError, "Packed inference supports at most #{ROW_WIDTH * MAX_SPAN} categories" if span > MAX_SPAN
+
+        [width, span]
+      end
+
+      # @rbs (Array[Symbol]) -> Hash[String, Float]
+      def score_terms(words)
+        ids = words.map { |word| @word_rows.fetch(word, @unknown) }
+        sums = sum_rows(ids)
+        @names.each_with_index.to_h { |name, column| [name, sums[column] + @priors[column]] }
+      end
+
+      # @rbs (Array[Hash[Symbol, Integer]], Array[Float]) -> void
+      def populate(categories, totals)
+        words = categories.flat_map(&:keys).uniq
+        @rows = rows_class.new(columns: @width, max_rows: (words.size + 1) * @span)
+        begin
+          # Intern identical count vectors once, then discard the temporary
+          # interning hash. Only the word-to-row index and weights remain.
+          distinct = {} #: Hash[Array[Integer], Integer]
+          zeros = Array.new(categories.size, 0)
+          @unknown = distinct[zeros] = append_weights(zeros, totals)
+          index = {} #: Hash[Symbol, Integer]
+          words.each do |word|
+            counts = categories.map { |category| category[word] || 0 }
+            index[word] = distinct[counts] ||= append_weights(counts, totals)
+          end
+          @word_rows = index.freeze
+        rescue StandardError
+          @rows.close
+          raise
+        end
+      end
+
+      # @rbs (Array[Integer], Array[Float]) -> Integer
+      def append_weights(counts, totals)
+        weights = counts.each_with_index.map { |count, column| Math.log((count + 1) / totals[column]) }
+        raise ArgumentError, 'Packed inference requires finite log likelihoods' unless weights.all?(&:finite?)
+
+        weights.concat(Array.new((@width * @span) - weights.size, 0.0))
+        first = nil #: Integer?
+        weights.each_slice(@width) do |row|
+          id = @rows.append(row)
+          first ||= id
+        end
+        raise 'Packed arena returned no row' if first.nil?
+
+        first
+      end
+
+      # @rbs (Array[Integer]) -> Array[Float]
+      def sum_rows(ids)
+        return @rows.sum_rows(ids, @span) if ids.size * @span <= MAX_BATCH_ROWS
+
+        # Summing independent chunks changes the compensation sequence. Read
+        # each vector once and use Ruby's original ordered sum for long inputs.
+        cache = {} #: Hash[Integer, Array[Float]]
+        vectors = ids.map { |id| cache[id] ||= @rows.gather_rows([id], @span) }
+        Array.new(@names.size) { |column| vectors.sum { |vector| vector[column] } }
+      end
+
+      # @rbs () -> untyped
+      def rows_class
+        require 'packed_arena'
+        Object.const_get(:PackedArena, false).const_get(:FloatRows, false)
+      rescue LoadError, NameError
+        raise LoadError, 'Packed inference requires a packed_arena gem with FloatRows (add it to your bundle or install it)'
+      end
+    end
+  end
+end

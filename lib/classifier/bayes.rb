@@ -144,6 +144,22 @@ module Classifier
                                     snapshot: -> { batch_snapshot }) { |text| classify(text) }
     end
 
+    # Compile a read-only inference snapshot using the optional packed_arena
+    # gem. Fitting, persistence and ordinary classification remain unchanged.
+    # @rbs () -> PackedInference
+    def packed_inference
+      unless SCORING_METHODS.all? { |name| method(name).owner == Bayes }
+        raise ArgumentError, 'Packed inference cannot replace overridden Bayes scoring methods'
+      end
+
+      state, token_data = synchronize do
+        raise NotFittedError, UNTRAINED_MESSAGE if untrained?
+
+        [scoring_snapshot, @tokenizer && Tokenizer.dump(@tokenizer)]
+      end
+      PackedInference.new(state, Tokenizer.load(token_data))
+    end
+
     class << self
       # Scores +words+ against each category: the log of the prior plus the
       # Laplace-smoothed log likelihood of each word. #classifications and
@@ -617,15 +633,20 @@ module Classifier
       synchronize do
         next nil if untrained?
 
-        {
-          categories: @categories.transform_values(&:dup),
-          category_word_count: @category_word_count.dup,
-          category_counts: @category_counts.dup,
-          vocab_size: cached_vocab_size,
-          training_count: cached_training_count,
-          min_word_length: @min_word_length
-        }
+        scoring_snapshot
       end
+    end
+
+    # @rbs () -> Hash[Symbol, untyped]
+    def scoring_snapshot
+      {
+        categories: @categories.transform_values(&:dup),
+        category_word_count: @category_word_count.dup,
+        category_counts: @category_counts.dup,
+        vocab_size: cached_vocab_size,
+        training_count: cached_training_count,
+        min_word_length: @min_word_length
+      }
     end
 
     # Restores classifier state from a hash (used by from_json)
@@ -673,3 +694,5 @@ module Classifier
     end
   end
 end
+
+require_relative 'bayes/packed_inference'
