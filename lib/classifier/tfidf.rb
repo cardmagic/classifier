@@ -271,6 +271,7 @@ module Classifier
     def marshal_load(data)
       @min_df, @max_df, @ngram_range, @sublinear_tf, @vocabulary, @idf, @num_documents, @fitted,
         @min_word_length = data
+      @min_word_length ||= Classifier.config.min_word_length
       @tokenizer = data[9]
       @dirty = false
       @storage = nil
@@ -389,7 +390,7 @@ module Classifier
         .gsub(/[^\w\s]/, '')
         .split
         .map(&:downcase)
-        .reject { |w| w.length <= 2 || String::CORPUS_SKIP_WORDS.include?(w) }
+        .reject { |w| w.length < @min_word_length || String::CORPUS_SKIP_WORDS.include?(w) }
         .map(&:stem)
     end
 

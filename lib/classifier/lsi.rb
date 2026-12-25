@@ -365,6 +365,9 @@ module Classifier
     #
     # @rbs (?Integer) -> Array[String]
     def highest_relative_content(max_chunks = 10)
+      raise ArgumentError, "max_chunks must not be negative, got #{max_chunks}" if max_chunks.negative?
+      return [] if max_chunks.zero?
+
       synchronize do
         return [] if needs_rebuild_unlocked?
 
