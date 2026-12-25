@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `Classifier::Storage::File#write` now replaces the model file atomically:
+  data is written to a temp file in the same directory and renamed into
+  place, so a process crash mid-write or a concurrent reader can no longer
+  observe a half-written model file, and a failed write leaves the previous
+  file intact instead of truncating it. Existing file permissions are
+  preserved. A symlinked target path is replaced by a regular file, since
+  the rename replaces the target itself instead of following the link.
 - `TFIDF` n-grams now honor `min_word_length`. Before, words in bigrams and
   longer n-grams were always filtered at 3 characters, so
   `TFIDF.new(ngram_range: [1, 2], min_word_length: 6)` still indexed
