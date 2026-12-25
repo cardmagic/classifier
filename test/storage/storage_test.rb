@@ -146,6 +146,117 @@ class StorageTest < Minitest::Test
 
     assert_equal '/some/path.json', storage.path
   end
+
+  def test_file_storage_write_replaces_existing_file_atomically
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'model.json')
+      storage = Classifier::Storage::File.new(path: path)
+      storage.write('original')
+
+      # Larger than typical pipe buffers: a non-atomic write would be
+      # observable mid-flight by a concurrent reader.
+      replacement = '{"trained":true}' * 50_000
+      written = storage.write(replacement)
+
+      assert_equal replacement.bytesize, written
+      assert_equal replacement, File.read(path)
+      assert_equal ['model.json'], Dir.children(dir), 'no temp file may remain after success'
+    end
+  end
+
+  def test_file_storage_write_returns_exact_byte_count
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'model.json')
+      storage = Classifier::Storage::File.new(path: path)
+
+      data = 'ünïcödé ✓ ' * 1_000 # multibyte: bytes differ from character count
+      written = storage.write(data)
+
+      assert_equal data.bytesize, written
+      assert_equal data.bytesize, File.size(path)
+      assert_equal data, storage.read
+    end
+  end
+
+  def test_file_storage_write_failure_preserves_existing_file
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'model.json')
+      storage = Classifier::Storage::File.new(path: path)
+      storage.write('original')
+
+      # Cannot be coerced to a String, so the write fails after the temp
+      # file has been created.
+      exploding = Object.new
+      def exploding.to_s(*) = raise('simulated write failure')
+      def exploding.to_str(*) = raise('simulated write failure')
+
+      assert_raises(RuntimeError) { storage.write(exploding) }
+
+      assert_equal 'original', File.read(path), 'previous file must survive a failed write'
+      assert_equal ['model.json'], Dir.children(dir), 'temp file must be cleaned up after failure'
+    end
+  end
+
+  def test_file_storage_write_raises_when_directory_is_missing
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'no', 'such', 'dir', 'model.json')
+      storage = Classifier::Storage::File.new(path: path)
+
+      assert_raises(Errno::ENOENT) { storage.write('data') }
+    end
+  end
+
+  def test_file_storage_write_preserves_existing_file_permissions
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'model.json')
+      File.write(path, 'original')
+      File.chmod(0o600, path)
+      storage = Classifier::Storage::File.new(path: path)
+
+      storage.write('replacement')
+
+      assert_equal 'replacement', File.read(path)
+      assert_equal 0o600, File.stat(path).mode & 0o777
+    end
+  end
+
+  def test_file_storage_write_cleans_up_temp_file_when_rename_fails
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'model.json')
+      storage = Classifier::Storage::File.new(path: path)
+      storage.write('original')
+
+      # Replace the target with a directory: rename onto a directory fails,
+      # exercising the cleanup path after a complete write.
+      File.delete(path)
+      Dir.mkdir(path)
+
+      # Platforms report EISDIR or ENOTEMPTY for rename onto a directory.
+      assert_raises(Errno::EISDIR, Errno::ENOTEMPTY) { storage.write('replacement') }
+
+      assert_equal [], Dir.children(path), 'target directory must be untouched'
+      assert_equal ['model.json'], Dir.children(dir), 'temp file must be cleaned up after rename failure'
+    end
+  end
+
+  def test_file_storage_write_replaces_symlinked_target_with_regular_file
+    Dir.mktmpdir do |dir|
+      real_path = File.join(dir, 'real_model.json')
+      link_path = File.join(dir, 'model.json')
+      File.write(real_path, 'real content')
+      File.symlink(real_path, link_path)
+      storage = Classifier::Storage::File.new(path: link_path)
+
+      storage.write('replacement')
+
+      # The rename replaces the target itself, so the symlink becomes a
+      # regular file and its old target is left untouched.
+      refute File.symlink?(link_path), 'the symlink must be replaced by a regular file'
+      assert File.file?(link_path)
+      assert_equal 'replacement', File.read(link_path)
+      assert_equal 'real content', File.read(real_path), 'the link target must be untouched'
+    end
+  end
 end
 
 class BayesStorageTest < Minitest::Test

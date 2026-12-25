@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `Classifier::Storage::File#write` now replaces the model file atomically:
+  data is written to a temp file in the same directory and renamed into
+  place, so a process crash mid-write or a concurrent reader can no longer
+  observe a half-written model file, and a failed write leaves the previous
+  file intact instead of truncating it. Existing file permissions are
+  preserved. A symlinked target path is replaced by a regular file, since
+  the rename replaces the target itself instead of following the link.
 - `LSI#highest_relative_content(0)` and `String#summary(0)` now return nothing.
   Before, a count of 0 returned every indexed item or sentence.
   A negative count now raises `ArgumentError` instead of slicing from the end.
