@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **Breaking:** `LSI#highest_relative_content`, `String#summary`, and
+  `String#paragraph_summary` now raise `ArgumentError` for a negative count.
+  Before, a negative count dropped items from the end of the result. Pass 0 or
+  more.
+- `TFIDF` n-grams now honor `min_word_length`. Before, words in bigrams and
+  longer n-grams were always filtered at 3 characters, so
+  `TFIDF.new(ngram_range: [1, 2], min_word_length: 6)` still indexed
+  `:quick_brown`, and `min_word_length: 2` dropped 2-character words. Refit
+  saved `TFIDF` models that use n-grams and a `min_word_length` other than 3.
+  Without a refit, `transform` can miss terms or return `{}`.
+- `LSI#highest_relative_content(0)` now returns `[]`, and `String#summary(0)`
+  and `String#paragraph_summary(0)` now return `""`. Before, a count of 0
+  returned every indexed item, sentence, or paragraph.
+- `TFIDF` models saved with `Marshal` before the `min_word_length` option
+  existed now load with `Classifier.config.min_word_length`. Before,
+  `transform` raised `ArgumentError` on these models.
 - `Classifier::Storage::File#write` now replaces the model file atomically:
   data is written to a temp file in the same directory and renamed into
   place, so a process crash mid-write or a concurrent reader can no longer
@@ -9,9 +25,6 @@
   file intact instead of truncating it. Existing file permissions are
   preserved. A symlinked target path is replaced by a regular file, since
   the rename replaces the target itself instead of following the link.
-- `LSI#highest_relative_content(0)` and `String#summary(0)` now return nothing.
-  Before, a count of 0 returned every indexed item or sentence.
-  A negative count now raises `ArgumentError` instead of slicing from the end.
 - `Evaluation.cross_validate` now raises `ArgumentError` when examples include a
   nil gold label. Before, nil-labeled rows were accepted, and a model that
   abstained (returned `nil`) was counted correct on those rows, inflating
