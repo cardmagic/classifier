@@ -9,6 +9,9 @@
   file intact instead of truncating it. Existing file permissions are
   preserved. A symlinked target path is replaced by a regular file, since
   the rename replaces the target itself instead of following the link.
+- `LSI#highest_relative_content(0)` and `String#summary(0)` now return nothing.
+  Before, a count of 0 returned every indexed item or sentence.
+  A negative count now raises `ArgumentError` instead of slicing from the end.
 - `Evaluation.cross_validate` now raises `ArgumentError` when examples include a
   nil gold label. Before, nil-labeled rows were accepted, and a model that
   abstained (returned `nil`) was counted correct on those rows, inflating

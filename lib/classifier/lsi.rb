@@ -371,7 +371,7 @@ module Classifier
         avg_density = {}
         @items.each_key { |x| avg_density[x] = proximity_array_for_content_unlocked(x).sum { |pair| pair[1] } }
 
-        avg_density.keys.sort_by { |x| avg_density[x] }.reverse[0..(max_chunks - 1)]
+        avg_density.keys.sort_by { |x| avg_density[x] }.reverse.first(max_chunks)
       end
     end
 
