@@ -1,6 +1,7 @@
 require_relative '../test_helper'
 require 'open3'
 require 'rbconfig'
+require 'stringio'
 
 class PackedInferenceUnavailableTest < Minitest::Test
   def test_untrained_snapshot_raises_before_loading_native_dependency
@@ -17,7 +18,7 @@ class PackedInferenceUnavailableTest < Minitest::Test
     assert_raises(ArgumentError) { custom.new(:spam).packed_inference }
   end
 
-  def test_optional_dependency_is_loaded_only_for_packed_inference_and_missing_is_clear
+  def test_missing_native_extension_falls_back_for_ordinary_classification
     script = <<~RUBY
       module WithoutPackedArena
         def require(path)
@@ -75,14 +76,8 @@ class PackedInferenceTest < Minitest::Test
   end
 
   def setup
-    begin
-      require 'packed_arena'
-      raise LoadError, 'PackedArena::FloatRows unavailable' unless defined?(PackedArena::FloatRows)
-    rescue LoadError => e
-      raise e if ENV['REQUIRE_PACKED_ARENA'] == '1'
-
-      skip 'Optional packed_arena FloatRows extension not installed'
-    end
+    require 'packed_arena'
+    raise LoadError, 'PackedArena::FloatRows unavailable' unless defined?(PackedArena::FloatRows)
 
     @snapshots = []
   end
@@ -103,7 +98,10 @@ class PackedInferenceTest < Minitest::Test
 
   def assert_parity(bayes, packed, texts)
     texts.each do |text|
-      assert_equal bayes.classifications(text), packed.classifications(text), text
+      expected = bayes.send(:ruby_scores, bayes.send(:tokenize, text).keys)
+
+      assert_equal expected, bayes.classifications(text), text
+      assert_equal expected, packed.classifications(text), text
       assert_equal bayes.classify(text), packed.classify(text), text
     end
     assert_equal bayes.classify_batch(texts), packed.classify_batch(texts)
@@ -186,6 +184,119 @@ class PackedInferenceTest < Minitest::Test
     bayes = Classifier::Bayes.new(categories)
     bayes.train(categories.first, 'words')
     assert_raises(ArgumentError) { bayes.packed_inference }
+  end
+
+  def cached_scorer(model)
+    model.instance_variable_get(:@packed_cache).scorer
+  end
+
+  def assert_default_parity(model, text = 'cheap deal meeting')
+    expected = model.send(:ruby_scores, model.send(:tokenize, text).keys)
+
+    assert_equal expected, model.classifications(text)
+    assert_equal Classifier::Bayes.best_label(expected), model.classify(text)
+  end
+
+  def test_default_cache_is_lazy_reused_and_invalidated_by_every_training_path
+    bayes = train_model
+
+    assert_nil cached_scorer(bayes)
+    assert_default_parity(bayes)
+    cached = cached_scorer(bayes)
+
+    assert_instance_of Classifier::Bayes::PackedInference, cached
+    assert_default_parity(bayes, 'meeting tomorrow')
+    assert_same cached, cached_scorer(bayes)
+
+    [
+      -> { bayes.train(:ham, 'cheap cheap deal') },
+      -> { bayes.untrain(:ham, 'cheap cheap deal') },
+      -> { bayes.train_batch(:ham, ['cheap deal', 'deal today']) },
+      -> { bayes.train_from_stream(:spam, StringIO.new("meeting tomorrow\n")) },
+      -> { bayes.train_spam('new words') },
+      -> { bayes.untrain_spam('new words') },
+      -> { bayes.remove_category(:empty) }
+    ].each do |mutation|
+      old = cached_scorer(bayes)
+      mutation.call
+
+      assert_predicate old, :closed?
+      assert_nil cached_scorer(bayes)
+      assert_default_parity(bayes)
+      refute_same old, cached_scorer(bayes)
+    end
+  end
+
+  def test_default_uses_live_tokenizer_without_snapshotting_it
+    tokenizer = PrefixTokenizer.new(prefix: 'terms-')
+    bayes = train_model(tokenizer: tokenizer)
+
+    assert_default_parity(bayes)
+    scorer = cached_scorer(bayes)
+    tokenizer.prefix = 'modified-'
+
+    assert_default_parity(bayes)
+    assert_same scorer, cached_scorer(bayes)
+  end
+
+  def test_default_does_not_cache_externally_mutable_category_hashes
+    bayes = train_model
+
+    assert_default_parity(bayes)
+    old = cached_scorer(bayes)
+    counts = bayes.add_category(:spam)
+
+    assert_predicate old, :closed?
+    counts[:cheap] = 500
+
+    assert_default_parity(bayes)
+    assert_nil cached_scorer(bayes)
+    bayes.add_category(:new_category)
+
+    assert_default_parity(bayes)
+  end
+
+  def test_copy_disables_same_cache_without_stale_scores
+    bayes = train_model
+
+    assert_default_parity(bayes)
+    old = cached_scorer(bayes)
+    duplicate = bayes.dup
+
+    assert_predicate old, :closed?
+    duplicate.train(:ham, 'cheap deal')
+
+    assert_default_parity(bayes)
+    assert_default_parity(duplicate)
+    assert_nil cached_scorer(bayes)
+    assert_nil cached_scorer(duplicate)
+  end
+
+  def test_serialization_rebuilds_cache_and_reload_invalidates
+    bayes = train_model
+
+    assert_default_parity(bayes)
+    old = cached_scorer(bayes)
+    json = Classifier::Bayes.from_json(bayes.to_json)
+    marshaled = Marshal.load(Marshal.dump(bayes))
+    [json, marshaled].each do |restored|
+      assert_nil cached_scorer(restored)
+      assert_default_parity(restored)
+      refute_same old, cached_scorer(restored)
+    end
+    bayes.send(:restore_from_json, train_model.to_json)
+
+    assert_predicate old, :closed?
+    assert_nil cached_scorer(bayes)
+    assert_default_parity(bayes)
+  end
+
+  def test_default_falls_back_for_large_models
+    bayes = Classifier::Bayes.new((0...257).map { |i| "category#{i}" })
+    bayes.train('category0', 'words')
+
+    assert_default_parity(bayes, 'words')
+    assert_nil cached_scorer(bayes)
   end
 
   def test_close_is_idempotent_and_use_after_close_rejected

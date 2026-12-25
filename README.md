@@ -172,9 +172,9 @@ classifier.classify("Cheap pills!")  # => "Spam"
 ```
 [Bayesian Guide →](https://rubyclassifier.com/docs/guides/bayes/basics)
 
-For repeated inference on a fitted model, the optional
-`classifier.packed_inference` snapshot can use native numeric rows from
-`packed_arena` without changing the training or saved model. See the
+Bayes automatically accelerates repeated inference using native numeric rows
+from `packed_arena`. Train, classify, save, and load with the same API; the
+scoring cache rebuilds automatically after training changes. See the
 [packed inference guide](docs/packed-inference.md).
 
 

@@ -48,6 +48,16 @@ module Classifier
         end
       end
 
+      # Internal entry point for Bayes, whose live tokenizer has already run.
+      # @rbs (Array[Symbol]) -> Hash[String, Float]
+      def classifications_for_words(words)
+        @lock.synchronize do
+          raise IOError, 'Packed inference is closed' if @closed
+
+          score_terms(words)
+        end
+      end
+
       # @rbs (String) -> String
       def classify(text)
         Bayes.best_label(classifications(text))
@@ -153,7 +163,7 @@ module Classifier
         require 'packed_arena'
         Object.const_get(:PackedArena, false).const_get(:FloatRows, false)
       rescue LoadError, NameError
-        raise LoadError, 'Packed inference requires a packed_arena gem with FloatRows (add it to your bundle or install it)'
+        raise LoadError, 'Packed inference requires a packed_arena gem with FloatRows'
       end
     end
   end

@@ -2,9 +2,12 @@
 
 ## Unreleased
 
-- Add `Bayes#packed_inference`, an optional read-only inference snapshot using
-  `packed_arena`'s native numeric rows. It precomputes log likelihoods and
-  preserves Bayes scores and labels without changing training or saved models.
+- `Bayes#classify` and `#classifications` automatically use a cached native
+  scoring table from the new `packed_arena` runtime dependency. Training and
+  model reload invalidate the cache; the next classification rebuilds it.
+  Scores, labels and saved model formats are unchanged. For an independent
+  read-only snapshot, use `Bayes#packed_inference`. See the packed inference
+  guide for compatibility fallbacks and memory tradeoffs.
 
 - `Classifier::Storage::File#write` now replaces the model file atomically:
   data is written to a temp file in the same directory and renamed into

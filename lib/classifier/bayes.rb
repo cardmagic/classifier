@@ -23,6 +23,7 @@ module Classifier
     # @rbs @storage: Storage::Base?
     # @rbs @min_word_length: Integer
     # @rbs @tokenizer: untyped
+    # @rbs @packed_cache: PackedCache
 
     attr_accessor :storage
 
@@ -48,6 +49,7 @@ module Classifier
       @category_word_count = Hash.new(0)
       @cached_training_count = nil
       @cached_vocab_size = nil
+      @packed_cache = PackedCache.new
       @dirty = false
       @storage = nil
       @min_word_length = min_word_length
@@ -96,9 +98,12 @@ module Classifier
       synchronize do
         raise NotFittedError, UNTRAINED_MESSAGE if untrained?
 
-        training_count = cached_training_count
-        vocab_size = cached_vocab_size
-        Bayes.score_words(words, @categories, @category_word_count, @category_counts, vocab_size, training_count)
+        packed = packed_scorer
+        if packed
+          packed.classifications_for_words(words)
+        else
+          ruby_scores(words)
+        end
       end
     end
 
@@ -144,8 +149,8 @@ module Classifier
                                     snapshot: -> { batch_snapshot }) { |text| classify(text) }
     end
 
-    # Compile a read-only inference snapshot using the optional packed_arena
-    # gem. Fitting, persistence and ordinary classification remain unchanged.
+    # Create an independent, read-only inference snapshot. Normal Bayes
+    # classification already uses a lazily cached packed scorer.
     # @rbs () -> PackedInference
     def packed_inference
       unless SCORING_METHODS.all? { |name| method(name).owner == Bayes }
@@ -235,6 +240,7 @@ module Classifier
       raise ArgumentError, "Invalid classifier type: #{data['type']}" unless data['type'] == 'bayes'
 
       instance = allocate
+      instance.send(:mu_initialize)
       instance.send(:restore_state, data)
       instance
     end
@@ -363,6 +369,10 @@ module Classifier
     def add_category(category)
       synchronize do
         name = category.prepare_category_name
+        # This legacy API returns the actual mutable count hash. External
+        # mutations cannot invalidate a precomputed scorer, so use Ruby for
+        # this model until its state is replaced.
+        @packed_cache.disable
         return @categories[name] if @categories.key?(name)
 
         invalidate_caches
@@ -392,6 +402,7 @@ module Classifier
       @tokenizer = data[6]
       @cached_training_count = nil
       @cached_vocab_size = nil
+      @packed_cache = PackedCache.new
       @storage = nil
     end
 
@@ -608,6 +619,73 @@ module Classifier
       @tokenizer ? Tokenizer.term_counts(@tokenizer, text) : text.word_hash(@min_word_length)
     end
 
+    # Internal cache is shared by shallow copies, which also share mutable
+    # training hashes. Disable packed inference for both when copied.
+    class PackedCache
+      # @rbs @scorer: PackedInference | bool | nil
+      # @rbs @disabled: bool
+
+      attr_accessor :scorer #: PackedInference | bool | nil
+
+      # @rbs () -> void
+      def initialize
+        @scorer = nil
+        @disabled = false
+      end
+
+      # @rbs () -> bool
+      def disabled?
+        @disabled
+      end
+
+      # @rbs () -> void
+      def invalidate
+        scorer = @scorer
+        scorer.close if scorer.is_a?(PackedInference)
+        @scorer = nil
+      end
+
+      # @rbs () -> void
+      def disable
+        invalidate
+        @disabled = true
+      end
+    end
+    private_constant :PackedCache
+
+    # @rbs (untyped) -> void
+    def initialize_copy(other)
+      super
+      other.synchronize { @packed_cache.disable }
+    end
+
+    # Built and read only under the Bayes mutex. Tokenization remains on the
+    # live model, even for custom tokenizers that cannot be serialized.
+    # @rbs () -> PackedInference?
+    def packed_scorer
+      return nil if @packed_cache.disabled? || @categories.empty? || @categories.size > 256
+      return nil unless Ractor.current == Ractor.main
+      return nil unless SCORING_METHODS.all? { |name| method(name).owner == Bayes }
+
+      @packed_cache.scorer = build_packed_scorer if @packed_cache.scorer.nil?
+      scorer = @packed_cache.scorer
+      scorer.is_a?(PackedInference) ? scorer : nil
+    end
+
+    # @rbs () -> (PackedInference | bool)
+    def build_packed_scorer
+      PackedInference.new(scoring_snapshot, nil)
+    rescue LoadError, ArgumentError, RangeError, Math::DomainError
+      # The Ruby scorer still supports models outside the native arena's
+      # bounds and preserves the original errors for unusual model data.
+      false
+    end
+
+    # @rbs (Array[Symbol]) -> Hash[String, Float]
+    def ruby_scores(words)
+      Bayes.score_words(words, @categories, @category_word_count, @category_counts, cached_vocab_size, cached_training_count)
+    end
+
     # The methods #classify calls. A subclass that overrides any of them runs
     # classify_batch serially, since workers score with Bayes's own.
     SCORING_METHODS = %i[classify classifications tokenize untrained? cached_training_count cached_vocab_size].freeze
@@ -653,7 +731,7 @@ module Classifier
     # @rbs (Hash[String, untyped]) -> void
     def restore_state(data)
       @tokenizer = Tokenizer.load(data['tokenizer']) # first, so a bad tokenizer changes nothing
-      mu_initialize
+      reset_packed_cache
       @categories = {} #: Hash[Symbol, Hash[Symbol, Integer]]
       @total_words = data['total_words']
       @category_counts = Hash.new(0) #: Hash[Symbol, Integer]
@@ -678,9 +756,16 @@ module Classifier
     end
 
     # @rbs () -> void
+    def reset_packed_cache
+      @packed_cache&.invalidate
+      @packed_cache = PackedCache.new
+    end
+
+    # @rbs () -> void
     def invalidate_caches
       @cached_training_count = nil
       @cached_vocab_size = nil
+      @packed_cache.invalidate
     end
 
     # @rbs () -> Float

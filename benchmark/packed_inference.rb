@@ -65,8 +65,10 @@ MODELS.each do |name|
                                    state[:category_counts], state[:vocab_size], state[:training_count])
     end
     scorer = verify({ baseline: baseline, packed: ->(terms) { packed.send(:score_terms, terms) } }, words)
-    end_to_end = verify({ baseline: ->(text) { model.classifications(text) },
-                         packed: ->(text) { packed.classifications(text) } }, texts)
+    end_to_end = verify({ baseline: ->(text) { baseline.call(model.send(:tokenize, text).keys) },
+                         packed: ->(text) { model.classifications(text) } }, texts)
+    raise "default native scoring not active for #{name}" unless model.instance_variable_get(:@packed_cache).scorer.is_a?(Classifier::Bayes::PackedInference)
+
     puts JSON.generate(model: name, exact_score_cases: words.size + texts.size, table_bytes: table_bytes(model, packed),
                        scorer_seconds: scorer, end_to_end_seconds: end_to_end)
   ensure
