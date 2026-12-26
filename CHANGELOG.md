@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `Timeout.timeout` and Ctrl-C now stop `Classifier::Linalg::Matrix#symmetric_eigen`
+  sooner on large matrices. Before, one phase of the computation did not check
+  for interrupts, so on a 2000 x 2000 matrix the call could continue for about
+  1 more second. Other Ruby threads also waited during that time.
+
 ## 3.3.0 - 2026-12-26
 
 - `TFIDF` n-grams now honor `min_word_length`. Before, words in bigrams and
