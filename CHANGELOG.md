@@ -68,6 +68,10 @@
   Rails `classifier:install` generator, and the `keywords` command. The Ruby
   quickstart examples are executed by the documentation tests, so CI catches
   drift between the skill and the library.
+- Fix the README FAQ "Do I need GSL for fast LSI?" so it no longer says
+  `classifier-reborn` uses GSL, which you install separately. Its LSI
+  backend tries Numo first, falls back to GSL only when it is installed,
+  and finally to pure Ruby, so classifier-reborn also runs without GSL.
 
 ## 3.2.1 - 2026-12-13
 
