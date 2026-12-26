@@ -14,6 +14,13 @@
   `String#paragraph_summary` now raise `ArgumentError` for a negative count.
   Before, a negative count dropped items from the end of the result. Pass 0 or
   more.
+- `Classifier::TFIDF#save` and `#save_to_file` now serialize snapshots and
+  writes the way `Bayes`, `LSI`, `LogisticRegression`, and `KNN` already did:
+  the JSON snapshot is built under the classifier lock and saves take a save
+  lock, so a `fit` that lands while a save is writing can no longer be marked
+  saved and silently lost on the next `#reload`, and an older snapshot can no
+  longer overwrite a newer one. `#dirty?` now also returns `true` while a save
+  is in flight, and `#reload` refuses during that window.
 - `TFIDF` n-grams now honor `min_word_length`. Before, words in bigrams and
   longer n-grams were always filtered at 3 characters, so
   `TFIDF.new(ngram_range: [1, 2], min_word_length: 6)` still indexed
