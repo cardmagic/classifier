@@ -460,12 +460,41 @@ class TFIDFTest < Minitest::Test
     tfidf = Classifier::TFIDF.new.fit(@corpus)
     expected = tfidf.transform('Dogs are great')
     json = tfidf.to_json
+    tfidf.send(:save_lock)
 
     Ractor.make_shareable(tfidf)
 
     assert Ractor.shareable?(tfidf)
     assert_equal expected, tfidf.transform('Dogs are great')
     assert_equal json, tfidf.to_json
+  end
+
+  def test_frozen_clones_can_be_made_shareable
+    tfidf = Classifier::TFIDF.new.fit(@corpus)
+
+    assert Ractor.shareable?(Ractor.make_shareable(tfidf.clone(freeze: true)))
+    assert Ractor.shareable?(Ractor.make_shareable(tfidf.freeze.clone))
+  end
+
+  def test_unfrozen_clone_of_a_frozen_vectorizer_can_be_fitted
+    copy = Classifier::TFIDF.new.fit(@corpus).freeze.clone(freeze: false)
+
+    copy.fit(['birds sing high'])
+
+    assert_includes copy.vocabulary.keys, :bird
+  end
+
+  def test_freeze_waits_for_the_lock
+    tfidf = Classifier::TFIDF.new.fit(@corpus)
+    freezer = nil
+
+    tfidf.synchronize do
+      freezer = Thread.new { tfidf.freeze }
+
+      refute freezer.join(0.2), 'freeze ran while another thread held the lock'
+    end
+
+    assert_predicate freezer.value, :frozen?
   end
 
   def test_copy_of_a_frozen_vectorizer_can_be_fitted

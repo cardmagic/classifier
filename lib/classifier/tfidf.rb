@@ -224,9 +224,11 @@ module Classifier
     def freeze
       return self if frozen?
 
-      @_mutex = nil
-      @save_lock = nil
-      super
+      mu_synchronize do
+        @_mutex = nil
+        @save_lock = nil
+        super()
+      end
     end
 
     # @rbs [T] () { () -> T } -> T
@@ -397,6 +399,14 @@ module Classifier
         @num_documents = data['num_documents']
         @fitted = data['fitted']
       end
+    end
+
+    # @rbs (untyped, ?freeze: bool?) -> void
+    def initialize_clone(other, freeze: nil)
+      super
+      return unless freeze || (freeze.nil? && other.frozen?)
+
+      @_mutex = nil
     end
 
     # @rbs (untyped) -> void
