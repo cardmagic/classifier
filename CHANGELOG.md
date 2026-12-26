@@ -8,16 +8,13 @@
   `:quick_brown`, and `min_word_length: 2` dropped 2-character words. Refit
   saved `TFIDF` models that use n-grams and a `min_word_length` other than 3.
   Without a refit, `transform` can miss terms or return `{}`.
-- `Bayes#classify` and `#classifications` automatically use a cached native
-  scoring table from the new `packed_arena` runtime dependency. Training and
-  model reload invalidate the cache. Repeated classification populates it
-  on demand; single-use classification keeps the Ruby path.
-  Scores, labels and saved model formats are unchanged. For an independent
-  read-only snapshot, use `Bayes#packed_inference`. See the packed inference
-  guide for compatibility fallbacks and memory tradeoffs. RubyGems compiles
-  `packed_arena` on platforms without a prebuilt gem, such as Alpine and
-  Windows, and that needs a Rust toolchain.
-
+- `Bayes#classify` and `#classifications` can use a cached native scoring
+  table for repeated classification. To turn it on, add the optional
+  `packed_arena` gem to your Gemfile with `bundle add packed_arena`. Without
+  the gem, Bayes uses the Ruby scorer as before. Scores, labels, and saved
+  model formats are the same in both cases. For an independent read-only
+  snapshot, use `Bayes#packed_inference`, which needs the gem. See the packed
+  inference guide for the platforms and the memory use.
 - `Classifier::TFIDF#save` and `#save_to_file` now serialize snapshots and
   writes the way `Bayes`, `LSI`, `LogisticRegression`, and `KNN` already did:
   the JSON snapshot is built under the classifier lock and saves take a save
