@@ -35,14 +35,16 @@ module Classifier
       #
       # Where the directory does not allow a temp file or a rename (a read-only
       # directory, a single-file bind mount), the target is written in place,
-      # which is not atomic.
+      # which is not atomic. So is a pipe or a device, which must not be replaced.
       # @rbs (String) -> Integer
       def write(data)
-        target = ::File.realdirpath(@path)
+        stat = existing_stat
+        return ::File.write(@path, data) if stat && !(stat.file? && stat.writable?)
+
         begin
-          replace_atomically(target, data)
-        rescue Errno::EACCES, Errno::EPERM, Errno::EROFS, Errno::EBUSY
-          ::File.write(target, data)
+          replace_atomically(::File.realdirpath(@path), data, stat && (stat.mode & 0o777))
+        rescue Errno::EACCES, Errno::EPERM, Errno::EROFS, Errno::EBUSY, Errno::ENOTSUP, Errno::EOPNOTSUPP
+          ::File.write(@path, data)
         end
       end
 
@@ -65,28 +67,35 @@ module Classifier
 
       # The temp file gets the target's mode when it is created, so a private
       # model is never readable by others while it is written.
-      # @rbs (String, String) -> Integer
-      def replace_atomically(target, data)
-        mode = existing_mode(target)
+      # @rbs (String, String, Integer?) -> Integer
+      def replace_atomically(target, data, mode)
         tmp_path = ::File.join(::File.dirname(target), ".classifier.#{::Random.urandom(16).unpack1('H*')}.tmp")
         leftover = nil #: String?
         begin
           written = ::File.open(tmp_path, ::File::WRONLY | ::File::CREAT | ::File::EXCL, mode || 0o666) do |tmp|
             leftover = tmp_path
+            bytes = tmp.write(data)
             tmp.chmod(mode) if mode
-            tmp.write(data)
+            bytes
           end
           ::File.rename(tmp_path, target)
           leftover = nil
           written
         ensure
-          ::File.unlink(leftover) if leftover
+          remove_leftover(leftover) if leftover
         end
       end
 
-      # @rbs (String) -> Integer?
-      def existing_mode(target)
-        ::File.stat(target).mode & 0o777
+      # @rbs (String) -> void
+      def remove_leftover(path)
+        ::File.unlink(path)
+      rescue Errno::ENOENT
+        nil
+      end
+
+      # @rbs () -> ::File::Stat?
+      def existing_stat
+        ::File.stat(@path)
       rescue Errno::ENOENT
         nil
       end

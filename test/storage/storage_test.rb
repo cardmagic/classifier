@@ -333,6 +333,46 @@ class StorageTest < Minitest::Test
     end
   end
 
+  def test_file_storage_write_to_a_pipe_keeps_the_pipe
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'pipe')
+      File.mkfifo(path)
+      File.open(path, File::RDONLY | File::NONBLOCK) do |reader|
+        Classifier::Storage::File.new(path: path).write('data')
+
+        assert File.pipe?(path), 'the pipe must stay a pipe'
+        assert_equal 'data', reader.read
+      end
+    end
+  end
+
+  def test_file_storage_write_refuses_a_read_only_file
+    skip 'root ignores file permissions' if Process.uid.zero?
+
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'model.json')
+      File.write(path, 'original')
+      File.chmod(0o444, path)
+
+      assert_raises(Errno::EACCES) { Classifier::Storage::File.new(path: path).write('replacement') }
+      assert_equal 'original', File.read(path)
+      assert_equal ['model.json'], Dir.children(dir)
+    end
+  end
+
+  def test_file_storage_write_failure_is_reported_when_the_temp_file_is_gone
+    Dir.mktmpdir do |dir|
+      data = Object.new
+      data.define_singleton_method(:to_s) do
+        Dir.children(dir).each { |name| File.delete(File.join(dir, name)) }
+        raise 'simulated write failure'
+      end
+
+      error = assert_raises(RuntimeError) { Classifier::Storage::File.new(path: File.join(dir, 'model.json')).write(data) }
+      assert_equal 'simulated write failure', error.message
+    end
+  end
+
   def with_umask(mask)
     previous = File.umask(mask)
     yield
