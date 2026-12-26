@@ -29,37 +29,23 @@ module Classifier
 
       # Writes `data` atomically: the payload goes to a temp file in the same
       # directory as the target, then a single rename replaces the target, so
-      # readers never observe a partially written file. If the write or the
-      # rename fails, the temp file is removed and any existing file at the
-      # target path is left intact.
+      # readers never observe a partially written file. If the write fails,
+      # any existing file at the target path is left intact. A symlinked path
+      # stays a link, and the file it points to is replaced.
+      #
+      # Where the directory does not allow a temp file or a rename (a read-only
+      # directory, a single-file bind mount), the target is written in place,
+      # which is not atomic. So is a pipe or a device, which must not be replaced.
       # @rbs (String) -> Integer
       def write(data)
-        dir = ::File.dirname(@path)
-        tmp_path = ::File.join(dir, ".#{::File.basename(@path)}.#{::Process.pid}.#{Thread.current.object_id}.tmp")
+        stat = existing_stat
+        return ::File.write(@path, data) if stat && !replaceable?(stat)
 
         begin
-          written = ::File.open(tmp_path, ::File::WRONLY | ::File::CREAT | ::File::EXCL) do |tmp|
-            bytes = tmp.write(data)
-            tmp.flush
-            bytes
-          end
-          # Preserve the existing file's permissions; if the target is absent
-          # (or vanishes before the stat), there is nothing to preserve.
-          begin
-            ::File.chmod(::File.stat(@path).mode & 0o777, tmp_path)
-          rescue Errno::ENOENT
-            nil # Target absent: nothing to preserve.
-          end
-          # The rename is atomic and replaces the target itself, so a
-          # symlinked target becomes a regular file.
-          ::File.rename(tmp_path, @path)
-          written
-        ensure
-          begin
-            ::File.unlink(tmp_path)
-          rescue Errno::ENOENT
-            nil # Already renamed into place, or never created.
-          end
+          replace_atomically(::File.realdirpath(@path), data, stat)
+        rescue Errno::EACCES, Errno::EPERM, Errno::EROFS, Errno::EBUSY, Errno::EINVAL,
+               Errno::ENOTSUP, Errno::EOPNOTSUPP
+          ::File.write(@path, data)
         end
       end
 
@@ -76,6 +62,61 @@ module Classifier
       # @rbs () -> bool
       def exists?
         ::File.exist?(@path)
+      end
+
+      private
+
+      # A path such as /dev/stdout can lead to a regular file that a process
+      # holds open, and a rename would detach it.
+      # @rbs (::File::Stat) -> bool
+      def replaceable?(stat)
+        stat.file? && stat.writable? && !@path.to_s.start_with?('/dev/', '/proc/')
+      end
+
+      # The temp file is open to its owner only until it has the owner, group,
+      # and mode of the target, so a private model is never exposed.
+      # @rbs (String, String, ::File::Stat?) -> Integer
+      def replace_atomically(target, data, stat)
+        tmp_path = ::File.join(::File.dirname(target), ".classifier.#{::Random.urandom(16).unpack1('H*')}.tmp")
+        leftover = nil #: String?
+        begin
+          written = ::File.open(tmp_path, ::File::WRONLY | ::File::CREAT | ::File::EXCL, stat ? 0o600 : 0o666) do |tmp|
+            leftover = tmp_path
+            keep_owner(tmp, stat) if stat
+            bytes = tmp.write(data)
+            tmp.chmod(stat.mode & 0o777) if stat
+            bytes
+          end
+          ::File.rename(tmp_path, target)
+          leftover = nil
+          written
+        ensure
+          remove_leftover(leftover) if leftover
+        end
+      end
+
+      # Raises Errno::EPERM when this process may not set them, and the write
+      # then goes in place.
+      # @rbs (::File, ::File::Stat) -> void
+      def keep_owner(tmp, stat)
+        current = tmp.stat
+        return if current.uid == stat.uid && current.gid == stat.gid
+
+        tmp.chown(stat.uid, stat.gid)
+      end
+
+      # @rbs (String) -> void
+      def remove_leftover(path)
+        ::File.unlink(path)
+      rescue Errno::ENOENT
+        nil
+      end
+
+      # @rbs () -> ::File::Stat?
+      def existing_stat
+        ::File.stat(@path)
+      rescue Errno::ENOENT
+        nil
       end
     end
   end
