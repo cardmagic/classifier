@@ -31,7 +31,7 @@ knn.train(tech: "compiler", sports: "referee")
 knn.classify_with_neighbors("programming code")
 ```
 
-The result holds the winning category, the neighbors that voted, the vote
+The result holds the winning category, the `k` nearest neighbors, the vote
 tally, and a confidence value:
 
 ```ruby
@@ -42,12 +42,16 @@ tally, and a confidence value:
     { item: "coding",      category: "tech", similarity: 0.9999999999999992 },
     { item: "team",        category: "sports", similarity: 2.6e-16 }
   ],
-  votes: { "tech" => 2.0, "sports" => 1.0 },
-  confidence: 0.6666666666666666
+  votes: { "tech" => 2.0 },
+  confidence: 1.0
 }
 ```
 
-`confidence` is the winning share of the votes.
+`confidence` is the winning share of the votes. A neighbor with a
+similarity of `Classifier::KNN::NOISE_SIMILARITY` (1e-9) or less, such as `team`
+here, stays in the list but does not vote. When no
+neighbor is similar, for example for a text without known words, all of them
+vote.
 
 ## Choose k
 
@@ -64,7 +68,7 @@ the boundary. Keep `k` at or below the number of examples you added.
 
 ## Weighted voting
 
-By default every neighbor casts an equal vote. Weighted voting scales each vote
+By default every similar neighbor casts an equal vote. Weighted voting scales each vote
 by similarity, so a close neighbor counts for more:
 
 ```ruby

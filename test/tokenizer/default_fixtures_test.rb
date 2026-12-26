@@ -8,8 +8,7 @@ require_relative '../fixtures/default_tokenizer/generate'
 # and compilers of other platforms round the last digits differently, so there
 # the scores must agree to 12 decimal places. That noise also picks the order of
 # LSI results with equal scores, so an item may be replaced by one with the same score.
-# Votes and neighbors below that limit are ignored, and so are the KNN results
-# that such neighbors decide.
+# Votes and neighbors below that limit are ignored.
 class DefaultFixturesTest < Minitest::Test
   F = DefaultTokenizerFixtures
   REFERENCE_PLATFORM = RUBY_PLATFORM.match?(/\Ax86_64-linux(-gnu)?\z/)
@@ -39,6 +38,8 @@ class DefaultFixturesTest < Minitest::Test
   end
 
   def assert_same_scores(expected, actual)
+    expected = without_noise_votes(expected)
+    actual = without_noise_votes(actual)
     return assert_equal(expected, actual) if REFERENCE_PLATFORM
 
     lsi = F.lsi
@@ -47,6 +48,16 @@ class DefaultFixturesTest < Minitest::Test
     end
 
     assert_close without_noise(expected, ties), without_noise(actual, ties)
+  end
+
+  # In cf422d7, KNN neighbors without a real similarity also voted. Where they
+  # voted next to a similar neighbor, only the neighbors are compared.
+  def without_noise_votes(scores)
+    knn = scores['knn'].map do |result|
+      similar, noise = result['neighbors'].partition { |_, _, score| score > Classifier::KNN::NOISE_SIMILARITY }
+      similar.any? && noise.any? ? result.slice('neighbors') : result
+    end
+    scores.merge('knn' => knn)
   end
 
   def tied_items(scores)
@@ -62,9 +73,8 @@ class DefaultFixturesTest < Minitest::Test
                    'find_related' => result['find_related'].map { |item| tied[:array].fetch(item) })
     end
     knn = scores['knn'].zip(ties).map do |result, tied|
-      related, noise = result['neighbors'].partition { |_, _, score| score > TOLERANCE }
-      neighbors = related.map { |item, category, score| [tied[:array].fetch(item), category, score] }
-      noise.empty? ? result.merge('neighbors' => neighbors) : { 'neighbors' => neighbors }
+      similar = result['neighbors'].select { |_, _, score| score.abs > TOLERANCE }
+      result.merge('neighbors' => similar.map { |item, category, score| [tied[:array].fetch(item), category, score] })
     end
     scores.merge('lsi' => lsi, 'knn' => knn)
   end

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `KNN` neighbors without a real similarity to the text no longer vote when
+  another neighbor is similar. Before, each of them had a full vote, so a text
+  with one close example and two unrelated ones got the category of the
+  unrelated ones. `classify_with_neighbors` still lists them in `neighbors`,
+  but `votes` and `confidence` leave them out.
 - The next tagged GitHub release will attach the built `.gem` and a matching
   SLSA provenance file named `classifier-X.Y.Z.gem.intoto.jsonl`. You can
   download both assets from the release and check the gem with
