@@ -39,11 +39,12 @@ module Classifier
       # @rbs (String) -> Integer
       def write(data)
         stat = existing_stat
-        return ::File.write(@path, data) if stat && !(stat.file? && stat.writable?)
+        return ::File.write(@path, data) if stat && !replaceable?(stat)
 
         begin
           replace_atomically(::File.realdirpath(@path), data, stat)
-        rescue Errno::EACCES, Errno::EPERM, Errno::EROFS, Errno::EBUSY, Errno::ENOTSUP, Errno::EOPNOTSUPP
+        rescue Errno::EACCES, Errno::EPERM, Errno::EROFS, Errno::EBUSY, Errno::EINVAL,
+               Errno::ENOTSUP, Errno::EOPNOTSUPP
           ::File.write(@path, data)
         end
       end
@@ -65,6 +66,13 @@ module Classifier
 
       private
 
+      # A path such as /dev/stdout can lead to a regular file that a process
+      # holds open, and a rename would detach it.
+      # @rbs (::File::Stat) -> bool
+      def replaceable?(stat)
+        stat.file? && stat.writable? && !@path.to_s.start_with?('/dev/', '/proc/')
+      end
+
       # The temp file is open to its owner only until it has the owner, group,
       # and mode of the target, so a private model is never exposed.
       # @rbs (String, String, ::File::Stat?) -> Integer
@@ -74,11 +82,9 @@ module Classifier
         begin
           written = ::File.open(tmp_path, ::File::WRONLY | ::File::CREAT | ::File::EXCL, stat ? 0o600 : 0o666) do |tmp|
             leftover = tmp_path
+            keep_owner(tmp, stat) if stat
             bytes = tmp.write(data)
-            if stat
-              keep_owner(tmp, stat)
-              tmp.chmod(stat.mode & 0o777)
-            end
+            tmp.chmod(stat.mode & 0o777) if stat
             bytes
           end
           ::File.rename(tmp_path, target)

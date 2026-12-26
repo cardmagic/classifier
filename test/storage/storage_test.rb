@@ -394,18 +394,42 @@ class StorageTest < Minitest::Test
   end
 
   def test_file_storage_write_goes_in_place_when_the_owner_cannot_be_kept
+    [Errno::EPERM, Errno::EINVAL].each do |error|
+      Dir.mktmpdir do |dir|
+        path = File.join(dir, 'model.json')
+        File.write(path, 'original')
+        inode = File.stat(path).ino
+        temp_sizes = []
+        storage = Classifier::Storage::File.new(path: path)
+        storage.define_singleton_method(:keep_owner) do |tmp, _stat|
+          tmp.flush
+          temp_sizes << tmp.size
+          raise error
+        end
+
+        storage.write('replacement')
+
+        assert_equal 'replacement', File.read(path)
+        assert_equal inode, File.stat(path).ino
+        assert_equal [0], temp_sizes, 'the model must not be written twice'
+        assert_equal ['model.json'], Dir.children(dir)
+      end
+    end
+  end
+
+  def test_file_storage_write_through_a_descriptor_path_keeps_the_file
     Dir.mktmpdir do |dir|
       path = File.join(dir, 'model.json')
-      File.write(path, 'original')
-      inode = File.stat(path).ino
-      storage = Classifier::Storage::File.new(path: path)
-      storage.define_singleton_method(:keep_owner) { |*| raise Errno::EPERM }
+      File.open(path, 'w') do |file|
+        inode = file.stat.ino
+        storage = Classifier::Storage::File.new(path: "/dev/fd/#{file.fileno}")
 
-      storage.write('replacement')
+        2.times { storage.write('data') }
 
-      assert_equal 'replacement', File.read(path)
-      assert_equal inode, File.stat(path).ino
-      assert_equal ['model.json'], Dir.children(dir)
+        assert_equal inode, File.stat(path).ino
+        assert_includes File.read(path), 'data'
+        assert_equal ['model.json'], Dir.children(dir)
+      end
     end
   end
 
