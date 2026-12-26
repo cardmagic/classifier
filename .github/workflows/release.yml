@@ -38,7 +38,7 @@ jobs:
       run: gem push classifier-*.gem
 
     - name: Create GitHub Release
-      uses: softprops/action-gh-release@v3
+      uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5
       with:
         files: classifier-*.gem
         body_path: ${{ runner.temp }}/release_notes.md
