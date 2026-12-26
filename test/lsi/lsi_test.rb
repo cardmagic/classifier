@@ -11,6 +11,20 @@ class LSITest < Minitest::Test
     @str5 = 'This text involves birds. Birds.'
   end
 
+  def test_items_with_the_same_score_keep_a_fixed_order
+    lsi = lsi_with_tied_scores
+    scores = lsi.proximity_array_for_content('dogs')
+    positions = lsi.items.each_with_index.to_h
+
+    assert_operator scores.map(&:last).tally.values.max, :>, 1
+    assert_equal scores.sort_by { |item, score| [-score, -positions[item]] }, scores
+    assert_equal scores.map(&:first), lsi.find_related('dogs', 0)
+  end
+
+  def test_vote_without_known_words_is_the_same_on_every_platform
+    assert_equal({ 'Cat' => 0.0 }, lsi_with_tied_scores.vote('unknown'))
+  end
+
   # Hash-style add API tests (Issue #100)
 
   def test_add_with_hash_syntax
@@ -963,5 +977,15 @@ class LSITest < Minitest::Test
     # This should be usable for tuning decisions
     refute_nil dims_for_threshold, 'Should be able to find dimensions for 75% variance'
     assert_operator dims_for_threshold, :<, spectrum.size, 'Some dimensions should be below 75% threshold'
+  end
+
+  private
+
+  def lsi_with_tied_scores
+    lsi = Classifier::LSI.new(auto_rebuild: false)
+    15.times { |i| lsi.add_item("cats number#{'x' * (i + 1)}", 'Cat') }
+    15.times { |i| lsi.add_item("dogs count#{'y' * (i + 1)}", 'Dog') }
+    lsi.build_index
+    lsi
   end
 end
