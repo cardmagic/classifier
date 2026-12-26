@@ -32,7 +32,7 @@ jobs:
       run: gem build classifier.gemspec
 
     - name: Configure RubyGems credentials
-      uses: rubygems/configure-rubygems-credentials@main
+      uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f
 
     - name: Push to RubyGems
       run: gem push classifier-*.gem
