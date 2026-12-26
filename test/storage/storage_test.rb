@@ -223,19 +223,19 @@ class StorageTest < Minitest::Test
   def test_file_storage_write_cleans_up_temp_file_when_rename_fails
     Dir.mktmpdir do |dir|
       path = File.join(dir, 'model.json')
-      storage = Classifier::Storage::File.new(path: path)
-      storage.write('original')
-
-      # Replace the target with a directory: rename onto a directory fails,
-      # exercising the cleanup path after a complete write.
-      File.delete(path)
-      Dir.mkdir(path)
+      File.write(path, 'original')
+      data = Object.new
+      data.define_singleton_method(:to_s) do
+        File.delete(path)
+        Dir.mkdir(path)
+        'replacement'
+      end
 
       # Platforms report EISDIR or ENOTEMPTY for rename onto a directory.
-      assert_raises(Errno::EISDIR, Errno::ENOTEMPTY) { storage.write('replacement') }
+      assert_raises(Errno::EISDIR, Errno::ENOTEMPTY) { Classifier::Storage::File.new(path: path).write(data) }
 
-      assert_equal [], Dir.children(path), 'target directory must be untouched'
-      assert_equal ['model.json'], Dir.children(dir), 'temp file must be cleaned up after rename failure'
+      assert_empty Dir.children(path)
+      assert_equal ['model.json'], Dir.children(dir), 'temp file must be cleaned up after a failed rename'
     end
   end
 
@@ -370,6 +370,42 @@ class StorageTest < Minitest::Test
 
       error = assert_raises(RuntimeError) { Classifier::Storage::File.new(path: File.join(dir, 'model.json')).write(data) }
       assert_equal 'simulated write failure', error.message
+    end
+  end
+
+  def test_file_storage_write_keeps_the_group
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'model.json')
+      File.write(path, 'original')
+      other_group = Process.groups.find { |group| group != File.stat(path).gid }
+      skip 'needs a second group' unless other_group
+
+      File.chown(nil, other_group, path)
+      skip 'this volume ignores file ownership' unless File.stat(path).gid == other_group
+
+      File.chmod(0o660, path)
+
+      Classifier::Storage::File.new(path: path).write('replacement')
+
+      assert_equal 'replacement', File.read(path)
+      assert_equal other_group, File.stat(path).gid
+      assert_equal 0o660, File.stat(path).mode & 0o777
+    end
+  end
+
+  def test_file_storage_write_goes_in_place_when_the_owner_cannot_be_kept
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'model.json')
+      File.write(path, 'original')
+      inode = File.stat(path).ino
+      storage = Classifier::Storage::File.new(path: path)
+      storage.define_singleton_method(:keep_owner) { |*| raise Errno::EPERM }
+
+      storage.write('replacement')
+
+      assert_equal 'replacement', File.read(path)
+      assert_equal inode, File.stat(path).ino
+      assert_equal ['model.json'], Dir.children(dir)
     end
   end
 

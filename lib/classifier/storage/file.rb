@@ -42,7 +42,7 @@ module Classifier
         return ::File.write(@path, data) if stat && !(stat.file? && stat.writable?)
 
         begin
-          replace_atomically(::File.realdirpath(@path), data, stat && (stat.mode & 0o777))
+          replace_atomically(::File.realdirpath(@path), data, stat)
         rescue Errno::EACCES, Errno::EPERM, Errno::EROFS, Errno::EBUSY, Errno::ENOTSUP, Errno::EOPNOTSUPP
           ::File.write(@path, data)
         end
@@ -65,17 +65,20 @@ module Classifier
 
       private
 
-      # The temp file gets the target's mode when it is created, so a private
-      # model is never readable by others while it is written.
-      # @rbs (String, String, Integer?) -> Integer
-      def replace_atomically(target, data, mode)
+      # The temp file is open to its owner only until it has the owner, group,
+      # and mode of the target, so a private model is never exposed.
+      # @rbs (String, String, ::File::Stat?) -> Integer
+      def replace_atomically(target, data, stat)
         tmp_path = ::File.join(::File.dirname(target), ".classifier.#{::Random.urandom(16).unpack1('H*')}.tmp")
         leftover = nil #: String?
         begin
-          written = ::File.open(tmp_path, ::File::WRONLY | ::File::CREAT | ::File::EXCL, mode || 0o666) do |tmp|
+          written = ::File.open(tmp_path, ::File::WRONLY | ::File::CREAT | ::File::EXCL, stat ? 0o600 : 0o666) do |tmp|
             leftover = tmp_path
             bytes = tmp.write(data)
-            tmp.chmod(mode) if mode
+            if stat
+              keep_owner(tmp, stat)
+              tmp.chmod(stat.mode & 0o777)
+            end
             bytes
           end
           ::File.rename(tmp_path, target)
@@ -84,6 +87,16 @@ module Classifier
         ensure
           remove_leftover(leftover) if leftover
         end
+      end
+
+      # Raises Errno::EPERM when this process may not set them, and the write
+      # then goes in place.
+      # @rbs (::File, ::File::Stat) -> void
+      def keep_owner(tmp, stat)
+        current = tmp.stat
+        return if current.uid == stat.uid && current.gid == stat.gid
+
+        tmp.chown(stat.uid, stat.gid)
       end
 
       # @rbs (String) -> void
