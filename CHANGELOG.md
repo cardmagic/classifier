@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 3.3.0 - 2026-12-26
+
 - `TFIDF` n-grams now honor `min_word_length`. Before, words in bigrams and
   longer n-grams were always filtered at 3 characters, so
   `TFIDF.new(ngram_range: [1, 2], min_word_length: 6)` still indexed
