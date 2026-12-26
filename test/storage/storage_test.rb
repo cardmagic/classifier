@@ -223,39 +223,221 @@ class StorageTest < Minitest::Test
   def test_file_storage_write_cleans_up_temp_file_when_rename_fails
     Dir.mktmpdir do |dir|
       path = File.join(dir, 'model.json')
-      storage = Classifier::Storage::File.new(path: path)
-      storage.write('original')
-
-      # Replace the target with a directory: rename onto a directory fails,
-      # exercising the cleanup path after a complete write.
-      File.delete(path)
-      Dir.mkdir(path)
+      File.write(path, 'original')
+      data = Object.new
+      data.define_singleton_method(:to_s) do
+        File.delete(path)
+        Dir.mkdir(path)
+        'replacement'
+      end
 
       # Platforms report EISDIR or ENOTEMPTY for rename onto a directory.
-      assert_raises(Errno::EISDIR, Errno::ENOTEMPTY) { storage.write('replacement') }
+      assert_raises(Errno::EISDIR, Errno::ENOTEMPTY) { Classifier::Storage::File.new(path: path).write(data) }
 
-      assert_equal [], Dir.children(path), 'target directory must be untouched'
-      assert_equal ['model.json'], Dir.children(dir), 'temp file must be cleaned up after rename failure'
+      assert_empty Dir.children(path)
+      assert_equal ['model.json'], Dir.children(dir), 'temp file must be cleaned up after a failed rename'
     end
   end
 
-  def test_file_storage_write_replaces_symlinked_target_with_regular_file
+  def test_file_storage_write_follows_a_symlink
     Dir.mktmpdir do |dir|
-      real_path = File.join(dir, 'real_model.json')
-      link_path = File.join(dir, 'model.json')
-      File.write(real_path, 'real content')
-      File.symlink(real_path, link_path)
-      storage = Classifier::Storage::File.new(path: link_path)
+      shared = File.join(dir, 'shared')
+      Dir.mkdir(shared)
+      target = File.join(shared, 'model.json')
+      link = File.join(dir, 'model.json')
+      File.write(target, 'original')
+      File.symlink(target, link)
 
-      storage.write('replacement')
+      Classifier::Storage::File.new(path: link).write('replacement')
 
-      # The rename replaces the target itself, so the symlink becomes a
-      # regular file and its old target is left untouched.
-      refute File.symlink?(link_path), 'the symlink must be replaced by a regular file'
-      assert File.file?(link_path)
-      assert_equal 'replacement', File.read(link_path)
-      assert_equal 'real content', File.read(real_path), 'the link target must be untouched'
+      assert File.symlink?(link), 'the link must stay a link'
+      assert_equal 'replacement', File.read(target)
+      assert_equal ['model.json'], Dir.children(shared)
     end
+  end
+
+  def test_file_storage_write_through_a_dangling_symlink_creates_the_target
+    Dir.mktmpdir do |dir|
+      target = File.join(dir, 'real.json')
+      link = File.join(dir, 'model.json')
+      File.symlink('real.json', link)
+
+      Classifier::Storage::File.new(path: link).write('data')
+
+      assert File.symlink?(link), 'the link must stay a link'
+      assert_equal 'data', File.read(target)
+    end
+  end
+
+  def test_file_storage_temp_file_is_never_more_readable_than_the_target
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'model.json')
+      File.write(path, 'original')
+      File.chmod(0o600, path)
+      modes = []
+      data = Object.new
+      data.define_singleton_method(:to_s) do
+        modes.concat((Dir.children(dir) - ['model.json']).map { |name| File.stat(File.join(dir, name)).mode & 0o777 })
+        'replacement'
+      end
+
+      with_umask(0o022) { Classifier::Storage::File.new(path: path).write(data) }
+
+      assert_equal [0o600], modes
+      assert_equal 'replacement', File.read(path)
+    end
+  end
+
+  def test_file_storage_write_keeps_a_mode_wider_than_the_umask
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'model.json')
+      File.write(path, 'original')
+      File.chmod(0o664, path)
+
+      with_umask(0o077) { Classifier::Storage::File.new(path: path).write('replacement') }
+
+      assert_equal 0o664, File.stat(path).mode & 0o777
+    end
+  end
+
+  def test_file_storage_overlapping_writes_on_one_thread_both_finish
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'model.json')
+      storage = Classifier::Storage::File.new(path: path)
+      data = Object.new
+      data.define_singleton_method(:to_s) do
+        storage.write('inner')
+        'outer'
+      end
+
+      storage.write(data)
+
+      assert_equal 'outer', File.read(path)
+      assert_equal ['model.json'], Dir.children(dir)
+    end
+  end
+
+  def test_file_storage_write_updates_a_file_in_a_read_only_directory
+    skip 'root ignores directory permissions' if Process.uid.zero?
+
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'model.json')
+      File.write(path, 'original')
+      File.chmod(0o555, dir)
+
+      Classifier::Storage::File.new(path: path).write('replacement')
+
+      assert_equal 'replacement', File.read(path)
+    ensure
+      File.chmod(0o755, dir)
+    end
+  end
+
+  def test_file_storage_write_to_a_pipe_keeps_the_pipe
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'pipe')
+      File.mkfifo(path)
+      File.open(path, File::RDONLY | File::NONBLOCK) do |reader|
+        Classifier::Storage::File.new(path: path).write('data')
+
+        assert File.pipe?(path), 'the pipe must stay a pipe'
+        assert_equal 'data', reader.read
+      end
+    end
+  end
+
+  def test_file_storage_write_refuses_a_read_only_file
+    skip 'root ignores file permissions' if Process.uid.zero?
+
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'model.json')
+      File.write(path, 'original')
+      File.chmod(0o444, path)
+
+      assert_raises(Errno::EACCES) { Classifier::Storage::File.new(path: path).write('replacement') }
+      assert_equal 'original', File.read(path)
+      assert_equal ['model.json'], Dir.children(dir)
+    end
+  end
+
+  def test_file_storage_write_failure_is_reported_when_the_temp_file_is_gone
+    Dir.mktmpdir do |dir|
+      data = Object.new
+      data.define_singleton_method(:to_s) do
+        Dir.children(dir).each { |name| File.delete(File.join(dir, name)) }
+        raise 'simulated write failure'
+      end
+
+      error = assert_raises(RuntimeError) { Classifier::Storage::File.new(path: File.join(dir, 'model.json')).write(data) }
+      assert_equal 'simulated write failure', error.message
+    end
+  end
+
+  def test_file_storage_write_keeps_the_group
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'model.json')
+      File.write(path, 'original')
+      other_group = Process.groups.find { |group| group != File.stat(path).gid }
+      skip 'needs a second group' unless other_group
+
+      File.chown(nil, other_group, path)
+      skip 'this volume ignores file ownership' unless File.stat(path).gid == other_group
+
+      File.chmod(0o660, path)
+
+      Classifier::Storage::File.new(path: path).write('replacement')
+
+      assert_equal 'replacement', File.read(path)
+      assert_equal other_group, File.stat(path).gid
+      assert_equal 0o660, File.stat(path).mode & 0o777
+    end
+  end
+
+  def test_file_storage_write_goes_in_place_when_the_owner_cannot_be_kept
+    [Errno::EPERM, Errno::EINVAL].each do |error|
+      Dir.mktmpdir do |dir|
+        path = File.join(dir, 'model.json')
+        File.write(path, 'original')
+        inode = File.stat(path).ino
+        temp_sizes = []
+        storage = Classifier::Storage::File.new(path: path)
+        storage.define_singleton_method(:keep_owner) do |tmp, _stat|
+          tmp.flush
+          temp_sizes << tmp.size
+          raise error
+        end
+
+        storage.write('replacement')
+
+        assert_equal 'replacement', File.read(path)
+        assert_equal inode, File.stat(path).ino
+        assert_equal [0], temp_sizes, 'the model must not be written twice'
+        assert_equal ['model.json'], Dir.children(dir)
+      end
+    end
+  end
+
+  def test_file_storage_write_through_a_descriptor_path_keeps_the_file
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'model.json')
+      File.open(path, 'w') do |file|
+        inode = file.stat.ino
+        storage = Classifier::Storage::File.new(path: "/dev/fd/#{file.fileno}")
+
+        2.times { storage.write('data') }
+
+        assert_equal inode, File.stat(path).ino
+        assert_includes File.read(path), 'data'
+        assert_equal ['model.json'], Dir.children(dir)
+      end
+    end
+  end
+
+  def with_umask(mask)
+    previous = File.umask(mask)
+    yield
+  ensure
+    File.umask(previous)
   end
 end
 
