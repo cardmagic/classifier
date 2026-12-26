@@ -67,8 +67,9 @@ class StemmerTest < Minitest::Test
 
   def test_non_strings_raise_type_error
     each_stemmer do |name, stemmer|
-      assert_raises(TypeError, name) { stemmer.call(nil) }
-      assert_raises(TypeError, name) { stemmer.call(:running) }
+      [nil, 123, :running, 1.5, [], {}, Object.new, true, false].each do |value|
+        assert_raises(TypeError, "#{name}: #{value.inspect}") { stemmer.call(value) }
+      end
     end
   end
 
@@ -77,6 +78,25 @@ class StemmerTest < Minitest::Test
     def word.to_str = 'running'
 
     each_stemmer { |name, stemmer| assert_equal 'run', stemmer.call(word), name }
+  end
+
+  # Beyond the plain case: frozen and binary conversions work, the
+  # converted string ends at its first NUL, a conversion that is not a
+  # String is refused, and an exception from #to_str reaches the caller.
+  def test_edge_case_to_str_conversions
+    each_stemmer do |name, stemmer|
+      assert_equal 'run', stemmer.call(to_str_word('running'.freeze)), name
+      assert_equal 'run', stemmer.call(to_str_word('running'.b)), name
+      assert_equal 'run', stemmer.call(to_str_word("run\0ning")), name
+
+      [42, nil, :running].each do |value|
+        assert_raises(TypeError, "#{name}: to_str returned #{value.inspect}") do
+          stemmer.call(to_str_word(value))
+        end
+      end
+
+      assert_raises(ArgumentError, name) { stemmer.call(exploding_to_str_word) }
+    end
   end
 
   # Edge-case inputs: every stemmer passes through what it cannot stem,
@@ -132,6 +152,22 @@ class StemmerTest < Minitest::Test
     end
   end
 
+  # fast-stemmer measured the word with strlen, so a NUL byte ended it.
+  # Both stemmers cut the word at its first NUL before stemming, on either
+  # algorithm and either backend.
+  def test_edge_case_nul_bytes_end_the_word
+    each_stemmer do |name, stemmer|
+      # A leading NUL leaves nothing to stem.
+      assert_equal '', stemmer.call("\0abc"), name
+      assert_equal '', stemmer.call("\0"), name
+
+      # Otherwise only the bytes before the NUL are stemmed.
+      assert_equal 'run', stemmer.call("run\0ning"), name
+      assert_equal stemmer.call('running'), stemmer.call("running\0ignored"), name
+      assert_equal stemmer.call('ies'), stemmer.call("ies\0ignored"), name
+    end
+  end
+
   # fast-stemmer took time quadratic in the length of a run of y's: about 7
   # seconds for 100,000 of them.
   def test_a_long_run_of_y_is_quick
@@ -153,7 +189,55 @@ class StemmerTest < Minitest::Test
     assert_includes %i[native ruby], Classifier::Stemmer.backend
   end
 
+  # The pure-Ruby stemmers agree with the C extension on the edge inputs
+  # below: the same stems, and the same error classes on the same inputs,
+  # on both algorithms. The test skips when the C extension is not loaded
+  # (not compiled, or forced off with CLASSIFIER_PURE_RUBY_STEMMER), since
+  # there is no second backend to compare against.
+  def test_both_backends_agree_on_edge_inputs
+    skip 'the C extension is not loaded' unless defined?(Classifier::Stemmer::Native)
+
+    inputs = [
+      '', 'a', 'ab', 'abc', '   ', "\t\n ", 'running'.freeze,
+      'running', 'RUNNING', 'Run', 'über', 'café', '!', '...', 'hello!',
+      "running\0ignored", "\0abc", "\0", "ab\0cdes", "ies\0ignored", "run\0ning",
+      to_str_word('running'), to_str_word('running'.freeze), to_str_word('running'.b),
+      to_str_word('café'), to_str_word("run\0ning"),
+      to_str_word(42), to_str_word(nil), to_str_word(:running),
+      exploding_to_str_word,
+      nil, 123, :running, 1.5, [], {}, Object.new, true, false
+    ]
+
+    %i[porter porter2].each do |algo|
+      inputs.each do |input|
+        assert_equal stem_outcome(Classifier::Stemmer::PureRuby, algo, input),
+                     stem_outcome(Classifier::Stemmer::Native, algo, input),
+                     "#{algo}(#{input.inspect})"
+      end
+    end
+  end
+
   private
+
+  # An object whose #to_str returns +value+.
+  def to_str_word(value)
+    Object.new.tap { |word| word.define_singleton_method(:to_str) { value } }
+  end
+
+  # An object whose #to_str raises.
+  def exploding_to_str_word
+    Object.new.tap do |word|
+      word.define_singleton_method(:to_str) { raise ArgumentError, 'boom' }
+    end
+  end
+
+  # What +backend+ returns for +input+ under +algo+: the stem, or the class
+  # of the error it raises.
+  def stem_outcome(backend, algo, input)
+    backend.public_send(algo, input)
+  rescue StandardError => e
+    e.class
+  end
 
   def each_stemmer(&)
     {
