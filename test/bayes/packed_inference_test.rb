@@ -18,6 +18,28 @@ class PackedInferenceUnavailableTest < Minitest::Test
     assert_raises(ArgumentError) { custom.new(:spam).packed_inference }
   end
 
+  def test_unsupported_packed_arena_version_falls_back
+    script = <<~RUBY
+      module OtherPackedArena
+        def gem(name, *requirements)
+          return super unless name == 'packed_arena'
+          return true if Gem::Requirement.new(requirements).satisfied_by?(Gem::Version.new('0.4.0'))
+
+          raise Gem::LoadError, 'packed_arena 0.4.0 is already activated'
+        end
+      end
+      Kernel.prepend(OtherPackedArena)
+      require 'classifier'
+      bayes = Classifier::Bayes.new(:spam, :ham)
+      bayes.train(spam: 'spam message')
+      3.times { abort 'classification failed' unless bayes.classify('spam message') == 'Spam' }
+      abort 'used an unsupported version' if bayes.instance_variable_get(:@packed_cache).scorer
+    RUBY
+    _out, err, status = Open3.capture3(RbConfig.ruby, '-Ilib', '-e', script)
+
+    assert_predicate status, :success?, err
+  end
+
   def test_missing_native_extension_falls_back_for_ordinary_classification
     script = <<~RUBY
       module WithoutPackedArena
@@ -48,11 +70,15 @@ class PackedInferenceUnavailableTest < Minitest::Test
 
       abort 'cached fallback classification failed' unless bayes.classify('spam message') == 'Spam'
       abort 'retried unavailable native backend' unless WithoutPackedArena.attempts == 1
+
+      bayes.train(ham: 'meeting tomorrow')
+      3.times { bayes.classify('meeting') }
+      abort 'retried after training' unless WithoutPackedArena.attempts == 1
       begin
         bayes.packed_inference
         abort 'unexpected packed backend'
       rescue LoadError => e
-        abort e.message unless e.message.include?('packed_arena') && e.message.include?('FloatRows')
+        abort e.message unless e.message.include?("gem 'packed_arena', '~> 0.3.0'")
       end
     RUBY
     _out, err, status = Open3.capture3(RbConfig.ruby, '-Ilib', '-e', script)

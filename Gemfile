@@ -6,6 +6,7 @@ gem 'mutex_m'
 gem 'ostruct'
 
 group :test do
+  gem 'packed_arena', '~> 0.3.0', require: false
   gem 'rantly', require: false
   gem 'simplecov', require: false
 end
