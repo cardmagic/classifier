@@ -8,6 +8,7 @@ module Classifier
       ROW_WIDTH = 8
       MAX_SPAN = 32
       MAX_BATCH_ROWS = 4096
+      PACKED_ARENA_VERSION = '~> 0.3.0'.freeze
 
       # @rbs @names: Array[String]
       # @rbs @priors: Array[Float]
@@ -202,10 +203,12 @@ module Classifier
 
       # @rbs () -> untyped
       def rows_class
+        gem 'packed_arena', PACKED_ARENA_VERSION # steep:ignore
         require 'packed_arena'
         Object.const_get(:PackedArena, false).const_get(:FloatRows, false)
       rescue LoadError, NameError
-        raise LoadError, 'Packed inference requires a packed_arena gem with FloatRows'
+        raise LoadError, 'Packed inference requires an optional gem. Add this line to your Gemfile: ' \
+                         "gem 'packed_arena', '#{PACKED_ARENA_VERSION}'"
       end
     end
   end

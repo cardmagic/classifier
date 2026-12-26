@@ -24,6 +24,7 @@ module Classifier
     # @rbs @min_word_length: Integer
     # @rbs @tokenizer: untyped
     # @rbs @packed_cache: PackedCache
+    # @rbs @_mutex: Thread::Mutex
 
     attr_accessor :storage
 
@@ -665,9 +666,11 @@ module Classifier
     private_constant :PackedCache
 
     # @rbs (untyped) -> void
-    def initialize_copy(other)
+    def initialize_copy(_other)
       super
-      other.synchronize { @packed_cache.disable }
+      return @packed_cache.disable if @_mutex.owned?
+
+      synchronize { @packed_cache.disable }
     end
 
     # Built and read only under the Bayes mutex. Tokenization remains on the
@@ -688,7 +691,10 @@ module Classifier
     # @rbs () -> (PackedInference | bool)
     def build_packed_scorer
       PackedInference.new(scoring_snapshot(copy: false), nil, lazy: true)
-    rescue LoadError, ArgumentError, RangeError, Math::DomainError
+    rescue LoadError
+      @packed_cache.disable
+      false
+    rescue ArgumentError, RangeError, Math::DomainError
       # The Ruby scorer still supports models outside the native arena's
       # bounds and preserves the original errors for unusual model data.
       false

@@ -1,11 +1,20 @@
-# Automatic packed Bayes inference
+# Packed Bayes inference
 
-Classifier installs [PackedArena](https://github.com/lucash-org/packed-arena)
-as a runtime dependency. On supported CRuby/macOS and Linux platforms, RubyGems
-selects a precompiled gem (glibc on Linux). Alpine/musl, Windows, and other
-platforms without a matching binary may require a Rust/C toolchain to build
-the dependency from source; successful installation on those platforms is not
-guaranteed by the in-process scoring fallback.
+Packed inference uses [PackedArena](https://github.com/lucash-org/packed-arena),
+which is an optional gem. Add it to your application:
+
+```bash
+bundle add packed_arena
+```
+
+Classifier uses it automatically when a compatible version is installed.
+Without it, or with an incompatible version, Bayes uses the Ruby scorer and
+gives the same results. `packed_inference` then raises a `LoadError` that names
+the compatible versions.
+
+On supported CRuby/macOS and Linux platforms, RubyGems selects a precompiled
+gem (glibc on Linux). Alpine/musl, Windows, and other platforms without a
+matching binary may require a Rust/C toolchain to build it from source.
 
 ```ruby
 require 'classifier'
@@ -23,7 +32,7 @@ model.classify('meeting')        # rebuilds the cache on reuse
 ```
 
 The standard `classify`, `classifications`, and serial `classify_batch` paths
-use the cache without any opt-in. The first scoring call per model generation
+use the cache when the gem is installed. The first scoring call per model generation
 uses the original Ruby scorer, so one-shot CLI calls and the first call after
 training do not compile a native table. The second call creates a cache under
 the Bayes mutex; only known terms actually queried get a row. Unknown tokens

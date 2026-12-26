@@ -172,8 +172,8 @@ classifier.classify("Cheap pills!")  # => "Spam"
 ```
 [Bayesian Guide →](https://rubyclassifier.com/docs/guides/bayes/basics)
 
-Bayes automatically accelerates repeated inference using native numeric rows
-from `packed_arena`. Train, classify, save, and load with the same API; the
+To accelerate repeated Bayes inference, add the optional `packed_arena` gem with
+`bundle add packed_arena`. Train, classify, save, and load with the same API; the
 scoring cache rebuilds automatically after training changes. See the
 [packed inference guide](docs/packed-inference.md).
 

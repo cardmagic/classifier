@@ -2,18 +2,26 @@
 
 ## Unreleased
 
-- `Bayes#classify` and `#classifications` automatically use a cached native
-  scoring table from the new `packed_arena` runtime dependency. Training and
-  model reload invalidate the cache. Repeated classification populates it
-  on demand; single-use classification keeps the Ruby path.
-  Scores, labels and saved model formats are unchanged. For an independent
-  read-only snapshot, use `Bayes#packed_inference`. See the packed inference
-  guide for compatibility fallbacks and memory tradeoffs.
+- Fix the README FAQ "Do I need GSL for fast LSI?" so it no longer says
+  `classifier-reborn` uses GSL, which you install separately. Its LSI
+  backend tries Numo first, falls back to GSL only when it is installed,
+  and finally to pure Ruby, so classifier-reborn also runs without GSL.
 
-- **Breaking:** `LSI#highest_relative_content`, `String#summary`, and
-  `String#paragraph_summary` now raise `ArgumentError` for a negative count.
-  Before, a negative count dropped items from the end of the result. Pass 0 or
-  more.
+## 3.3.0 - 2026-12-26
+
+- `TFIDF` n-grams now honor `min_word_length`. Before, words in bigrams and
+  longer n-grams were always filtered at 3 characters, so
+  `TFIDF.new(ngram_range: [1, 2], min_word_length: 6)` still indexed
+  `:quick_brown`, and `min_word_length: 2` dropped 2-character words. Refit
+  saved `TFIDF` models that use n-grams and a `min_word_length` other than 3.
+  Without a refit, `transform` can miss terms or return `{}`.
+- `Bayes#classify` and `#classifications` can use a cached native scoring
+  table for repeated classification. To turn it on, add the optional
+  `packed_arena` gem to your Gemfile with `bundle add packed_arena`. Without
+  the gem, Bayes uses the Ruby scorer as before. Scores, labels, and saved
+  model formats are the same in both cases. For an independent read-only
+  snapshot, use `Bayes#packed_inference`, which needs the gem. See the packed
+  inference guide for the platforms and the memory use.
 - `Classifier::TFIDF#save` and `#save_to_file` now serialize snapshots and
   writes the way `Bayes`, `LSI`, `LogisticRegression`, and `KNN` already did:
   the JSON snapshot is built under the classifier lock and saves take a save
@@ -21,15 +29,13 @@
   saved and silently lost on the next `#reload`, and an older snapshot can no
   longer overwrite a newer one. `#dirty?` now also returns `true` while a save
   is in flight, and `#reload` refuses during that window.
-- `TFIDF` n-grams now honor `min_word_length`. Before, words in bigrams and
-  longer n-grams were always filtered at 3 characters, so
-  `TFIDF.new(ngram_range: [1, 2], min_word_length: 6)` still indexed
-  `:quick_brown`, and `min_word_length: 2` dropped 2-character words. Refit
-  saved `TFIDF` models that use n-grams and a `min_word_length` other than 3.
-  Without a refit, `transform` can miss terms or return `{}`.
 - `LSI#highest_relative_content(0)` now returns `[]`, and `String#summary(0)`
   and `String#paragraph_summary(0)` now return `""`. Before, a count of 0
   returned every indexed item, sentence, or paragraph.
+- `LSI#highest_relative_content`, `String#summary`, and
+  `String#paragraph_summary` now raise `ArgumentError` for a negative count.
+  Before, a negative count dropped items from the end of the result. Pass 0 or
+  more.
 - `TFIDF` models saved with `Marshal` before the `min_word_length` option
   existed now load with `Classifier.config.min_word_length`. Before,
   `transform` raised `ArgumentError` on these models.
@@ -37,9 +43,11 @@
   data is written to a temp file in the same directory and renamed into
   place, so a process crash mid-write or a concurrent reader can no longer
   observe a half-written model file, and a failed write leaves the previous
-  file intact instead of truncating it. Existing file permissions are
-  preserved. A symlinked target path is replaced by a regular file, since
-  the rename replaces the target itself instead of following the link.
+  file intact instead of truncating it. The permissions, owner, and group of
+  an existing file are preserved, and a symlinked path still updates the file
+  that the link points to. Where a temp file or a rename is not possible, such
+  as in a read-only directory or for a single-file bind mount, the file is
+  written in place as before.
 - `Evaluation.cross_validate` now raises `ArgumentError` when examples include a
   nil gold label. Before, nil-labeled rows were accepted, and a model that
   abstained (returned `nil`) was counted correct on those rows, inflating
@@ -68,10 +76,6 @@
   Rails `classifier:install` generator, and the `keywords` command. The Ruby
   quickstart examples are executed by the documentation tests, so CI catches
   drift between the skill and the library.
-- Fix the README FAQ "Do I need GSL for fast LSI?" so it no longer says
-  `classifier-reborn` uses GSL, which you install separately. Its LSI
-  backend tries Numo first, falls back to GSL only when it is installed,
-  and finally to pure Ruby, so classifier-reborn also runs without GSL.
 
 ## 3.2.1 - 2026-12-13
 

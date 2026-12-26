@@ -33,6 +33,7 @@ module Classifier
     # @rbs @storage: Storage::Base?
     # @rbs @min_word_length: Integer
     # @rbs @tokenizer: untyped
+    # @rbs @_mutex: Thread::Mutex?
 
     attr_reader :vocabulary, :idf, :num_documents, :min_df, :max_df
 
@@ -217,6 +218,27 @@ module Classifier
       self
     end
 
+    # Drops the locks, so Ractor.make_shareable accepts a fitted vectorizer. A
+    # frozen vectorizer cannot change, so reads need no lock.
+    # @rbs () -> self
+    def freeze
+      synchronize do
+        next self if frozen?
+
+        @save_lock = nil
+        @_mutex = nil
+        super()
+      end
+    end
+
+    # @rbs [T] () { () -> T } -> T
+    def synchronize(&)
+      mutex = @_mutex
+      return yield unless mutex
+
+      mutex.synchronize(&)
+    end
+
     # @rbs (?untyped) -> Hash[Symbol, untyped]
     def as_json(_options = nil)
       synchronize { as_json_unlocked }
@@ -378,6 +400,21 @@ module Classifier
         @num_documents = data['num_documents']
         @fitted = data['fitted']
       end
+    end
+
+    # @rbs (untyped, ?freeze: bool?) -> void
+    def initialize_clone(other, freeze: nil)
+      super
+      return unless freeze || (freeze.nil? && other.frozen?)
+
+      @_mutex = nil
+    end
+
+    # @rbs (untyped) -> void
+    def initialize_copy(_other)
+      super
+      mu_initialize
+      @save_lock = nil
     end
 
     # @rbs (String) -> Hash[Symbol, Integer]
