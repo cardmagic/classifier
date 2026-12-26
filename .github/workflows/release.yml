@@ -25,6 +25,9 @@ jobs:
         ruby-version: '4.0'
         bundler-cache: true
 
+    - name: Check the tag and extract the release notes
+      run: ruby script/release_notes.rb "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release_notes.md"
+
     - name: Build gem
       run: gem build classifier.gemspec
 
@@ -38,4 +41,4 @@ jobs:
       uses: softprops/action-gh-release@v3
       with:
         files: classifier-*.gem
-        generate_release_notes: true
+        body_path: ${{ runner.temp }}/release_notes.md
