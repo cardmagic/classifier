@@ -374,7 +374,7 @@ module Classifier
         avg_density = {}
         @items.each_key { |x| avg_density[x] = proximity_array_for_content_unlocked(x).sum { |pair| pair[1] } }
 
-        avg_density.keys.sort_by { |x| avg_density[x] }.reverse.first(max_chunks)
+        stable_sort_by(avg_density.keys) { |x| avg_density[x] }.reverse.first(max_chunks)
       end
     end
 
@@ -463,7 +463,7 @@ module Classifier
       synchronize do
         votes = vote_unlocked(doc, cutoff, &block)
 
-        ranking = votes.keys.sort_by { |x| votes[x] }
+        ranking = stable_sort_by(votes.keys) { |x| votes[x] }
         ranking[-1]
       end
     end
@@ -495,7 +495,7 @@ module Classifier
         votes_sum = votes.values.sum
         return [nil, nil] if votes_sum.zero?
 
-        ranking = votes.keys.sort_by { |x| votes[x] }
+        ranking = stable_sort_by(votes.keys) { |x| votes[x] }
         winner = ranking[-1]
         vote_share = votes[winner] / votes_sum.to_f
         [winner, vote_share]
@@ -511,7 +511,7 @@ module Classifier
         raise 'Requested stem ranking on non-indexed content!' unless @items[doc]
 
         arr = term_weights(@items[doc])
-        top_indices = arr.each_index.sort_by { |index| -arr[index] }.first(count)
+        top_indices = stable_sort_by(arr.each_index) { |index| -arr[index] }.first(count)
         top_indices.collect { |index| @word_list.word_for_index(index) }
       end
     end
@@ -910,7 +910,7 @@ module Classifier
                 end
           [item, val]
         end
-      result.sort_by { |x| x[1] }.reverse
+      stable_sort_by(result) { |x| x[1] }.reverse
     end
 
     # Unlocked version of proximity_norms_for_content for internal use
@@ -928,7 +928,7 @@ module Classifier
                 end
           [item, val]
         end
-      result.sort_by { |x| x[1] }.reverse
+      stable_sort_by(result) { |x| x[1] }.reverse
     end
 
     # Unlocked version of vote for internal use
@@ -964,9 +964,17 @@ module Classifier
       scored = @items.map do |item, node|
         [item, dot_product(query.search_norm, node.search_norm), dot_product(query.search_vector, node.search_vector)]
       end
-      scored.sort_by { |_, cosine, raw| [-cosine.round(9), -raw] }
-            .first([window, @vote_neighbors].min)
-            .map { |item, cosine, _| [item, cosine] }
+      stable_sort_by(scored) { |_, cosine, raw| [-cosine.round(9), -raw] }
+        .first([window, @vote_neighbors].min)
+        .map { |item, cosine, _| [item, cosine] }
+    end
+
+    # Sorts like sort_by, but keeps the order of elements with equal keys.
+    # sort_by does not promise that, and its order for them differs by platform.
+    # @rbs [T] (Enumerable[T]) { (T) -> untyped } -> Array[T]
+    def stable_sort_by(elements, &)
+      groups = elements.group_by(&)
+      groups.keys.sort.flat_map { |key| groups[key] }
     end
 
     # @rbs (untyped, untyped) -> Float

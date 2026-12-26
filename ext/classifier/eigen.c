@@ -249,6 +249,7 @@ static void tridiagonalize(double *v, size_t n, double *d, double *e)
     }
 
     for (size_t i = 0; i < n - 1; i++) {
+        rb_thread_check_ints();
         V_AT(v, n, n - 1, i) = V_AT(v, n, i, i);
         V_AT(v, n, i, i) = 1.0;
         double h = d[i + 1];

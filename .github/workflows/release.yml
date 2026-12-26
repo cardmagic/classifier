@@ -25,17 +25,20 @@ jobs:
         ruby-version: '4.0'
         bundler-cache: true
 
+    - name: Check the tag and extract the release notes
+      run: ruby script/release_notes.rb "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release_notes.md"
+
     - name: Build gem
       run: gem build classifier.gemspec
 
     - name: Configure RubyGems credentials
-      uses: rubygems/configure-rubygems-credentials@main
+      uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f
 
     - name: Push to RubyGems
       run: gem push classifier-*.gem
 
     - name: Create GitHub Release
-      uses: softprops/action-gh-release@v3
+      uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5
       with:
         files: classifier-*.gem
-        generate_release_notes: true
+        body_path: ${{ runner.temp }}/release_notes.md

@@ -8,6 +8,7 @@ if ENV['COVERAGE']
 else
   # Optimization flags for performance
   $CFLAGS << ' -O3 -ffast-math -Wall'
+  $CFLAGS << ' -ffp-contract=on' if have_macro('__clang__')
 end
 
 # Create the Makefile

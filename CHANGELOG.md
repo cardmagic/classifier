@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- `Timeout.timeout` and Ctrl-C now stop `Classifier::Linalg::Matrix#symmetric_eigen`
+  sooner on large matrices. Before, one phase of the computation did not check
+  for interrupts. That phase takes about a fifth of the total time, and other
+  Ruby threads also waited until it finished.
+- `LSI` results with equal scores now have the same order on every platform.
+  Before, the order depended on the sort function of the operating system, so
+  `classify`, `vote`, `search`, and `find_related` could give different results
+  on macOS and Linux, for example for a text without known words.
+- The native extension now trains `LogisticRegression` models with the same
+  weights as pure Ruby on Apple Silicon. Before, the compiler combined some
+  operations, and the last digits of the weights were different.
 - Fix the README FAQ "Do I need GSL for fast LSI?" so it no longer says
   `classifier-reborn` uses GSL, which you install separately. Its LSI
   backend tries Numo first, falls back to GSL only when it is installed,

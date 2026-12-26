@@ -3,10 +3,17 @@ require_relative '../fixtures/default_tokenizer/generate'
 
 # Proves the default tokenization path is unchanged. The fixtures were made
 # from master cf422d7 (before Classifier::Tokenizer) and the published 2.7.2
-# gem; see test/fixtures/default_tokenizer/generate.rb. Scores are compared
-# with assert_equal, never a delta.
+# gem; see test/fixtures/default_tokenizer/generate.rb. On x86-64 Linux, where
+# the fixtures were made, scores are compared with assert_equal. Math libraries
+# and compilers of other platforms round the last digits differently, so there
+# the scores must agree to 12 decimal places. That noise also picks the order of
+# LSI results with equal scores, so an item may be replaced by one with the same score.
+# Votes and neighbors below that limit are ignored, and so are the KNN results
+# that such neighbors decide.
 class DefaultFixturesTest < Minitest::Test
   F = DefaultTokenizerFixtures
+  REFERENCE_PLATFORM = RUBY_PLATFORM.match?(/\Ax86_64-linux(-gnu)?\z/)
+  TOLERANCE = 1e-12
 
   def fixture(name)
     JSON.parse(File.read(File.join(F::DIR, name)))
@@ -31,6 +38,56 @@ class DefaultFixturesTest < Minitest::Test
     }
   end
 
+  def assert_same_scores(expected, actual)
+    return assert_equal(expected, actual) if REFERENCE_PLATFORM
+
+    lsi = F.lsi
+    ties = F::QUERIES.map do |query|
+      { array: tied_items(lsi.proximity_array_for_content(query)), norms: tied_items(lsi.proximity_norms_for_content(query)) }
+    end
+
+    assert_close without_noise(expected, ties), without_noise(actual, ties)
+  end
+
+  def tied_items(scores)
+    scores.to_h do |item, score|
+      [item, scores.select { |_, other| (other - score).abs <= TOLERANCE }.map(&:first).sort]
+    end
+  end
+
+  def without_noise(scores, ties)
+    lsi = scores['lsi'].zip(ties).map do |result, tied|
+      result.merge('vote' => result['vote'].select { |_, weight| weight.abs > TOLERANCE },
+                   'search' => result['search'].map { |item| tied[:norms].fetch(item) },
+                   'find_related' => result['find_related'].map { |item| tied[:array].fetch(item) })
+    end
+    knn = scores['knn'].zip(ties).map do |result, tied|
+      related, noise = result['neighbors'].partition { |_, _, score| score > TOLERANCE }
+      neighbors = related.map { |item, category, score| [tied[:array].fetch(item), category, score] }
+      noise.empty? ? result.merge('neighbors' => neighbors) : { 'neighbors' => neighbors }
+    end
+    scores.merge('lsi' => lsi, 'knn' => knn)
+  end
+
+  def assert_close(expected, actual, path = 'fixture')
+    case expected
+    when nil
+
+      assert_nil actual, path
+    when Float
+
+      assert_in_delta expected, actual, TOLERANCE, path
+    when Hash
+      assert_equal expected.keys, actual.keys, path
+      expected.each { |key, value| assert_close(value, actual[key], "#{path}.#{key}") }
+    when Array
+      assert_equal expected.size, actual.size, path
+      expected.each_with_index { |value, index| assert_close(value, actual[index], "#{path}[#{index}]") }
+    else
+      assert_equal expected, actual, path
+    end
+  end
+
   def test_string_tokenizers_match_cf422d7
     assert_equal fixture('tokens.json'), normalize(F.tokens)
   end
@@ -47,16 +104,23 @@ class DefaultFixturesTest < Minitest::Test
   end
 
   def test_scores_match_cf422d7
-    assert_equal backend_fixture('scores'), normalize(F.scores(default_models))
+    assert_same_scores backend_fixture('scores'), normalize(F.scores(default_models))
   end
 
   def test_models_saved_by_2_7_2_score_as_cf422d7
-    assert_equal backend_fixture('legacy-scores'), normalize(F.legacy_scores)
+    expected = backend_fixture('legacy-scores')
+    actual = normalize(F.legacy_scores)
+
+    assert_equal expected.keys, actual.keys
+    expected.each { |format, scores| assert_same_scores scores, actual[format] }
   end
 
   def test_to_json_without_tokenizer_matches_cf422d7
     default_models.each do |name, model|
-      assert_equal File.read(File.join(F::DIR, "to_json-#{name}-#{F.backend}.json")), model.to_json, name
+      expected = File.read(File.join(F::DIR, "to_json-#{name}-#{F.backend}.json"))
+      next assert_equal(expected, model.to_json, name) if REFERENCE_PLATFORM
+
+      assert_close JSON.parse(expected), JSON.parse(model.to_json), name.to_s
     end
   end
 
@@ -66,7 +130,7 @@ class DefaultFixturesTest < Minitest::Test
       { tokenizer: Classifier::Tokenizer::Default.new(symbols: symbols) }
     end
 
-    assert_equal backend_fixture('scores'), normalize(F.scores(default_models(**tokenizers)))
+    assert_equal normalize(F.scores(default_models)), normalize(F.scores(default_models(**tokenizers)))
   end
 
   def test_packed_arena_is_not_a_runtime_dependency
