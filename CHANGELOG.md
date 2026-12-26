@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `TFIDF` n-grams now honor `min_word_length`. Before, words in bigrams and
+  longer n-grams were always filtered at 3 characters, so
+  `TFIDF.new(ngram_range: [1, 2], min_word_length: 6)` still indexed
+  `:quick_brown`, and `min_word_length: 2` dropped 2-character words. Refit
+  saved `TFIDF` models that use n-grams and a `min_word_length` other than 3.
+  Without a refit, `transform` can miss terms or return `{}`.
 - `Bayes#classify` and `#classifications` automatically use a cached native
   scoring table from the new `packed_arena` runtime dependency. Training and
   model reload invalidate the cache. Repeated classification populates it
@@ -10,10 +16,6 @@
   read-only snapshot, use `Bayes#packed_inference`. See the packed inference
   guide for compatibility fallbacks and memory tradeoffs.
 
-- **Breaking:** `LSI#highest_relative_content`, `String#summary`, and
-  `String#paragraph_summary` now raise `ArgumentError` for a negative count.
-  Before, a negative count dropped items from the end of the result. Pass 0 or
-  more.
 - `Classifier::TFIDF#save` and `#save_to_file` now serialize snapshots and
   writes the way `Bayes`, `LSI`, `LogisticRegression`, and `KNN` already did:
   the JSON snapshot is built under the classifier lock and saves take a save
@@ -21,15 +23,13 @@
   saved and silently lost on the next `#reload`, and an older snapshot can no
   longer overwrite a newer one. `#dirty?` now also returns `true` while a save
   is in flight, and `#reload` refuses during that window.
-- `TFIDF` n-grams now honor `min_word_length`. Before, words in bigrams and
-  longer n-grams were always filtered at 3 characters, so
-  `TFIDF.new(ngram_range: [1, 2], min_word_length: 6)` still indexed
-  `:quick_brown`, and `min_word_length: 2` dropped 2-character words. Refit
-  saved `TFIDF` models that use n-grams and a `min_word_length` other than 3.
-  Without a refit, `transform` can miss terms or return `{}`.
 - `LSI#highest_relative_content(0)` now returns `[]`, and `String#summary(0)`
   and `String#paragraph_summary(0)` now return `""`. Before, a count of 0
   returned every indexed item, sentence, or paragraph.
+- `LSI#highest_relative_content`, `String#summary`, and
+  `String#paragraph_summary` now raise `ArgumentError` for a negative count.
+  Before, a negative count dropped items from the end of the result. Pass 0 or
+  more.
 - `TFIDF` models saved with `Marshal` before the `min_word_length` option
   existed now load with `Classifier.config.min_word_length`. Before,
   `transform` raised `ArgumentError` on these models.
