@@ -7,12 +7,12 @@ require_relative '../fixtures/default_tokenizer/generate'
 # the fixtures were made, scores are compared with assert_equal. Math libraries
 # and compilers of other platforms round the last digits differently, so there
 # the scores must agree to 12 decimal places. That noise also picks the order of
-# LSI results with equal scores, so ranked items are compared by their score.
+# LSI results with equal scores, so an item may be replaced by one with the same score.
 # Votes and neighbors below that limit are ignored, and so are the KNN results
 # that such neighbors decide.
 class DefaultFixturesTest < Minitest::Test
   F = DefaultTokenizerFixtures
-  REFERENCE_PLATFORM = RUBY_PLATFORM.match?(/x86_64-linux/)
+  REFERENCE_PLATFORM = RUBY_PLATFORM.match?(/\Ax86_64-linux(-gnu)?\z/)
   TOLERANCE = 1e-12
 
   def fixture(name)
@@ -42,20 +42,28 @@ class DefaultFixturesTest < Minitest::Test
     return assert_equal(expected, actual) if REFERENCE_PLATFORM
 
     lsi = F.lsi
-    similarities = F::QUERIES.map { |query| lsi.proximity_array_for_content(query).to_h }
+    ties = F::QUERIES.map do |query|
+      { array: tied_items(lsi.proximity_array_for_content(query)), norms: tied_items(lsi.proximity_norms_for_content(query)) }
+    end
 
-    assert_close without_noise(expected, similarities), without_noise(actual, similarities)
+    assert_close without_noise(expected, ties), without_noise(actual, ties)
   end
 
-  def without_noise(scores, similarities)
-    lsi = scores['lsi'].zip(similarities).map do |result, similarity|
-      result.merge('vote' => result['vote'].select { |_, weight| weight > TOLERANCE },
-                   'search' => result['search'].map { |item| similarity.fetch(item) },
-                   'find_related' => result['find_related'].map { |item| similarity.fetch(item) })
+  def tied_items(scores)
+    scores.to_h do |item, score|
+      [item, scores.select { |_, other| (other - score).abs <= TOLERANCE }.map(&:first).sort]
     end
-    knn = scores['knn'].zip(similarities).map do |result, similarity|
+  end
+
+  def without_noise(scores, ties)
+    lsi = scores['lsi'].zip(ties).map do |result, tied|
+      result.merge('vote' => result['vote'].select { |_, weight| weight.abs > TOLERANCE },
+                   'search' => result['search'].map { |item| tied[:norms].fetch(item) },
+                   'find_related' => result['find_related'].map { |item| tied[:array].fetch(item) })
+    end
+    knn = scores['knn'].zip(ties).map do |result, tied|
       related, noise = result['neighbors'].partition { |_, _, score| score > TOLERANCE }
-      neighbors = related.map { |item, category, score| [similarity.fetch(item), category, score] }
+      neighbors = related.map { |item, category, score| [tied[:array].fetch(item), category, score] }
       noise.empty? ? result.merge('neighbors' => neighbors) : { 'neighbors' => neighbors }
     end
     scores.merge('lsi' => lsi, 'knn' => knn)
@@ -122,7 +130,7 @@ class DefaultFixturesTest < Minitest::Test
       { tokenizer: Classifier::Tokenizer::Default.new(symbols: symbols) }
     end
 
-    assert_same_scores backend_fixture('scores'), normalize(F.scores(default_models(**tokenizers)))
+    assert_equal normalize(F.scores(default_models)), normalize(F.scores(default_models(**tokenizers)))
   end
 
   def test_packed_arena_is_not_a_runtime_dependency
