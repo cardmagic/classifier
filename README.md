@@ -172,6 +172,12 @@ classifier.classify("Cheap pills!")  # => "Spam"
 ```
 [Bayesian Guide →](https://rubyclassifier.com/docs/guides/bayes/basics)
 
+Bayes automatically accelerates repeated inference using native numeric rows
+from `packed_arena`. Train, classify, save, and load with the same API; the
+scoring cache rebuilds automatically after training changes. See the
+[packed inference guide](docs/packed-inference.md).
+
+
 ### Logistic Regression
 
 ```ruby

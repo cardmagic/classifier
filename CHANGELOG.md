@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `Bayes#classify` and `#classifications` automatically use a cached native
+  scoring table from the new `packed_arena` runtime dependency. Training and
+  model reload invalidate the cache. Repeated classification populates it
+  on demand; single-use classification keeps the Ruby path.
+  Scores, labels and saved model formats are unchanged. For an independent
+  read-only snapshot, use `Bayes#packed_inference`. See the packed inference
+  guide for compatibility fallbacks and memory tradeoffs.
+
 - **Breaking:** `LSI#highest_relative_content`, `String#summary`, and
   `String#paragraph_summary` now raise `ArgumentError` for a negative count.
   Before, a negative count dropped items from the end of the result. Pass 0 or
