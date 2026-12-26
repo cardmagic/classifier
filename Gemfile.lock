@@ -4,7 +4,7 @@ PATH
     classifier (3.2.1)
       matrix
       mutex_m (~> 0.2)
-      packed_arena (>= 0.3.0, < 1.0)
+      packed_arena (~> 0.3.0)
       rake
 
 GEM

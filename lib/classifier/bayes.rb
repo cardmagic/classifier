@@ -24,6 +24,7 @@ module Classifier
     # @rbs @min_word_length: Integer
     # @rbs @tokenizer: untyped
     # @rbs @packed_cache: PackedCache
+    # @rbs @_mutex: Thread::Mutex
 
     attr_accessor :storage
 
@@ -665,9 +666,11 @@ module Classifier
     private_constant :PackedCache
 
     # @rbs (untyped) -> void
-    def initialize_copy(other)
+    def initialize_copy(_other)
       super
-      other.synchronize { @packed_cache.disable }
+      return @packed_cache.disable if @_mutex.owned?
+
+      synchronize { @packed_cache.disable }
     end
 
     # Built and read only under the Bayes mutex. Tokenization remains on the

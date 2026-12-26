@@ -8,7 +8,9 @@
   on demand; single-use classification keeps the Ruby path.
   Scores, labels and saved model formats are unchanged. For an independent
   read-only snapshot, use `Bayes#packed_inference`. See the packed inference
-  guide for compatibility fallbacks and memory tradeoffs.
+  guide for compatibility fallbacks and memory tradeoffs. RubyGems compiles
+  `packed_arena` on platforms without a prebuilt gem, such as Alpine and
+  Windows, and that needs a Rust toolchain.
 
 - **Breaking:** `LSI#highest_relative_content`, `String#summary`, and
   `String#paragraph_summary` now raise `ArgumentError` for a negative count.

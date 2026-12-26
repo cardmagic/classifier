@@ -456,6 +456,26 @@ class TFIDFTest < Minitest::Test
     end
   end
 
+  def test_fitted_vectorizer_can_be_made_shareable
+    tfidf = Classifier::TFIDF.new.fit(@corpus)
+    expected = tfidf.transform('Dogs are great')
+    json = tfidf.to_json
+
+    Ractor.make_shareable(tfidf)
+
+    assert Ractor.shareable?(tfidf)
+    assert_equal expected, tfidf.transform('Dogs are great')
+    assert_equal json, tfidf.to_json
+  end
+
+  def test_copy_of_a_frozen_vectorizer_can_be_fitted
+    copy = Classifier::TFIDF.new.fit(@corpus).freeze.dup
+
+    copy.fit(['birds sing high'])
+
+    assert_includes copy.vocabulary.keys, :bird
+  end
+
   def test_marshal_load_without_min_word_length_uses_config_default
     tfidf = Classifier::TFIDF.new(min_word_length: 1)
     tfidf.fit(short_word_tfidf_corpus)
