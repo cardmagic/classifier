@@ -15,9 +15,9 @@ class ReleaseNotesTest < Minitest::Test
 
     - Second release.
 
-      ```ruby
-      ## a comment in an example
-      ```
+    ```ruby
+    ## a comment in an example
+    ```
 
     ## 1.1.0 - 2026-01-01
 
@@ -28,7 +28,7 @@ class ReleaseNotesTest < Minitest::Test
     output, error, status = release_notes('v1.10.0')
 
     assert_predicate status, :success?, error
-    assert_equal "- Second release.\n\n  ```ruby\n  ## a comment in an example\n  ```\n", output
+    assert_equal "- Second release.\n\n```ruby\n## a comment in an example\n```\n", output
   end
 
   def test_prints_the_last_section
@@ -52,6 +52,12 @@ class ReleaseNotesTest < Minitest::Test
 
   def test_rejects_an_empty_changelog_section
     changelog = CHANGELOG.sub("- First release.\n", '')
+
+    assert_rejected 'CHANGELOG.md', release_notes('v1.1.0', version: '1.1.0', changelog: changelog)
+  end
+
+  def test_rejects_a_changelog_section_without_a_date
+    changelog = CHANGELOG.sub('2026-01-01', 'YYYY-MM-DD')
 
     assert_rejected 'CHANGELOG.md', release_notes('v1.1.0', version: '1.1.0', changelog: changelog)
   end

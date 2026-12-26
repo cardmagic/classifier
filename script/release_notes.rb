@@ -8,8 +8,8 @@ abort "lib/classifier/version.rb has #{code_version.inspect}, but the tag is #{t
 locked_version = File.read('Gemfile.lock', encoding: 'UTF-8')[/^    classifier \(([^)]+)\)$/, 1]
 abort "Gemfile.lock has #{locked_version.inspect}, but the tag is #{tag}" unless locked_version == version
 
-sections = File.read('CHANGELOG.md', encoding: 'UTF-8').split(/^(?=## )/)
-section = sections.find { |text| text.start_with?("## #{version} - ") }
+sections = File.read('CHANGELOG.md', encoding: 'UTF-8').split(/^(?=## (?:Unreleased|\d+\.\d+))/)
+section = sections.find { |text| text.match?(/\A## #{Regexp.escape(version)} - \d{4}-\d{2}-\d{2}$/) }
 notes = section.to_s.lines.drop(1).join.strip
 abort "CHANGELOG.md has no entries for #{version}" if notes.empty?
 
