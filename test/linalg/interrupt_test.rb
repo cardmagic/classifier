@@ -28,6 +28,8 @@ class LinalgInterruptTest < Minitest::Test
   # computation take about the same time), while a correct build returns near
   # the (fixed) timeout plus watcher latency regardless of runner speed.
   INTERRUPT_BOUND_FRACTION = 0.5
+  LONGEST_BLOCK_FRACTION = 0.1
+  LONGEST_BLOCK_FLOOR_SECONDS = 0.2
   MEMORY_SVD_CALLS = 25
   MEMORY_SVD_TIMEOUT_SECONDS = 0.01
   MEMORY_GROWTH_LIMIT_KILOBYTES = 50 * 1024
@@ -42,6 +44,33 @@ class LinalgInterruptTest < Minitest::Test
     assert_interrupted_before_completion(EIGEN_TIMEOUT_SECONDS) do
       matrix.symmetric_eigen
     end
+  end
+
+  def test_symmetric_eigen_lets_other_threads_run_in_every_phase
+    matrix = symmetric_matrix(2000, 99)
+    GC.start
+    ready = Queue.new
+    finished = false
+    longest_block = 0.0
+
+    watcher = Thread.new do
+      last = process_seconds
+      ready << true
+      until finished
+        sleep 0.001
+        now = process_seconds
+        longest_block = [longest_block, now - last].max
+        last = now
+      end
+    end
+    ready.pop
+    started = process_seconds
+    matrix.symmetric_eigen
+    full_seconds = process_seconds - started
+    finished = true
+    watcher.join
+
+    assert_operator longest_block, :<, [full_seconds * LONGEST_BLOCK_FRACTION, LONGEST_BLOCK_FLOOR_SECONDS].max
   end
 
   def test_timeout_interrupts_svd
@@ -114,6 +143,10 @@ class LinalgInterruptTest < Minitest::Test
   end
 
   private
+
+  def process_seconds
+    Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
+  end
 
   # Asserts the yielded computation raises Timeout::Error and returns in well
   # under the time it takes to run to completion on this machine. The bound
