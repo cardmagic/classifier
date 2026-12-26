@@ -5,6 +5,7 @@
 # License::   LGPL
 
 require 'json'
+require 'mutex_m'
 
 module Classifier
   # TF-IDF vectorizer: transforms text to weighted feature vectors.
@@ -16,6 +17,8 @@ module Classifier
   #   tfidf.transform("Dogs are loyal")  # => {:dog=>0.7071..., :loyal=>0.7071...}
   #
   class TFIDF # rubocop:disable Metrics/ClassLength
+    include Mutex_m
+    include LockedSave
     include Streaming
 
     # @rbs @min_df: Integer | Float
@@ -53,6 +56,7 @@ module Classifier
     #       ?tokenizer: untyped) -> void
     def initialize(min_df: 1, max_df: 1.0, ngram_range: [1, 1], sublinear_tf: false, # rubocop:disable Metrics/ParameterLists
                    min_word_length: Classifier.config.min_word_length, tokenizer: nil)
+      super()
       validate_df!(min_df, 'min_df')
       validate_df!(max_df, 'max_df')
       validate_ngram_range!(ngram_range)
@@ -80,7 +84,7 @@ module Classifier
       raise ArgumentError, 'documents must be an array' unless documents.is_a?(Array)
       raise ArgumentError, 'documents cannot be empty' if documents.empty?
 
-      @num_documents = documents.size
+      num_documents = documents.size
       document_frequencies = Hash.new(0)
 
       documents.each do |doc|
@@ -88,22 +92,28 @@ module Classifier
         terms.each_key { |term| document_frequencies[term] += 1 }
       end
 
-      @vocabulary = {}
-      @idf = {}
+      vocabulary = {} #: Hash[Symbol, Integer]
+      idf = {} #: Hash[Symbol, Float]
       vocab_index = 0
 
       document_frequencies.each do |term, df|
-        next unless within_df_bounds?(df, @num_documents)
+        next unless within_df_bounds?(df, num_documents)
 
-        @vocabulary[term] = vocab_index
+        vocabulary[term] = vocab_index
         vocab_index += 1
 
         # IDF: log((N + 1) / (df + 1)) + 1
-        @idf[term] = Math.log((@num_documents + 1).to_f / (df + 1)) + 1
+        idf[term] = Math.log((num_documents + 1).to_f / (df + 1)) + 1
       end
 
-      @fitted = true
-      @dirty = true
+      synchronize do
+        @num_documents = num_documents
+        @vocabulary = vocabulary
+        @idf = idf
+        @fitted = true
+        @dirty = true
+      end
+
       self
     end
 
@@ -146,7 +156,7 @@ module Classifier
     # Returns true if there are unsaved changes.
     # @rbs () -> bool
     def dirty?
-      @dirty
+      @dirty || saving?
     end
 
     # Saves the vectorizer to the configured storage.
@@ -154,16 +164,13 @@ module Classifier
     def save
       raise ArgumentError, 'No storage configured' unless storage
 
-      storage.write(to_json)
-      @dirty = false
+      write_snapshot { |json| storage.write(json) }
     end
 
     # Saves the vectorizer state to a file.
     # @rbs (String) -> Integer
     def save_to_file(path)
-      result = File.write(path, to_json)
-      @dirty = false
-      result
+      write_snapshot { |json| File.write(path, json) }
     end
 
     # Loads a vectorizer from the configured storage.
@@ -187,7 +194,7 @@ module Classifier
     # @rbs () -> self
     def reload
       raise ArgumentError, 'No storage configured' unless storage
-      raise UnsavedChangesError, 'Unsaved changes would be lost. Call save first or use reload!' if @dirty
+      raise UnsavedChangesError, 'Unsaved changes would be lost. Call save first or use reload!' if dirty?
 
       data = storage.read
       raise StorageError, 'No saved state found' unless data
@@ -212,21 +219,7 @@ module Classifier
 
     # @rbs (?untyped) -> Hash[Symbol, untyped]
     def as_json(_options = nil)
-      data = {
-        version: 1,
-        type: 'tfidf',
-        min_df: @min_df,
-        max_df: @max_df,
-        ngram_range: @ngram_range,
-        sublinear_tf: @sublinear_tf,
-        vocabulary: @vocabulary,
-        idf: @idf,
-        num_documents: @num_documents,
-        fitted: @fitted,
-        min_word_length: @min_word_length
-      } #: Hash[Symbol, untyped]
-      data[:tokenizer] = Tokenizer.dump(@tokenizer) if @tokenizer
-      data
+      synchronize { as_json_unlocked }
     end
 
     # @rbs (?untyped) -> String
@@ -269,6 +262,7 @@ module Classifier
 
     # @rbs (Array[untyped]) -> void
     def marshal_load(data)
+      mu_initialize
       @min_df, @max_df, @ngram_range, @sublinear_tf, @vocabulary, @idf, @num_documents, @fitted,
         @min_word_length = data
       @min_word_length ||= Classifier.config.min_word_length
@@ -344,21 +338,46 @@ module Classifier
 
     private
 
+    # Builds the state hash without taking the lock. #as_json synchronizes
+    # before calling it; LockedSave#write_snapshot calls it while it already
+    # holds the lock.
+    # @rbs () -> untyped
+    def as_json_unlocked
+      data = {
+        version: 1,
+        type: 'tfidf',
+        min_df: @min_df,
+        max_df: @max_df,
+        ngram_range: @ngram_range,
+        sublinear_tf: @sublinear_tf,
+        vocabulary: @vocabulary,
+        idf: @idf,
+        num_documents: @num_documents,
+        fitted: @fitted,
+        min_word_length: @min_word_length
+      } #: Hash[Symbol, untyped]
+      data[:tokenizer] = Tokenizer.dump(@tokenizer) if @tokenizer
+      data
+    end
+
     # Restores vectorizer state from JSON string.
     # @rbs (String) -> void
     def restore_from_json(json)
       data = JSON.parse(json)
-      @tokenizer = Tokenizer.load(data['tokenizer'])
 
-      @min_df = data['min_df']
-      @max_df = data['max_df']
-      @ngram_range = data['ngram_range']
-      @sublinear_tf = data['sublinear_tf']
-      @min_word_length = data['min_word_length'] || Classifier.config.min_word_length
-      @vocabulary = self.class.send(:symbolize_keys, data['vocabulary'])
-      @idf = self.class.send(:symbolize_keys, data['idf'])
-      @num_documents = data['num_documents']
-      @fitted = data['fitted']
+      synchronize do
+        @tokenizer = Tokenizer.load(data['tokenizer'])
+
+        @min_df = data['min_df']
+        @max_df = data['max_df']
+        @ngram_range = data['ngram_range']
+        @sublinear_tf = data['sublinear_tf']
+        @min_word_length = data['min_word_length'] || Classifier.config.min_word_length
+        @vocabulary = self.class.send(:symbolize_keys, data['vocabulary'])
+        @idf = self.class.send(:symbolize_keys, data['idf'])
+        @num_documents = data['num_documents']
+        @fitted = data['fitted']
+      end
     end
 
     # @rbs (String) -> Hash[Symbol, Integer]

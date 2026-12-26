@@ -29,12 +29,14 @@ class SaveRaceTest < Minitest::Test
     bayes: -> { Classifier::Bayes.new('Spam', 'Ham') },
     logistic_regression: -> { Classifier::LogisticRegression.new('Spam', 'Ham') },
     lsi: -> { Classifier::LSI.new(auto_rebuild: false) },
-    knn: -> { Classifier::KNN.new }
+    knn: -> { Classifier::KNN.new },
+    tfidf: -> { Classifier::TFIDF.new }
   }.freeze
 
   def train(classifier, text)
     case classifier
     when Classifier::LSI, Classifier::KNN then classifier.add(spam: text)
+    when Classifier::TFIDF then classifier.fit([text])
     else classifier.train(spam: text)
     end
   end
