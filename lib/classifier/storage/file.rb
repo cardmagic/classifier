@@ -29,37 +29,20 @@ module Classifier
 
       # Writes `data` atomically: the payload goes to a temp file in the same
       # directory as the target, then a single rename replaces the target, so
-      # readers never observe a partially written file. If the write or the
-      # rename fails, the temp file is removed and any existing file at the
-      # target path is left intact.
+      # readers never observe a partially written file. If the write fails,
+      # any existing file at the target path is left intact. A symlinked path
+      # stays a link, and the file it points to is replaced.
+      #
+      # Where the directory does not allow a temp file or a rename (a read-only
+      # directory, a single-file bind mount), the target is written in place,
+      # which is not atomic.
       # @rbs (String) -> Integer
       def write(data)
-        dir = ::File.dirname(@path)
-        tmp_path = ::File.join(dir, ".#{::File.basename(@path)}.#{::Process.pid}.#{Thread.current.object_id}.tmp")
-
+        target = ::File.realdirpath(@path)
         begin
-          written = ::File.open(tmp_path, ::File::WRONLY | ::File::CREAT | ::File::EXCL) do |tmp|
-            bytes = tmp.write(data)
-            tmp.flush
-            bytes
-          end
-          # Preserve the existing file's permissions; if the target is absent
-          # (or vanishes before the stat), there is nothing to preserve.
-          begin
-            ::File.chmod(::File.stat(@path).mode & 0o777, tmp_path)
-          rescue Errno::ENOENT
-            nil # Target absent: nothing to preserve.
-          end
-          # The rename is atomic and replaces the target itself, so a
-          # symlinked target becomes a regular file.
-          ::File.rename(tmp_path, @path)
-          written
-        ensure
-          begin
-            ::File.unlink(tmp_path)
-          rescue Errno::ENOENT
-            nil # Already renamed into place, or never created.
-          end
+          replace_atomically(target, data)
+        rescue Errno::EACCES, Errno::EPERM, Errno::EROFS, Errno::EBUSY
+          ::File.write(target, data)
         end
       end
 
@@ -76,6 +59,36 @@ module Classifier
       # @rbs () -> bool
       def exists?
         ::File.exist?(@path)
+      end
+
+      private
+
+      # The temp file gets the target's mode when it is created, so a private
+      # model is never readable by others while it is written.
+      # @rbs (String, String) -> Integer
+      def replace_atomically(target, data)
+        mode = existing_mode(target)
+        tmp_path = ::File.join(::File.dirname(target), ".classifier.#{::Random.urandom(16).unpack1('H*')}.tmp")
+        leftover = nil #: String?
+        begin
+          written = ::File.open(tmp_path, ::File::WRONLY | ::File::CREAT | ::File::EXCL, mode || 0o666) do |tmp|
+            leftover = tmp_path
+            tmp.chmod(mode) if mode
+            tmp.write(data)
+          end
+          ::File.rename(tmp_path, target)
+          leftover = nil
+          written
+        ensure
+          ::File.unlink(leftover) if leftover
+        end
+      end
+
+      # @rbs (String) -> Integer?
+      def existing_mode(target)
+        ::File.stat(target).mode & 0o777
+      rescue Errno::ENOENT
+        nil
       end
     end
   end

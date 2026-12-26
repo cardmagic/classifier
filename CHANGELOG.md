@@ -38,8 +38,10 @@
   place, so a process crash mid-write or a concurrent reader can no longer
   observe a half-written model file, and a failed write leaves the previous
   file intact instead of truncating it. Existing file permissions are
-  preserved. A symlinked target path is replaced by a regular file, since
-  the rename replaces the target itself instead of following the link.
+  preserved, and a symlinked path still updates the file that the link points
+  to. Where the directory does not allow a temp file or a rename, such as a
+  read-only directory or a single-file bind mount, the file is written in
+  place as before.
 - `Evaluation.cross_validate` now raises `ArgumentError` when examples include a
   nil gold label. Before, nil-labeled rows were accepted, and a model that
   abstained (returned `nil`) was counted correct on those rows, inflating
