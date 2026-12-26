@@ -4,8 +4,8 @@
 
 - `Timeout.timeout` and Ctrl-C now stop `Classifier::Linalg::Matrix#symmetric_eigen`
   sooner on large matrices. Before, one phase of the computation did not check
-  for interrupts, so on a 2000 x 2000 matrix the call could continue for about
-  1 more second. Other Ruby threads also waited during that time.
+  for interrupts. That phase takes about a fifth of the total time, and other
+  Ruby threads also waited until it finished.
 
 ## 3.3.0 - 2026-12-26
 
