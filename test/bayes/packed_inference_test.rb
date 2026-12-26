@@ -21,8 +21,16 @@ class PackedInferenceUnavailableTest < Minitest::Test
   def test_missing_native_extension_falls_back_for_ordinary_classification
     script = <<~RUBY
       module WithoutPackedArena
+        class << self
+          attr_accessor :attempts
+        end
+        self.attempts = 0
+
         def require(path)
-          raise LoadError, 'not installed' if path == 'packed_arena'
+          if path == 'packed_arena'
+            WithoutPackedArena.attempts += 1
+            raise LoadError, 'not installed'
+          end
 
           super
         end
@@ -31,7 +39,15 @@ class PackedInferenceUnavailableTest < Minitest::Test
       require 'classifier'
       bayes = Classifier::Bayes.new(:spam, :ham)
       bayes.train(spam: 'spam message')
-      abort unless bayes.classify('spam message') == 'Spam'
+      abort 'first classification failed' unless bayes.classify('spam message') == 'Spam'
+      abort 'loaded native backend eagerly' unless WithoutPackedArena.attempts.zero?
+
+      abort 'fallback classification failed' unless bayes.classify('spam message') == 'Spam'
+      abort 'native load not attempted' unless WithoutPackedArena.attempts == 1
+      abort 'fallback not cached' unless bayes.instance_variable_get(:@packed_cache).scorer == false
+
+      abort 'cached fallback classification failed' unless bayes.classify('spam message') == 'Spam'
+      abort 'retried unavailable native backend' unless WithoutPackedArena.attempts == 1
       begin
         bayes.packed_inference
         abort 'unexpected packed backend'
