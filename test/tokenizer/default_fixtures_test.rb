@@ -77,5 +77,6 @@ class DefaultFixturesTest < Minitest::Test
 
     assert dependency.requirement.satisfied_by?(Gem::Version.new('0.3.0'))
     refute dependency.requirement.satisfied_by?(Gem::Version.new('0.2.0'))
+    refute dependency.requirement.satisfied_by?(Gem::Version.new('0.4.0'))
   end
 end

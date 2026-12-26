@@ -14,7 +14,9 @@
   on demand; single-use classification keeps the Ruby path.
   Scores, labels and saved model formats are unchanged. For an independent
   read-only snapshot, use `Bayes#packed_inference`. See the packed inference
-  guide for compatibility fallbacks and memory tradeoffs.
+  guide for compatibility fallbacks and memory tradeoffs. RubyGems compiles
+  `packed_arena` on platforms without a prebuilt gem, such as Alpine and
+  Windows, and that needs a Rust toolchain.
 
 - `Classifier::TFIDF#save` and `#save_to_file` now serialize snapshots and
   writes the way `Bayes`, `LSI`, `LogisticRegression`, and `KNN` already did:

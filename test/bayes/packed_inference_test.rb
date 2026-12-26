@@ -319,6 +319,19 @@ class PackedInferenceTest < Minitest::Test
     assert_nil cached_scorer(duplicate)
   end
 
+  def test_copy_inside_synchronize_does_not_deadlock
+    bayes = Classifier::Bayes.new(:spam, :ham)
+    bayes.train(spam: 'cheap prizes', ham: 'meeting tomorrow')
+    2.times { bayes.classify('cheap') }
+
+    refute_nil cached_scorer(bayes)
+    duplicate = bayes.synchronize { bayes.dup }
+
+    assert_nil cached_scorer(bayes)
+    assert_nil cached_scorer(duplicate)
+    assert_equal bayes.classifications('cheap'), duplicate.classifications('cheap')
+  end
+
   def test_serialization_rebuilds_cache_and_reload_invalidates
     bayes = train_model
 
