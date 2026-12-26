@@ -497,6 +497,18 @@ class TFIDFTest < Minitest::Test
     assert_predicate freezer.value, :frozen?
   end
 
+  def test_simultaneous_freezes_both_finish
+    tfidf = Classifier::TFIDF.new.fit(@corpus)
+    freezers = nil
+
+    tfidf.synchronize do
+      freezers = Array.new(2) { Thread.new { tfidf.freeze } }
+      Thread.pass until freezers.all?(&:stop?)
+    end
+
+    assert_equal [tfidf, tfidf], freezers.map(&:value)
+  end
+
   def test_copy_of_a_frozen_vectorizer_can_be_fitted
     copy = Classifier::TFIDF.new.fit(@corpus).freeze.dup
 

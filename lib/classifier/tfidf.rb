@@ -222,20 +222,21 @@ module Classifier
     # frozen vectorizer cannot change, so reads need no lock.
     # @rbs () -> self
     def freeze
-      return self if frozen?
+      synchronize do
+        next self if frozen?
 
-      mu_synchronize do
-        @_mutex = nil
         @save_lock = nil
+        @_mutex = nil
         super()
       end
     end
 
     # @rbs [T] () { () -> T } -> T
     def synchronize(&)
-      return yield if frozen?
+      mutex = @_mutex
+      return yield unless mutex
 
-      mu_synchronize(&)
+      mutex.synchronize(&)
     end
 
     # @rbs (?untyped) -> Hash[Symbol, untyped]
