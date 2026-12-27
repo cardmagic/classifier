@@ -36,6 +36,9 @@
   plain hyphens, for example `0.26-0.42 ms`, instead of en dashes.
 - The README shows one row of live project-health badges under the title:
   CI status, gem version, total downloads, license, and OpenSSF Scorecard.
+- The README opens with what the gem does, when to use it, and when not to
+  use it, followed by install steps and a complete one-file spam-filter
+  example you can save and run.
 - `SECURITY.md` explains how to report a vulnerability privately through
   GitHub and that security fixes are provided for the latest 3.x release
   line.
