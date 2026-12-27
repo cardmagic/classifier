@@ -6,7 +6,7 @@
 
 Text classification in Ruby. Five algorithms, native performance, streaming support.
 
-**Fast repeated Bayes inference.** With the optional `packed_arena` gem, a [reproducible comparison](docs/packed-inference.md#experimental-comparison) on seven public models found explicit snapshot scoring at 1.8–5.5× the Ruby baseline and the warmed default API at 0.99–1.82× baseline speed. All 18,256 compared scores and labels matched exactly. These are measured scoring results, not end-to-end guarantees; the comparison reports table storage separately from process RSS.
+**Fast repeated Bayes inference.** With the optional `packed_arena` gem, a [reproducible comparison](docs/packed-inference.md#experimental-comparison) on seven public models found explicit snapshot scoring at 1.8-5.5× the Ruby baseline and the warmed default API at 0.99-1.82× baseline speed. All 18,256 compared scores and labels matched exactly. These are measured scoring results, not end-to-end guarantees; the comparison reports table storage separately from process RSS.
 
 **[Reference](docs/)** · **[Documentation](https://rubyclassifier.com/docs)** · **[Tutorials](https://rubyclassifier.com/docs/tutorials)** · **[API Reference](https://rubydoc.info/gems/classifier)**
 

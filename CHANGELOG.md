@@ -23,6 +23,8 @@
   `classifier-reborn` uses GSL, which you install separately. Its LSI
   backend tries Numo first, falls back to GSL only when it is installed,
   and finally to pure Ruby, so classifier-reborn also runs without GSL.
+- The README and the packed-inference guide now write measured ranges with
+  plain hyphens, for example `0.26-0.42 ms`, instead of en dashes.
 
 ## 3.3.0 - 2026-12-26
 

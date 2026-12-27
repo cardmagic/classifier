@@ -96,7 +96,7 @@ locally compiled native stemmer:
 The table-size column compares retained count/log-likelihood tables and
 vocabulary indexes, not total process RSS; the default cache retains the
 original model counts plus only queried weights. In this benchmark after 606 text inputs, the automatic cache retained
-4,910–8,433 known terms per model and an additional 0.34–2.44 MiB of indexed
+4,910-8,433 known terms per model and an additional 0.34-2.44 MiB of indexed
 row/table storage (not process RSS). These timings measure warmed repeated
 inference. The eager approach was up to 1.94× slower for short CLI workloads;
 with demand-driven rows, the same one-, 100- and 1,000-line language-detection
@@ -104,7 +104,7 @@ runs were within roughly 4% of the original CLI. Small-model process-start
 timings were more variable (SMS one-input median 245 ms original, 317 ms
 candidate in the final three-run comparison); the native cache was not built
 on those one-input calls. Ten post-training calls per model matched original
-scores, with medians 0.26–0.42 ms for SMS and 8.56–9.73 ms for IMDb and
+scores, with medians 0.26-0.42 ms for SMS and 8.56-9.73 ms for IMDb and
 language detection in the final comparison. Results depend on
 Ruby, hardware, vocabulary and tokenization.
 
