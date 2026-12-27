@@ -23,6 +23,10 @@
   `classifier-reborn` uses GSL, which you install separately. Its LSI
   backend tries Numo first, falls back to GSL only when it is installed,
   and finally to pure Ruby, so classifier-reborn also runs without GSL.
+- Fix the README comparison table so the LSI Performance row no longer says
+  other forks' LSI is pure Ruby or requires GSL. `classifier-reborn` tries
+  Numo first, falls back to GSL only when it is installed, and finally to
+  pure Ruby.
 - The README and the packed-inference guide now write measured ranges with
   plain hyphens, for example `0.26-0.42 ms`, instead of en dashes.
 
