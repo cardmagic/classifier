@@ -5,6 +5,9 @@ on:
     tags:
       - 'v*'
 
+permissions:
+  contents: read
+
 jobs:
   ci:
     uses: ./.github/workflows/ruby.yml
@@ -17,10 +20,10 @@ jobs:
       id-token: write
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
     - name: Set up Ruby
-      uses: ruby/setup-ruby@v1
+      uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b  # v1.353.0
       with:
         ruby-version: '4.0'
         bundler-cache: true
@@ -32,13 +35,13 @@ jobs:
       run: gem build classifier.gemspec
 
     - name: Configure RubyGems credentials
-      uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f
+      uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f  # v2.2.0
 
     - name: Push to RubyGems
       run: gem push classifier-*.gem
 
     - name: Create GitHub Release
-      uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5
+      uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5  # v3.1.1
       with:
         files: classifier-*.gem
         body_path: ${{ runner.temp }}/release_notes.md

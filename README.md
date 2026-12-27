@@ -1,8 +1,10 @@
 # Classifier
 
-[![Gem Version](https://badge.fury.io/rb/classifier.svg)](https://badge.fury.io/rb/classifier)
-[![CI](https://github.com/cardmagic/classifier/actions/workflows/ruby.yml/badge.svg)](https://github.com/cardmagic/classifier/actions/workflows/ruby.yml)
-[![License: LGPL](https://img.shields.io/badge/License-LGPL_2.1-blue.svg)](https://opensource.org/licenses/LGPL-2.1)
+[![CI](https://github.com/cardmagic/classifier/actions/workflows/ruby.yml/badge.svg?branch=master)](https://github.com/cardmagic/classifier/actions/workflows/ruby.yml)
+[![Gem Version](https://img.shields.io/gem/v/classifier)](https://rubygems.org/gems/classifier)
+[![Downloads](https://img.shields.io/gem/dt/classifier)](https://rubygems.org/gems/classifier)
+[![License](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Frubygems.org%2Fapi%2Fv1%2Fgems%2Fclassifier.json&query=%24.licenses%5B0%5D&label=license)](LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/cardmagic/classifier/badge)](https://scorecard.dev/viewer/?uri=github.com/cardmagic/classifier)
 
 Text classification in Ruby. Five algorithms, native performance, streaming support.
 
