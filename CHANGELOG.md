@@ -13,6 +13,10 @@
 - The native extension now trains `LogisticRegression` models with the same
   weights as pure Ruby on Apple Silicon. Before, the compiler combined some
   operations, and the last digits of the weights were different.
+- Fix the README FAQ "Do I need GSL for fast LSI?" so it no longer says
+  `classifier-reborn` uses GSL, which you install separately. Its LSI
+  backend tries Numo first, falls back to GSL only when it is installed,
+  and finally to pure Ruby, so classifier-reborn also runs without GSL.
 
 ## 3.3.0 - 2026-12-26
 

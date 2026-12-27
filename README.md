@@ -404,7 +404,8 @@ development again since 2024.
 No. This gem bundles a C extension that needs no external library, and falls
 back to pure Ruby when the extension is unavailable. Check which backend is
 running with `Classifier::LSI.backend`, which returns `:native` or `:ruby`.
-`classifier-reborn` uses GSL, which you install separately.
+`classifier-reborn` tries Numo first, falls back to GSL only when it is
+installed, and finally to pure Ruby.
 </details>
 
 <details>
