@@ -44,7 +44,8 @@ for dir in \
 done
 
 if [ -n "$RUBY_LIB_FILE" ]; then
-  RUBY_LINK+=(-L"$(dirname "$RUBY_LIB_FILE")" -lruby -Wl,-rpath,'$ORIGIN')
+  # Ubuntu names the shared library libruby-X.Y.so, so link the file itself.
+  RUBY_LINK+=("$RUBY_LIB_FILE" -Wl,-rpath,'$ORIGIN')
 elif [ -f "$RUBY_LIB/libruby-static.a" ]; then
   RUBY_LINK+=("$RUBY_LIB/libruby-static.a" -lz -lrt -lgmp -ldl -lcrypt -lpthread)
 else
