@@ -24,7 +24,7 @@ Gem::Specification.new do |s|
   s.bindir = 'exe'
   s.executables = %w[classifier keywords]
   s.extensions = ['ext/classifier/extconf.rb', 'ext/classifier_stemmer/extconf.rb']
-  s.license = 'LGPL'
+  s.license = 'LGPL-2.1-only'
 
   s.add_dependency 'mutex_m', '~> 0.2'
   s.add_dependency 'rake'

@@ -34,6 +34,10 @@
 - `SECURITY.md` explains how to report a vulnerability privately through
   GitHub and that security fixes are provided for the latest 3.x release
   line.
+- The packaged gem now declares its license as the valid SPDX identifier
+  `LGPL-2.1-only` instead of the invalid `LGPL`. Before, every
+  `gem build classifier.gemspec` run printed a license-identifier warning,
+  and the metadata published to RubyGems carried the invalid identifier.
 
 ## 3.3.0 - 2026-12-26
 
