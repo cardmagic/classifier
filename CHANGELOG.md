@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The next tagged GitHub release will attach the built `.gem` and a matching
+  SLSA provenance file named `classifier-X.Y.Z.gem.intoto.jsonl`. You can
+  download both assets from the release and check the gem with
+  `gh attestation verify classifier-X.Y.Z.gem --repo cardmagic/classifier --bundle classifier-X.Y.Z.gem.intoto.jsonl`.
+  RubyGems publishing is unchanged.
 - `LogisticRegression#fit` no longer marks the model as saved. Before, `fit`
   cleared the dirty flag even though the fitted weights had never been written
   to storage, so `train`, `fit`, then `reload` could silently discard unsaved
