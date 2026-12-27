@@ -67,7 +67,10 @@ copy_libs() {
       */libc.so*|*/libm.so*|*/libdl.so*|*/libpthread.so*|*/librt.so*|*/ld-linux*.so*|*/libgcc_s.so*|*/libstdc++.so*)
         ;;
       *)
-        cp -L "$lib" "$OUT/"
+        dest="$OUT/$(basename "$lib")"
+        if [ "$lib" != "$dest" ] && [ ! -e "$dest" ]; then
+          cp -L "$lib" "$dest"
+        fi
         ;;
     esac
   done
