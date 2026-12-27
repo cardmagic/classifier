@@ -468,6 +468,36 @@ class LogisticRegressionTest < Minitest::Test
     end
   end
 
+  def test_fit_leaves_the_model_dirty_until_saved
+    @classifier.train_spam 'buy cheap pills now'
+    @classifier.train_ham 'meeting notes from the project'
+    @classifier.fit
+
+    assert_predicate @classifier, :dirty?, 'a model that fit trained but never saved was marked saved'
+
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'classifier.json')
+      @classifier.save_to_file(path)
+
+      refute_predicate @classifier, :dirty?
+    end
+  end
+
+  def test_reload_refuses_after_fit_with_unsaved_training
+    storage = Classifier::Storage::Memory.new
+    @classifier.storage = storage
+    @classifier.train_spam 'first spam document'
+    @classifier.train_ham 'first ham document'
+    @classifier.fit
+    @classifier.save
+
+    @classifier.train_spam 'second spam document'
+    @classifier.fit
+
+    assert_predicate @classifier, :dirty?
+    assert_raises(Classifier::UnsavedChangesError) { @classifier.reload }
+  end
+
   # Edge case tests
 
   def test_empty_string_training

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `LogisticRegression#fit` no longer marks the model as saved. Before, `fit`
+  cleared the dirty flag even though the fitted weights had never been written
+  to storage, so `train`, `fit`, then `reload` could silently discard unsaved
+  training. After `fit`, `dirty?` is true until you `save`, and `reload`
+  raises `UnsavedChangesError` until then, matching `TFIDF#fit` and the other
+  classifiers.
 - `Timeout.timeout` and Ctrl-C now stop `Classifier::Linalg::Matrix#symmetric_eigen`
   sooner on large matrices. Before, one phase of the computation did not check
   for interrupts. That phase takes about a fifth of the total time, and other

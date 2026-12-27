@@ -126,6 +126,8 @@ module Classifier
     # Call this after training and before classify or probabilities; those
     # methods raise NotFittedError if the model is not already fitted.
     # weights and Marshal serialization call fit automatically when needed.
+    # The fitted model is not written to storage, so #dirty? stays true
+    # until #save, and #reload raises UnsavedChangesError until then.
     #
     # @rbs () -> self
     def fit
@@ -135,7 +137,7 @@ module Classifier
 
         optimize_weights
         @fitted = true
-        @dirty = false
+        @dirty = true
       end
       self
     end
