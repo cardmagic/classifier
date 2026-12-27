@@ -29,6 +29,11 @@
   pure Ruby.
 - The README and the packed-inference guide now write measured ranges with
   plain hyphens, for example `0.26-0.42 ms`, instead of en dashes.
+- The README shows one row of live project-health badges under the title:
+  CI status, gem version, total downloads, license, and OpenSSF Scorecard.
+- `SECURITY.md` explains how to report a vulnerability privately through
+  GitHub and that security fixes are provided for the latest 3.x release
+  line.
 - The packaged gem now declares its license as the valid SPDX identifier
   `LGPL-2.1-only` instead of the invalid `LGPL`. Before, every
   `gem build classifier.gemspec` run printed a license-identifier warning,
