@@ -6,11 +6,66 @@
 [![License](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Frubygems.org%2Fapi%2Fv1%2Fgems%2Fclassifier.json&query=%24.licenses%5B0%5D&label=license)](LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/cardmagic/classifier/badge)](https://scorecard.dev/viewer/?uri=github.com/cardmagic/classifier)
 
-Text classification in Ruby. Five algorithms, native performance, streaming support.
+Need a spam filter, a document tagger, or support-ticket and intent routing in Ruby? The `classifier` gem trains classical text-classification models on examples you provide and classifies new text locally: four classifiers (Naive Bayes, Logistic Regression, LSI, k-Nearest Neighbors) plus TF-IDF vectorization. No Python, no external API, and no model service to run.
 
-**Fast repeated Bayes inference.** With the optional `packed_arena` gem, a [reproducible comparison](docs/packed-inference.md#experimental-comparison) on seven public models found explicit snapshot scoring at 1.8-5.5× the Ruby baseline and the warmed default API at 0.99-1.82× baseline speed. All 18,256 compared scores and labels matched exactly. These are measured scoring results, not end-to-end guarantees; the comparison reports table storage separately from process RSS.
+**Use it when:**
+
+- You need a spam filter, document tagger, or ticket and intent router in Ruby, trained on examples you provide.
+- You need similarity search, related-document lookup, or semantic clustering with LSI.
+- You need term weights and keyword extraction with TF-IDF, from Ruby or from the `keywords` command.
+- You train on data larger than memory with streaming training.
+- You want the `classifier` and `keywords` command line tools.
+
+**Do not use it when:**
+
+- The job needs a hosted LLM or model API. This gem trains classical models locally and has no transformer or hosted-API integration.
+- Your project is not Ruby. The `classifier` and `keywords` commands run from a shell via Homebrew, but the library itself is Ruby-only.
 
 **[Reference](docs/)** · **[Documentation](https://rubyclassifier.com/docs)** · **[Tutorials](https://rubyclassifier.com/docs/tutorials)** · **[API Reference](https://rubydoc.info/gems/classifier)**
+
+## Installation
+
+Requires Ruby 3.3 or newer. The current release is 3.3.0.
+
+```bash
+gem install classifier
+```
+
+Or add it to your Gemfile:
+
+```ruby
+gem 'classifier'
+```
+
+Or install via Homebrew for CLI-only usage:
+
+```bash
+brew install classifier
+```
+
+## One-File Spam Filter
+
+Save this as `spam_filter.rb` and run it with `ruby spam_filter.rb`:
+
+```ruby
+# spam_filter.rb
+# Requires: Ruby 3.3 or newer and the classifier gem 3.3.0.
+# Install the gem with: gem install classifier
+# Run with: ruby spam_filter.rb
+
+require "classifier"
+
+filter = Classifier::Bayes.new(:spam, :ham)
+
+filter.train(spam: "Buy viagra cheap pills now")
+filter.train(spam: "You won million dollars prize")
+filter.train(ham: ["Meeting tomorrow at 3pm", "Quarterly report attached"])
+
+p filter.classify("Cheap pills!")  # => "Spam"
+p filter.categories                # => ["Spam", "Ham"]
+```
+
+The [Quick Start](#quick-start) below has one example per algorithm.
 
 ## Why This Library?
 
@@ -23,17 +78,7 @@ Text classification in Ruby. Five algorithms, native performance, streaming supp
 | **Streaming** | ✅ Train on multi-GB datasets | ❌ Must load all data in memory |
 | **Persistence** | ✅ Pluggable: file and memory built in; custom backends (Redis, S3, SQL, ...) via `Storage::Base` | ❌ Marshal only |
 
-## Installation
-
-```ruby
-gem 'classifier'
-```
-
-Or install via Homebrew for CLI-only usage:
-
-```bash
-brew install classifier
-```
+**Fast repeated Bayes inference.** With the optional `packed_arena` gem, a [reproducible comparison](docs/packed-inference.md#experimental-comparison) on seven public models found explicit snapshot scoring at 1.8-5.5× the Ruby baseline and the warmed default API at 0.99-1.82× baseline speed. All 18,256 compared scores and labels matched exactly. These are measured scoring results, not end-to-end guarantees; the comparison reports table storage separately from process RSS.
 
 ## Command Line
 
