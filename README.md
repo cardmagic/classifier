@@ -17,7 +17,7 @@ Text classification in Ruby. Five algorithms, native performance, streaming supp
 | **Algorithms** | ✅ 4 classifiers + TF-IDF vectorization | ❌ 2 classifiers only |
 | **Command line** | ✅ `classifier` and `keywords` commands | ❌ No executables |
 | **Incremental LSI** | ✅ Brand's algorithm (no rebuild) | ❌ Full SVD rebuild on every add |
-| **LSI Performance** | ✅ Native C extension (5-50x faster) | ❌ Pure Ruby or requires GSL |
+| **LSI Performance** | ✅ Native C extension (5-50x faster) | ❌ Numo, optional GSL, or pure Ruby |
 | **Streaming** | ✅ Train on multi-GB datasets | ❌ Must load all data in memory |
 | **Persistence** | ✅ Pluggable: file and memory built in; custom backends (Redis, S3, SQL, ...) via `Storage::Base` | ❌ Marshal only |
 
