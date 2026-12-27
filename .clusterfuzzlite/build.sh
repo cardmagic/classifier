@@ -28,13 +28,28 @@ for src in classifier_ext.c vector.c matrix.c svd.c incremental_svd.c eigen.c lo
     -c "$LINALG_DIR/$src" -o "$WORK/${src%.c}.o"
 done
 
-RUBY_LINK=(-L"$RUBY_LIB" -lm)
-if ls "$RUBY_LIB"/libruby.so* >/dev/null 2>&1 || ls "$RUBY_LIB"/libruby-*.so* >/dev/null 2>&1; then
-  RUBY_LINK+=(-lruby -Wl,-rpath,'$ORIGIN')
+RUBY_LINK=(-lm)
+RUBY_LIB_FILE=""
+for dir in \
+  "$RUBY_LIB" \
+  "$(ruby -rrbconfig -e 'print RbConfig::CONFIG["archlibdir"]')" \
+  /usr/lib /usr/lib64 /usr/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu; do
+  [ -n "$dir" ] || continue
+  for candidate in "$dir"/libruby.so "$dir"/libruby.so.* "$dir"/libruby-*.so "$dir"/libruby-*.so.*; do
+    if [ -e "$candidate" ]; then
+      RUBY_LIB_FILE="$candidate"
+      break 2
+    fi
+  done
+done
+
+if [ -n "$RUBY_LIB_FILE" ]; then
+  RUBY_LINK+=(-L"$(dirname "$RUBY_LIB_FILE")" -lruby -Wl,-rpath,'$ORIGIN')
 elif [ -f "$RUBY_LIB/libruby-static.a" ]; then
   RUBY_LINK+=("$RUBY_LIB/libruby-static.a" -lz -lrt -lgmp -ldl -lcrypt -lpthread)
 else
   echo "Could not find a Ruby library to link the linear algebra fuzzer" >&2
+  ruby -rrbconfig -e 'pp RbConfig::CONFIG.slice("libdir","archlibdir","LIBRUBY_SO","LIBRUBYARG_SHARED")' >&2 || true
   exit 1
 fi
 
