@@ -270,8 +270,6 @@ static VALUE rb_cmatrix_extend_column(VALUE klass, VALUE rb_matrix, VALUE rb_vec
 
     CMatrix *result = cmatrix_extend_column(m, v);
     return TypedData_Wrap_Struct(klass, &cmatrix_type, result);
-
-    (void)klass;
 }
 
 /*
@@ -287,8 +285,6 @@ static VALUE rb_cmatrix_vstack(VALUE klass, VALUE rb_top, VALUE rb_bottom)
 
     CMatrix *result = cmatrix_vstack(top, bottom);
     return TypedData_Wrap_Struct(klass, &cmatrix_type, result);
-
-    (void)klass;
 }
 
 /*
@@ -309,8 +305,6 @@ static VALUE rb_cmatrix_zeros(VALUE klass, VALUE rb_rows, VALUE rb_cols)
 
     CMatrix *result = cmatrix_alloc(rows, cols);
     return TypedData_Wrap_Struct(klass, &cmatrix_type, result);
-
-    (void)klass;
 }
 
 /*
