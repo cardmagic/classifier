@@ -29,6 +29,10 @@
   pure Ruby.
 - The README and the packed-inference guide now write measured ranges with
   plain hyphens, for example `0.26-0.42 ms`, instead of en dashes.
+- The packaged gem now declares its license as the valid SPDX identifier
+  `LGPL-2.1-only` instead of the invalid `LGPL`. Before, every
+  `gem build classifier.gemspec` run printed a license-identifier warning,
+  and the metadata published to RubyGems carried the invalid identifier.
 
 ## 3.3.0 - 2026-12-26
 
