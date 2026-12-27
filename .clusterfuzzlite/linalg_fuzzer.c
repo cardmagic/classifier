@@ -109,8 +109,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         return 0;
     }
 
-    rows = (size_t)(data[offset++] % MAX_DIM) + 1;
-    cols = (size_t)(data[offset++] % MAX_DIM) + 1;
+    rows = (size_t)(data[offset++] % (MAX_DIM + 1));
+    cols = (size_t)(data[offset++] % (MAX_DIM + 1));
     matrix = build_matrix(rows, cols, data, size, &offset);
     if (NIL_P(matrix)) {
         return 0;
@@ -128,9 +128,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         (void)call_protected(matrix, rb_intern("*"), 1, mul_args);
     }
 
-    if (rows > 0 && rows == cols) {
-        (void)call_protected(matrix, rb_intern("SV_decomp"), 0, NULL);
-    }
+    (void)call_protected(matrix, rb_intern("SV_decomp"), 0, NULL);
 
     {
         VALUE vargs[1] = { SIZET2NUM(cols) };
