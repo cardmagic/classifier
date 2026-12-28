@@ -3,7 +3,7 @@ require_relative 'lib/classifier/version'
 Gem::Specification.new do |s|
   s.name        = 'classifier'
   s.version     = Classifier::VERSION
-  s.summary     = 'Text classification with Bayesian, LSI, Logistic Regression, kNN, and TF-IDF vectorization.'
+  s.summary     = 'Build a spam filter, document tagger, or ticket and intent router in Ruby from your own examples. Train Naive Bayes, LSI, Logistic Regression, kNN, and TF-IDF models and classify new text locally, with no Python and no external API.'
   s.description = 'A Ruby library for text classification featuring Naive Bayes, LSI (Latent Semantic Indexing), ' \
                   'Logistic Regression, and k-Nearest Neighbors classifiers. Includes TF-IDF vectorization, ' \
                   'streaming/incremental training, pluggable persistence backends, thread safety, and a native ' \
