@@ -1,0 +1,127 @@
+{
+  "benchmark": "naive_bayes_comparison",
+  "run_date": "2026-12-28",
+  "dataset": {
+    "name": "sms_spam",
+    "source": "https://archive.ics.uci.edu/static/public/228/sms+spam+collection.zip",
+    "archive_sha256": "1587ea43e58e82b14ff1f5425c88e17f8496bfcdb67a583dbff9eefaf9963ce3",
+    "split": "stratified 80/20, seed 42",
+    "train_messages": 4460,
+    "test_messages": 1114
+  },
+  "environment": {
+    "date": "2026-12-28T11:09:05Z",
+    "seed": 42,
+    "ruby": "ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [arm64-darwin27]",
+    "classifier_source": "checkout",
+    "classifier_gem": "3.3.0",
+    "fast_stemmer_gem": "1.0.2",
+    "lsi_backend": "ruby",
+    "os": "Darwin 27.2.0 arm64",
+    "cpu": null,
+    "cpus": 24,
+    "script_git_sha": "2227fe648a666b457cd124811b891a08f57c3a83",
+    "script_tree_clean": true
+  },
+  "implementations": [
+    {
+      "name": "classifier (checkout)",
+      "key": "classifier_checkout",
+      "version": "3.3.0",
+      "source": "this checkout (lib/)",
+      "tokenizer": "Classifier::Bayes default (word_hash: stemmed word frequencies, stopwords filtered)",
+      "smoothing": "Classifier::Bayes library default",
+      "loc": {
+        "count": 442,
+        "file": "lib/classifier/bayes.rb"
+      },
+      "train_seconds": 0.101,
+      "predict_seconds": 0.024,
+      "predict_ms_per_message": 0.021,
+      "accuracy": 0.9811,
+      "macro_f1": 0.9594,
+      "spam_precision": 0.9267,
+      "spam_recall": 0.9329,
+      "spam_f1": 0.9298,
+      "confusion": {
+        "ham": {
+          "ham": 954,
+          "spam": 11,
+          "(none)": 0
+        },
+        "spam": {
+          "ham": 10,
+          "spam": 139,
+          "(none)": 0
+        }
+      },
+      "unclassified": 0
+    },
+    {
+      "name": "classifier-reborn",
+      "key": "classifier_reborn",
+      "version": "2.3.0",
+      "source": "rubygems (pinned gem)",
+      "tokenizer": "ClassifierReborn::Bayes default (word tokenizer, fast-stemmer stemming)",
+      "smoothing": "ClassifierReborn::Bayes library default",
+      "loc": {
+        "count": 175,
+        "file": "lib/classifier-reborn/bayes.rb"
+      },
+      "train_seconds": 0.132,
+      "predict_seconds": 0.036,
+      "predict_ms_per_message": 0.032,
+      "accuracy": 0.9758,
+      "macro_f1": 0.949,
+      "spam_precision": 0.8861,
+      "spam_recall": 0.9396,
+      "spam_f1": 0.9121,
+      "confusion": {
+        "ham": {
+          "ham": 947,
+          "spam": 18,
+          "(none)": 0
+        },
+        "spam": {
+          "ham": 9,
+          "spam": 140,
+          "(none)": 0
+        }
+      },
+      "unclassified": 0
+    },
+    {
+      "name": "hand-rolled NB",
+      "key": "hand_rolled",
+      "version": null,
+      "source": "benchmarks/lib/handrolled_nb.rb (this repository)",
+      "tokenizer": "downcase + scan(/[a-z]+/); no stemming, no stop-word removal",
+      "smoothing": "Laplace add-one: P(w|c) = (count(w,c) + 1) / (total_words(c) + vocabulary_size)",
+      "loc": {
+        "count": 43,
+        "file": "benchmarks/lib/handrolled_nb.rb"
+      },
+      "train_seconds": 0.035,
+      "predict_seconds": 0.01,
+      "predict_ms_per_message": 0.009,
+      "accuracy": 0.9803,
+      "macro_f1": 0.9579,
+      "spam_precision": 0.915,
+      "spam_recall": 0.9396,
+      "spam_f1": 0.9272,
+      "confusion": {
+        "ham": {
+          "ham": 952,
+          "spam": 13,
+          "(none)": 0
+        },
+        "spam": {
+          "ham": 9,
+          "spam": 140,
+          "(none)": 0
+        }
+      },
+      "unclassified": 0
+    }
+  ]
+}

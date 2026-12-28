@@ -6,6 +6,9 @@ GEM
       matrix
       mutex_m (~> 0.2)
       rake
+    classifier-reborn (2.3.0)
+      fast-stemmer (~> 1.0)
+      matrix (~> 0.4)
     fast-stemmer (1.0.2)
     matrix (0.4.3)
     mutex_m (0.3.0)
@@ -17,9 +20,11 @@ PLATFORMS
 
 DEPENDENCIES
   classifier (= 3.0.0)
+  classifier-reborn (= 2.3.0)
 
 CHECKSUMS
   classifier (3.0.0) sha256=bdcf068866c2d4252ea0a1fa223f418ad44b87466929be9f58c125e0560a3d35
+  classifier-reborn (2.3.0) sha256=e2236322de42b9c8d45d88a951cb0d76e210afa3bb8658b7b5802e2df41ef61c
   fast-stemmer (1.0.2) sha256=d0aa9fd9cfbca836a09d8abb122552ac8234130271a3b0da1cb077323d650819
   matrix (0.4.3) sha256=a0d5ab7ddcc1973ff690ab361b67f359acbb16958d1dc072b8b956a286564c5b
   mutex_m (0.3.0) sha256=cfcb04ac16b69c4813777022fdceda24e9f798e48092a2b817eb4c0a782b0751

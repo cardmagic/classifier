@@ -4,3 +4,9 @@
 source 'https://rubygems.org'
 
 gem 'classifier', '3.0.0'
+
+# Naive Bayes comparison (compare_naive_bayes.rb): classifier-reborn is the
+# third implementation, compared against this checkout's Classifier::Bayes and
+# a hand-rolled multinomial NB. That script loads classifier from this
+# repository's lib/, not the 3.0.0 gem pinned above; run.rb still uses 3.0.0.
+gem 'classifier-reborn', '2.3.0'
