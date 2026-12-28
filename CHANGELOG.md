@@ -46,6 +46,12 @@
   `LGPL-2.1-only` instead of the invalid `LGPL`. Before, every
   `gem build classifier.gemspec` run printed a license-identifier warning,
   and the metadata published to RubyGems carried the invalid identifier.
+- `benchmarks/compare_naive_bayes.rb` compares three Naive Bayes
+  implementations on the SMS Spam corpus: `Classifier::Bayes` from this
+  repository's `lib/`, the `classifier-reborn` gem, and a hand-rolled model in
+  `benchmarks/lib/handrolled_nb.rb`. Run it from `benchmarks/` after
+  `bundle install`. It writes measured accuracy, timing, and size results to
+  `benchmarks/results/`.
 
 ## 3.3.0 - 2026-12-26
 

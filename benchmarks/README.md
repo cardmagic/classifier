@@ -172,6 +172,31 @@ Ruby version, gem version, and seed, accuracy, precision, recall, and F1 should
 match the committed results exactly. Timings vary from run to run and machine
 to machine.
 
+## Comparison with alternatives
+
+`compare_naive_bayes.rb` is a second benchmark script. Where `run.rb` compares
+algorithms inside one gem, this script compares Naive Bayes implementations
+across gems: `Classifier::Bayes` loaded from this repository's `lib/`,
+`ClassifierReborn::Bayes` from the `classifier-reborn` gem pinned in `Gemfile`,
+and a small hand-rolled multinomial NB in `lib/handrolled_nb.rb`. It reuses the
+G4 helpers for the SMS Spam dataset download, checksum, stratified 80/20 split
+with seed 42, and scoring, so its numbers measure the same held-out test set as
+the G4 Bayes rows. Where `run.rb` loads the published gem, this script loads
+this checkout.
+
+```bash
+cd benchmarks
+bundle install
+bundle exec ruby compare_naive_bayes.rb
+```
+
+The script reports accuracy, spam precision, recall, and F1, training time and
+prediction time per message, and source lines of code for each implementation,
+and writes dated JSON and Markdown results into `results/` next to the G4
+results. Accuracy and the scored metrics are deterministic across runs;
+wall-clock times vary. The measured numbers and the notes on tokenizers,
+smoothing, and LOC counting live in the results files, not in this README.
+
 ## Data sources and licenses
 
 The datasets are downloaded at run time and are not stored in this repository.
