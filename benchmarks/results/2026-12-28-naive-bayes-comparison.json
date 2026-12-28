@@ -10,18 +10,17 @@
     "test_messages": 1114
   },
   "environment": {
-    "date": "2026-12-28T07:22:23Z",
+    "date": "2026-12-28T11:09:05Z",
     "seed": 42,
     "ruby": "ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [arm64-darwin27]",
     "classifier_source": "checkout",
     "classifier_gem": "3.3.0",
-    "classifier_gem_path": "/Volumes/Users/lucas/Sites/classifier",
     "fast_stemmer_gem": "1.0.2",
     "lsi_backend": "ruby",
     "os": "Darwin 27.2.0 arm64",
     "cpu": null,
     "cpus": 24,
-    "script_git_sha": "5d75e1c086543197cbc53fe13a10eced40b91359",
+    "script_git_sha": "2227fe648a666b457cd124811b891a08f57c3a83",
     "script_tree_clean": true
   },
   "implementations": [
@@ -36,7 +35,7 @@
         "count": 442,
         "file": "lib/classifier/bayes.rb"
       },
-      "train_seconds": 0.092,
+      "train_seconds": 0.101,
       "predict_seconds": 0.024,
       "predict_ms_per_message": 0.021,
       "accuracy": 0.9811,
@@ -69,7 +68,7 @@
         "count": 175,
         "file": "lib/classifier-reborn/bayes.rb"
       },
-      "train_seconds": 0.13,
+      "train_seconds": 0.132,
       "predict_seconds": 0.036,
       "predict_ms_per_message": 0.032,
       "accuracy": 0.9758,
@@ -102,7 +101,7 @@
         "count": 43,
         "file": "benchmarks/lib/handrolled_nb.rb"
       },
-      "train_seconds": 0.036,
+      "train_seconds": 0.035,
       "predict_seconds": 0.01,
       "predict_ms_per_message": 0.009,
       "accuracy": 0.9803,

@@ -8,7 +8,7 @@ benchmark suite.
 
 | Field | Value |
 | --- | --- |
-| Date | 2026-12-28T07:22:23Z |
+| Date | 2026-12-28T11:09:05Z |
 | Ruby | ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [arm64-darwin27] |
 | classifier | 3.3.0 (this checkout) |
 | classifier-reborn | 2.3.0 |
@@ -27,9 +27,9 @@ held-out test messages.
 
 | Implementation | Accuracy | Spam P | Spam R | Spam F1 | Train (s) | Predict (ms/msg) | LOC |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| classifier (checkout) | 0.9811 | 0.9267 | 0.9329 | 0.9298 | 0.092 | 0.021 | 442 |
-| classifier-reborn | 0.9758 | 0.8861 | 0.9396 | 0.9121 | 0.13 | 0.032 | 175 |
-| hand-rolled NB | 0.9803 | 0.915 | 0.9396 | 0.9272 | 0.036 | 0.009 | 43 |
+| classifier (checkout) | 0.9811 | 0.9267 | 0.9329 | 0.9298 | 0.101 | 0.021 | 442 |
+| classifier-reborn | 0.9758 | 0.8861 | 0.9396 | 0.9121 | 0.132 | 0.032 | 175 |
+| hand-rolled NB | 0.9803 | 0.915 | 0.9396 | 0.9272 | 0.035 | 0.009 | 43 |
 
 ## Implementations
 
