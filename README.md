@@ -80,6 +80,20 @@ The [Quick Start](#quick-start) below has one example per algorithm.
 
 **Fast repeated Bayes inference.** With the optional `packed_arena` gem, a [reproducible comparison](docs/packed-inference.md#experimental-comparison) on seven public models found explicit snapshot scoring at 1.8-5.5× the Ruby baseline and the warmed default API at 0.99-1.82× baseline speed. All 18,256 compared scores and labels matched exactly. These are measured scoring results, not end-to-end guarantees; the comparison reports table storage separately from process RSS.
 
+## How it compares
+
+A reproducible comparison measures this gem against `classifier-reborn` and a hand-rolled Naive Bayes on the SMS Spam corpus: a stratified 80/20 split with seed 42 giving 4460 training and 1114 held-out test messages. It runs classifier 3.3.0 from this checkout against classifier-reborn 2.3.0.
+
+| Implementation | Accuracy | Spam P | Spam R | Spam F1 | Train (s) | Predict (ms/msg) | LOC |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| classifier (checkout) | 0.9811 | 0.9267 | 0.9329 | 0.9298 | 0.101 | 0.021 | 442 |
+| classifier-reborn | 0.9758 | 0.8861 | 0.9396 | 0.9121 | 0.132 | 0.032 | 175 |
+| hand-rolled NB | 0.9803 | 0.915 | 0.9396 | 0.9272 | 0.035 | 0.009 | 43 |
+
+Read the numbers honestly. This gem posts the highest accuracy (0.9811) and spam F1 (0.9298) in this run, but the accuracy spread is small, from 0.9758 to 0.9811, and `classifier-reborn` and the hand-rolled version catch slightly more spam, with recall 0.9396 versus 0.9329. This gem is also not the fastest: the hand-rolled baseline trains and predicts faster than either gem. The three implementations tokenize differently, so accuracy is not a pure algorithm comparison; the hand-rolled version uses Laplace add-one smoothing while the gems use library defaults; and the timings are wall-clock from a single run and vary.
+
+Rerun everything with `benchmarks/compare_naive_bayes.rb`. The full environment, confusion matrices, and methodology are in [benchmarks/results/2026-12-28-naive-bayes-comparison.md](benchmarks/results/2026-12-28-naive-bayes-comparison.md).
+
 ## Command Line
 
 Classify text instantly with pre-trained models. No code required:
