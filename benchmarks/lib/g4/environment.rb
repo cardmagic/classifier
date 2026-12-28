@@ -5,6 +5,11 @@ require 'time'
 module G4
   # Facts the results file must state so a rerun can be compared.
   module Environment
+    # Result files are committed to a public repository, so the helper records
+    # this placeholder instead of the absolute path of the machine that ran
+    # the benchmark.
+    LOCAL_PATH_REMOVED = '(local path removed)'.freeze
+
     module_function
 
     # +tokenizer+ is recorded only when --tokenizer was given, so a run
@@ -25,11 +30,11 @@ module G4
     def classifier(source)
       if source == 'checkout'
         return { classifier_source: source, classifier_gem: Classifier::VERSION,
-                 classifier_gem_path: File.expand_path('../../..', __dir__) }
+                 classifier_gem_path: LOCAL_PATH_REMOVED }
       end
 
       spec = Gem.loaded_specs.fetch('classifier')
-      { classifier_source: source, classifier_gem: spec.version.to_s, classifier_gem_path: spec.full_gem_path }
+      { classifier_source: source, classifier_gem: spec.version.to_s, classifier_gem_path: LOCAL_PATH_REMOVED }
     end
 
     def os_name
