@@ -284,7 +284,10 @@ def build_results(env, dataset, train_rows, test_rows)
       'name' => dataset[:name], 'source' => dataset[:source], 'archive_sha256' => dataset[:archive_sha256],
       'split' => dataset[:split], 'train_messages' => train_rows.size, 'test_messages' => test_rows.size
     },
-    'environment' => env.transform_keys(&:to_s),
+    # classifier_gem_path is a local machine path and results are committed to a
+    # public repository, so it is stripped here. classifier_source and
+    # classifier_gem already record where classifier came from.
+    'environment' => env.except(:classifier_gem_path).transform_keys(&:to_s),
     'implementations' => [
       impl_classifier(train_rows, test_rows),
       impl_reborn(train_rows, test_rows),
