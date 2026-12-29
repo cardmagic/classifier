@@ -1,0 +1,280 @@
+#!/usr/bin/env ruby
+# Measures Bayes training and classification resource use on a fixed synthetic
+# SMS-style corpus and checks the results against allocation and time ceilings.
+#
+# Run from the repository root:
+#
+#   bundle exec ruby -Ilib benchmarks/resource_budget.rb
+#
+# The measurement runs in a child Ruby process with CLASSIFIER_TRUSTMARK=0 set
+# before Classifier is loaded, so it measures the default consumer path with
+# no test helper and no coverage tool. Loading this file as a library does not
+# run the benchmark.
+
+require 'etc'
+require 'json'
+require 'open3'
+require 'rbconfig'
+
+module ResourceBudget # rubocop:disable Metrics/ModuleLength
+  SEED = 20_261_229
+  TRAINING_DOCUMENTS = 500
+  CLASSIFICATION_DOCUMENTS = 200
+  REPETITIONS = 5
+
+  PHASES = %i[training classification].freeze
+
+  HAM_TEMPLATES = [
+    'Hi, are we still on for %s %s?',
+    'Can you call me %s about %s?',
+    'Sorry I missed you %s, maybe %s.',
+    'Thanks for %s, see you %s.',
+    'Please remember to pick up %s %s.',
+    'Good morning, are you free for %s %s?'
+  ].freeze
+  SPAM_TEMPLATES = [
+    'URGENT: you have won %s %s, claim it now!',
+    'FREE %s today only, text now to claim %s.',
+    'Congratulations, you are selected for %s %s. Reply now.',
+    'Limited offer: %s %s bonus, hurry and claim now.',
+    'Win %s voucher today, text STOP to claim %s.',
+    'Guaranteed %s deal, claim your %s bonus now.'
+  ].freeze
+
+  HAM_PHRASES = [
+    'lunch tomorrow', 'the meeting', 'a coffee', 'dinner tonight',
+    'the weekend', 'a call', 'this morning', 'the movie', 'some groceries',
+    'the keys', 'my sister', 'after work', 'this afternoon', 'next week'
+  ].freeze
+  SPAM_PHRASES = [
+    'cash prize', 'free ringtone', 'urgent offer', 'bonus voucher',
+    'gift card', 'a new phone', 'free minutes', 'credit top up',
+    'special deal', 'mystery shopper', 'limited time', 'exclusive reward',
+    'guaranteed win', 'big cash'
+  ].freeze
+
+  # Allocation ceilings are the maximum observed allocation count across local
+  # runs plus 25 percent, rounded up. Time ceilings are five times the maximum
+  # observed local median, rounded up to whole milliseconds. Baselines come
+  # from 15 local runs on Ruby 4.0.10, arm64-darwin27, Apple M2 Ultra
+  # (training: max 22_127 allocations, max median 14.94 ms; classification:
+  # max 22_049 allocations, max median 15.70 ms).
+  CEILINGS = {
+    training: { allocations: 27_659, seconds: 0.075 },
+    classification: { allocations: 27_562, seconds: 0.079 }
+  }.freeze
+
+  Result = Struct.new(:violations) do
+    def pass?
+      violations.empty?
+    end
+  end
+
+  module_function
+
+  def build_corpus(seed: SEED)
+    rng = Random.new(seed)
+    training = Array.new(TRAINING_DOCUMENTS) do |index|
+      label = index.even? ? :ham : :spam
+      [label, message(rng, label)]
+    end
+    classification = Array.new(CLASSIFICATION_DOCUMENTS) do |index|
+      message(rng, index.even? ? :ham : :spam)
+    end
+    { training: training, classification: classification }
+  end
+
+  def message(rng, label)
+    templates = label == :ham ? HAM_TEMPLATES : SPAM_TEMPLATES
+    phrases = label == :ham ? HAM_PHRASES : SPAM_PHRASES
+    template = templates[rng.rand(templates.size)]
+    slots = Array.new(template.scan('%s').size) { phrases[rng.rand(phrases.size)] }
+    format(template, *slots)
+  end
+
+  def check(measurements, ceilings = CEILINGS)
+    violations = []
+    PHASES.each do |phase|
+      measured = measurements.fetch(phase)
+      ceiling = ceilings.fetch(phase)
+      if measured.fetch(:allocations) > ceiling.fetch(:allocations)
+        violations << "#{phase} allocations: #{measured[:allocations]} exceeds ceiling #{ceiling[:allocations]}"
+      end
+      next unless measured.fetch(:seconds) > ceiling.fetch(:seconds)
+
+      violations << format('%<phase>s time: %<actual>.3f s exceeds ceiling %<ceiling>.3f s',
+                           phase: phase, actual: measured[:seconds], ceiling: ceiling[:seconds])
+    end
+    Result.new(violations)
+  end
+
+  def run
+    results = measure_in_subprocess
+    measurements = PHASES.to_h do |phase|
+      [phase, { allocations: results.fetch(phase).fetch(:allocations), seconds: results.fetch(phase).fetch(:seconds) }]
+    end
+    result = check(measurements)
+    print_report(results, result)
+    result.pass? ? 0 : 1
+  end
+
+  def measure_in_subprocess
+    lib = File.expand_path('../lib', __dir__)
+    script = File.expand_path(__FILE__)
+    stdout, stderr, status = Open3.capture3({ 'CLASSIFIER_TRUSTMARK' => '0' },
+                                            RbConfig.ruby, '-I', lib, script, '--measure')
+    abort "measurement process failed (exit #{status.exitstatus}):\n#{stderr}" unless status.success?
+
+    JSON.parse(stdout, symbolize_names: true)
+  end
+
+  def measure
+    abort 'CLASSIFIER_TRUSTMARK=0 must be set before loading Classifier' unless ENV['CLASSIFIER_TRUSTMARK'] == '0'
+
+    require_checkout_classifier
+    corpus = build_corpus
+    environment = capture_environment
+    runs = measure_repetitions(corpus)
+    {
+      environment: environment,
+      repetitions: REPETITIONS,
+      training: summarize(runs[:training]),
+      classification: summarize(runs[:classification])
+    }
+  end
+
+  def require_checkout_classifier
+    lib = File.expand_path('../lib', __dir__)
+    $LOAD_PATH.unshift(lib)
+    require 'classifier'
+    loaded = $LOADED_FEATURES.find { |path| path.end_with?('/classifier.rb') }.to_s
+    raise "classifier loaded from #{loaded}, not this checkout" unless loaded.start_with?(lib)
+  end
+
+  def capture_environment
+    {
+      ruby: RUBY_DESCRIPTION,
+      ruby_version: RUBY_VERSION,
+      platform: RUBY_PLATFORM,
+      os: Etc.uname.values_at(:sysname, :release, :machine).join(' '),
+      cpus: Etc.nprocessors,
+      stemmer_backend: Classifier::Stemmer.backend.to_s,
+      packed_inference_available: packed_inference_available?
+    }
+  end
+
+  def packed_inference_available?
+    gem 'packed_arena', Classifier::Bayes::PackedInference::PACKED_ARENA_VERSION
+    require 'packed_arena'
+    true
+  rescue LoadError
+    false
+  end
+
+  def measure_repetitions(corpus)
+    warm_up(corpus)
+    training_runs = []
+    classification_runs = []
+    REPETITIONS.times do
+      model = nil
+      allocations, seconds = measure_work do
+        model = Classifier::Bayes.new(:ham, :spam)
+        corpus[:training].each { |label, text| model.train(label, text) }
+      end
+      training_runs << { allocations: allocations, seconds: seconds }
+      allocations, seconds = measure_work do
+        corpus[:classification].each do |text|
+          model.classify(text)
+          model.classifications(text)
+        end
+      end
+      classification_runs << { allocations: allocations, seconds: seconds }
+    end
+    { training: training_runs, classification: classification_runs }
+  end
+
+  def warm_up(corpus)
+    model = Classifier::Bayes.new(:ham, :spam)
+    corpus[:training].each { |label, text| model.train(label, text) }
+    corpus[:classification].each do |text|
+      model.classify(text)
+      model.classifications(text)
+    end
+  end
+
+  def measure_work
+    before = GC.stat(:total_allocated_objects)
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    yield
+    elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+    [GC.stat(:total_allocated_objects) - before, elapsed]
+  end
+
+  def summarize(runs)
+    allocations = runs.map { |run| run[:allocations] }
+    seconds = runs.map { |run| run[:seconds] }
+    {
+      allocations: median(allocations),
+      allocations_max: allocations.max,
+      allocations_runs: allocations,
+      seconds: median(seconds),
+      seconds_max: seconds.max,
+      seconds_runs: seconds
+    }
+  end
+
+  def median(values)
+    sorted = values.sort
+    sorted[sorted.size / 2]
+  end
+
+  def print_report(results, result, ceilings = CEILINGS)
+    print_environment(results)
+    print_measurements(results, ceilings)
+    return if result.pass?
+
+    puts
+    puts 'Resource budget exceeded:'
+    result.violations.each { |violation| puts "  #{violation}" }
+  end
+
+  def print_environment(results)
+    env = results.fetch(:environment)
+    puts "Ruby: #{env[:ruby]}"
+    puts "OS: #{env[:os]}; #{env[:cpus]} CPUs"
+    puts "Stemmer backend: #{env[:stemmer_backend]}"
+    puts "Packed inference available: #{env[:packed_inference_available]}"
+    puts "Repetitions: #{results[:repetitions]} (median after warm-up)"
+    puts
+  end
+
+  def print_measurements(results, ceilings)
+    print_header
+    PHASES.each do |phase|
+      print_measurement_row(phase, results.fetch(phase), ceilings.fetch(phase))
+    end
+  end
+
+  def print_header
+    puts 'Phase                   Allocations  Allocation ceiling          Time ms  Time ceiling ms   Status'
+  end
+
+  def print_measurement_row(phase, measured, ceiling)
+    status = within_budget?(measured, ceiling) ? 'PASS' : 'FAIL'
+    puts format('%<phase>-15s %<allocations>19d %<allocation_ceiling>19d %<time>16.1f %<time_ceiling>16.1f %<status>8s',
+                phase: phase, allocations: measured[:allocations], allocation_ceiling: ceiling[:allocations],
+                time: measured[:seconds] * 1000, time_ceiling: ceiling[:seconds] * 1000, status: status)
+  end
+
+  def within_budget?(measured, ceiling)
+    measured[:allocations] <= ceiling[:allocations] && measured[:seconds] <= ceiling[:seconds]
+  end
+end
+
+if File.expand_path($PROGRAM_NAME) == File.expand_path(__FILE__)
+  if ARGV == ['--measure']
+    puts JSON.generate(ResourceBudget.measure)
+  else
+    exit ResourceBudget.run
+  end
+end
