@@ -52,7 +52,8 @@ task test: %w[test:main test:ractor]
 desc 'Verify Classifier source contracts with Z3 (not required for ordinary unit tests)'
 task 'test:proofs' do
   ruby Gem.bin_path('trustmark', 'trustmark'), 'verify', '--expect', 'Classifier::Bayes#increment_document_count',
-       '--expect', 'Classifier::Bayes#decrement_document_count', 'lib/classifier/bayes.rb'
+       '--expect', 'Classifier::Bayes#decrement_document_count',
+       '--expect', 'Classifier::Bayes#removable_word_count', 'lib/classifier/bayes.rb'
   ruby '-Ilib', 'test/verification/test_document_count_proofs.rb'
 end
 

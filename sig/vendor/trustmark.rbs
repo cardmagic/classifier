@@ -1,10 +1,11 @@
 # Minimal signatures for the Trustmark 0.1 DSL used by Classifier's
-# single-Integer-argument count contracts. Not a whole-gem type definition.
+# one- and two-Integer-argument count contracts. Not a whole-gem type definition.
 module Trustmark
   class Contract
     def inputs: (**Module) -> void
     def returns: (Module) -> void
-    def ensures: () { (Integer, Integer) -> bool } -> void
+    def ensures: () { (Integer, Integer, Integer) -> bool } -> void
+               | () { (Integer, Integer) -> bool } -> void
     def pure: () -> void
   end
 

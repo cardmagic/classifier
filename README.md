@@ -80,7 +80,7 @@ The [Quick Start](#quick-start) below has one example per algorithm.
 
 **Fast repeated Bayes inference.** With the optional `packed_arena` gem, a [reproducible comparison](docs/packed-inference.md#experimental-comparison) on seven public models found explicit snapshot scoring at 1.8-5.5× the Ruby baseline and the warmed default API at 0.99-1.82× baseline speed. All 18,256 compared scores and labels matched exactly. These are measured scoring results, not end-to-end guarantees; the comparison reports table storage separately from process RSS.
 
-**Machine-checked Bayes count transitions.** [Trustmark contracts](docs/formal-verification.md) enforce and prove the actual document-count increment/decrement helpers in the supported Integer model. Z3 is only needed for verification in CI, not for ordinary library use.
+**Machine-checked Bayes count transitions.** [Trustmark contracts](docs/formal-verification.md) enforce and prove the actual document-count increment/decrement helpers and excess-word-removal cap in the supported Integer model. Z3 is only needed for verification in CI, not for ordinary library use.
 
 ## How it compares
 

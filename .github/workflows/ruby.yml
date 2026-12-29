@@ -84,7 +84,7 @@ jobs:
     - name: Compile the stemmer extension
       run: bundle exec rake compile:stemmer_ext
     - name: Check that the C stemmer is loaded
-      run: bundle exec ruby -Ilib -rclassifier -e 'abort "C stemmer not loaded" unless Classifier::Stemmer.backend == :native'
+      run: bundle exec ruby -Ilib -e 'require "classifier"; abort "C stemmer not loaded" unless Classifier::Stemmer.backend == :native'
     - name: Run the stemmer and tokenizer tests
       run: bundle exec ruby -Ilib -Itest -e 'ARGV.each { |f| require File.expand_path(f) }' test/stemmer/stemmer_test.rb test/tokenizer/tokenizer_test.rb test/tokenizer/default_fixtures_test.rb
 

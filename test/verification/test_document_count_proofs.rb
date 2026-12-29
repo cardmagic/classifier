@@ -5,7 +5,10 @@ class TrustmarkDocumentCountProofTest < Minitest::Test
   def test_proof_reads_the_actual_production_source
     results = verifier.source(source)
 
-    assert_equal %w[Classifier::Bayes#increment_document_count Classifier::Bayes#decrement_document_count].sort, results.map(&:name).sort
+    expected = %w[Classifier::Bayes#increment_document_count Classifier::Bayes#decrement_document_count
+                  Classifier::Bayes#removable_word_count]
+
+    assert_equal expected.sort, results.map(&:name).sort
     results.each { |result| assert_equal :proved, result.status, result.detail }
   end
 
@@ -30,6 +33,21 @@ class TrustmarkDocumentCountProofTest < Minitest::Test
     result = verifier.source(mutant).find { |proof| proof.name.end_with?('#increment_document_count') }
 
     assert_equal :counterexample, result.status, result.detail
+  end
+
+  def test_unbounded_word_removal_is_rejected_for_valid_counts
+    mutant = source.sub(/(    def removable_word_count\(original, requested\)\n).*?\n    end/m, "\\1      requested\n    end")
+
+    refute_equal source, mutant
+    # Focus on true over-untraining (the requested count exceeds the trained count).
+    inputs = '      inputs original: Integer, requested: Integer'
+    domain = '      requires { |original, requested| original >= 0 && requested > original }'
+    mutant = mutant.sub(inputs, "#{inputs}\n#{domain}")
+    result = verifier.source(mutant).find { |proof| proof.name.end_with?('#removable_word_count') }
+
+    assert_equal :counterexample, result.status, result.detail
+    assert_match(/a0/, result.detail)
+    assert_match(/a1/, result.detail)
   end
 
   private

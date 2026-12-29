@@ -594,15 +594,18 @@ module Classifier
         word_hash.each do |word, count|
           next unless @total_words >= 0
 
-          orig = @categories[category][word] || 0
-          @categories[category][word] ||= 0
-          @categories[category][word] -= count
-          if @categories[category][word] <= 0
+          original = @categories[category][word] || 0
+          # The normal path already has count <= original. Reserve the runtime
+          # contract for the excess-removal boundary to avoid wrapping every token.
+          removed = count > original ? removable_word_count(original, count) : count
+          remaining = original - removed
+          if remaining.positive?
+            @categories[category][word] = remaining
+          else
             @categories[category].delete(word)
-            count = orig
           end
-          @category_word_count[category] -= count if @category_word_count[category] >= count
-          @total_words -= count
+          @category_word_count[category] -= removed if @category_word_count[category] >= removed
+          @total_words -= removed
         end
       end
     end
@@ -642,6 +645,32 @@ module Classifier
       end
     end
 
+    # Trustmark 0.1 does not translate between? or Array#min.
+    # rubocop:disable Style/ComparableBetween, Style/MinMaxComparison
+    # The amount removed from the word, category and global totals must be
+    # capped at the stored occurrence count. Negative legacy integers retain
+    # the previous exact minimum semantics; valid counts have bounded removal.
+    contract do
+      inputs original: Integer, requested: Integer
+      returns Integer
+      ensures do |original, requested, result|
+        (original <= requested && result == original) || (original > requested && result == requested)
+      end
+      ensures do |original, requested, result|
+        original < 0 || requested < 0 || (result >= 0 && result <= original && result <= requested)
+      end
+      pure
+    end
+    # @rbs (Integer, Integer) -> Integer
+    def removable_word_count(original, requested)
+      if original <= requested
+        original
+      else
+        requested
+      end
+    end
+
+    # rubocop:enable Style/ComparableBetween, Style/MinMaxComparison
     # rubocop:enable Style/NumericPredicate
 
     # Restores classifier state from a JSON string (used by reload)
