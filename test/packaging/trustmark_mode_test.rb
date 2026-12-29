@@ -28,6 +28,8 @@ class TrustmarkModeTest < Minitest::Test
       require 'classifier'
       abort 'Trustmark loaded' if defined?(::Trustmark)
       abort 'Prism loaded' if defined?(::Prism)
+      loaded_checkers = $LOADED_FEATURES.grep(%r{/classifier/contracts/})
+      abort "checker files loaded in consumer mode: " + loaded_checkers.inspect unless loaded_checkers.empty?
       #{ordinary_helpers_script}
     RUBY_SOURCE
     assert_consumer_script_succeeds(script)

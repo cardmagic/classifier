@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `LSI` incremental updates now reproject all indexed documents whenever the
+  incremental SVD rank changes (including when truncated down to `max_rank`),
+  not only when rank grows. Before, setting `max_rank` smaller than the initial
+  `build_index` rank left existing documents with higher-dimension vectors than
+  newly added documents and queries.
 - `KNN` neighbors with a similarity of `Classifier::KNN::NOISE_SIMILARITY` (1e-9)
   or less no longer vote when another neighbor is similar to the text. Before,
   each of them had a full vote without `weighted: true`, so a text with one close

@@ -325,12 +325,14 @@ module Classifier
     end
   end
 
+  if Trustmark.enabled?
+    require_relative 'contracts/bayes_transition_checker'
+    require_relative 'contracts/logistic_regression_checker'
+    require_relative 'contracts/knn_checker'
+    require_relative 'contracts/lsi_checker'
+    require_relative 'contracts/tfidf_checker'
+    require_relative 'contracts/runtime_checker'
+  end
+
   private_constant :Contracts
 end
-
-require_relative 'contracts/bayes_transition_checker'
-require_relative 'contracts/logistic_regression_checker'
-require_relative 'contracts/knn_checker'
-require_relative 'contracts/lsi_checker'
-require_relative 'contracts/tfidf_checker'
-require_relative 'contracts/runtime_checker'
