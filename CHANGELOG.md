@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `KNN` neighbors with a similarity of `Classifier::KNN::NOISE_SIMILARITY` (1e-9)
+  or less no longer vote when another neighbor is similar to the text. Before,
+  each of them had a full vote without `weighted: true`, so a text with one close
+  example and two unrelated ones got the category of the unrelated ones.
+  `classify_with_neighbors` still lists them in `neighbors`, but `votes` and
+  `confidence` leave them out. When no neighbor is similar, all of them vote as
+  before.
 - The next tagged GitHub release will attach the built `.gem` and a matching
   SLSA provenance file named `classifier-X.Y.Z.gem.intoto.jsonl`. You can
   download both assets from the release and check the gem with

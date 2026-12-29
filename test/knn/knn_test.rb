@@ -218,6 +218,27 @@ class KNNTest < Minitest::Test
     end
   end
 
+  def test_neighbors_without_similarity_do_not_outvote_a_real_neighbor
+    [false, true].each do |weighted|
+      result = knn_with_one_related_item(weighted: weighted).classify_with_neighbors('apples')
+
+      assert_equal 3, result[:neighbors].size
+      assert_operator result[:neighbors].first[:similarity], :>, 0.1
+      result[:neighbors].drop(1).each { |neighbor| assert_in_delta 0.0, neighbor[:similarity], 1e-9 }
+      assert_equal 'Fruit', result[:category]
+      assert_equal ['Fruit'], result[:votes].keys
+      assert_in_delta 1.0, result[:confidence]
+    end
+  end
+
+  def test_all_neighbors_vote_when_none_is_similar
+    result = knn_with_one_related_item(weighted: false).classify_with_neighbors('unknown')
+
+    assert_equal 3, result[:neighbors].size
+    assert_in_delta 3.0, result[:votes].values.sum
+    refute_nil result[:category]
+  end
+
   # Categories tests
 
   def test_categories
@@ -710,5 +731,13 @@ class KNNTest < Minitest::Test
     ensure
       Classifier.config.min_word_length = original
     end
+  end
+
+  private
+
+  def knn_with_one_related_item(weighted:)
+    knn = Classifier::KNN.new(k: 3, weighted: weighted)
+    knn.add('Fruit' => 'apples oranges', 'Car' => ['engine wheels', 'brakes gearbox', 'diesel exhaust'])
+    knn
   end
 end

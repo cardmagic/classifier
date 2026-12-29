@@ -39,6 +39,8 @@ class DefaultFixturesTest < Minitest::Test
   end
 
   def assert_same_scores(expected, actual)
+    expected = without_noise_votes(expected)
+    actual = without_noise_votes(actual)
     return assert_equal(expected, actual) if REFERENCE_PLATFORM
 
     lsi = F.lsi
@@ -47,6 +49,16 @@ class DefaultFixturesTest < Minitest::Test
     end
 
     assert_close without_noise(expected, ties), without_noise(actual, ties)
+  end
+
+  # In cf422d7, KNN neighbors without a real similarity also voted. Where they
+  # voted next to a similar neighbor, only the neighbors are compared.
+  def without_noise_votes(scores)
+    knn = scores['knn'].map do |result|
+      similar, noise = result['neighbors'].partition { |_, _, score| score > Classifier::KNN::NOISE_SIMILARITY }
+      similar.any? && noise.any? ? result.slice('neighbors') : result
+    end
+    scores.merge('knn' => knn)
   end
 
   def tied_items(scores)
@@ -62,8 +74,8 @@ class DefaultFixturesTest < Minitest::Test
                    'find_related' => result['find_related'].map { |item| tied[:array].fetch(item) })
     end
     knn = scores['knn'].zip(ties).map do |result, tied|
-      related, noise = result['neighbors'].partition { |_, _, score| score > TOLERANCE }
-      neighbors = related.map { |item, category, score| [tied[:array].fetch(item), category, score] }
+      similar, noise = result['neighbors'].partition { |_, _, score| score.abs > TOLERANCE }
+      neighbors = similar.map { |item, category, score| [tied[:array].fetch(item), category, score] }
       noise.empty? ? result.merge('neighbors' => neighbors) : { 'neighbors' => neighbors }
     end
     scores.merge('lsi' => lsi, 'knn' => knn)
@@ -78,7 +90,7 @@ class DefaultFixturesTest < Minitest::Test
 
       assert_in_delta expected, actual, TOLERANCE, path
     when Hash
-      assert_equal expected.keys, actual.keys, path
+      assert_equal expected.keys.sort, actual.keys.sort, path
       expected.each { |key, value| assert_close(value, actual[key], "#{path}.#{key}") }
     when Array
       assert_equal expected.size, actual.size, path

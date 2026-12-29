@@ -29,6 +29,10 @@ module Classifier
     # @rbs @changes_in_flight: Integer?
     # @rbs @storage: Storage::Base?
 
+    # Neighbors up to this similarity have nothing in common with the text
+    # except rounding noise.
+    NOISE_SIMILARITY = 1e-9 #: Float
+
     attr_reader :k
 
     # The custom tokenizer of the underlying LSI index, or nil for the default.
@@ -335,11 +339,15 @@ module Classifier
       end
     end
 
+    # Only neighbors with a real similarity vote. When there are none, as for a
+    # text without known words, all neighbors vote.
     # @rbs (Array[Hash[Symbol, untyped]]) -> Hash[String | Symbol, Float]
     def tally_votes(neighbors)
       votes = Hash.new(0.0)
+      similar = neighbors.select { |neighbor| neighbor[:similarity] > NOISE_SIMILARITY }
+      voters = similar.empty? ? neighbors : similar
 
-      neighbors.each do |neighbor|
+      voters.each do |neighbor|
         category = neighbor[:category] or next
         weight = @weighted ? neighbor[:similarity] : 1.0
         votes[category] += weight
