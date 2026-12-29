@@ -46,6 +46,10 @@
   `LGPL-2.1-only` instead of the invalid `LGPL`. Before, every
   `gem build classifier.gemspec` run printed a license-identifier warning,
   and the metadata published to RubyGems carried the invalid identifier.
+- `LICENSE` now contains the complete GNU LGPL 2.1 text. Before, the file
+  ended mid-sentence in section 14, so the rest of that section and
+  section 15 (NO WARRANTY) were missing. The `.claude-plugin/plugin.json`
+  manifest now uses the same `LGPL-2.1-only` identifier as the gemspec.
 - `benchmarks/compare_naive_bayes.rb` compares three Naive Bayes
   implementations on the SMS Spam corpus: `Classifier::Bayes` from this
   repository's `lib/`, the `classifier-reborn` gem, and a hand-rolled model in
