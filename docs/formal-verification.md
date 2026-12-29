@@ -1,108 +1,157 @@
-# Verified Bayes count transitions
+# Formal verification and executable contracts
 
-Classifier uses [Trustmark](https://github.com/cardmagic/trustmark) 0.1 for
-development-only runtime contracts and source verification. Normal
-`gem install classifier` does **not** install Trustmark, load its verifier, or
-wrap methods in runtime checks. Contract declarations are inert on library
-load unless explicitly opted in. Z3 is only needed for verification, never
-for ordinary library use.
+Classifier uses [Trustmark](https://github.com/cardmagic/trustmark) 0.2 for
+development-only runtime contracts and bounded Z3 source verification. Normal
+`gem install classifier` does **not** install `trustmark` or `trustmark-runtime`,
+does not load Prism or Z3, and does not wrap methods in runtime checks.
+Contract declarations are inert on library load unless explicitly opted in.
 
-The test suite enables checks before loading Classifier. To opt in during
-local development (with development dependencies installed), set
-`CLASSIFIER_TRUSTMARK=1` before requiring Classifier. The choice is made
-at load time. An application that separately uses Trustmark does not
-implicitly enable Classifier's checks. `bundle exec rake test:consumer_bayes`
-exercises the ordinary Bayes paths with checks off, and CI runs that task on
-Ruby 4.1. Production behavior remains ordinary
-Ruby arithmetic; contract violations are detected during development and CI,
-not raised by default for consumers.
+## Integration and isolation
 
-Three private helpers in `lib/classifier/bayes.rb` implement real count transitions
-under the same lock as the existing single-document, batch and untraining paths.
-The increment contract proves exactly one document is added, and the decrement
-contract proves positive counts decrease exactly once, zero and negative
-integer counts remain unchanged, and valid nonnegative counts cannot become
-negative. The excess-word-removal helper proves that the amount removed is exactly the
-minimum of the trained and requested occurrence counts, and for valid
-nonnegative inputs it is nonnegative and bounded by both. The real untraining
-caller applies it when the request exceeds the stored word count, then uses the
-same removed amount for category and global totals. With development checks enabled, before any mutation or cache
-invalidation, untraining checks all excess removals using the fresh token hash
-as a local plan. Document-count contracts are also checked before marking the
-model dirty. A contract rejection leaves the affected operation's model and
-cache state unchanged. In consumer mode the contract-only preflight is skipped. The common branch already
-has requested ≤ stored and avoids the per-token contract wrapper. Legacy
-negative Integer removal semantics stay unchanged; with development mode
-enabled, malformed noninteger inputs are rejected at the contracted
-document-count and excess-removal boundaries.
+Classifier retains a small local adapter (`Classifier::Trustmark` in
+`lib/classifier/contracts.rb`) rather than taking a runtime dependency on
+`trustmark-runtime` directly:
 
-These are mathematical proofs of the helper expressions under the supported
-Ruby Integer model. They do not claim proof of all of Bayes, tokenization,
-locks, caches, floating-point probability scores, native code or data restoration.
+- **Consumer mode (default, `CLASSIFIER_TRUSTMARK` unset or `'0'`)**: neither
+  `trustmark` nor `trustmark-runtime` nor `prism` is required; `#contract` is a
+  no-op; the runtime checker files under `lib/classifier/contracts/` are not
+  loaded; and every method stays unwrapped. An application that independently
+  requires `trustmark` or enables `trustmark-runtime` (`Trustmark.enable!`)
+  before or after requiring `classifier` does **not** enable Classifier's
+  internal checks.
+- **Development/CI checked mode (`CLASSIFIER_TRUSTMARK=1` set before loading
+  Classifier)**: requires only `trustmark/runtime` (leaving Prism and
+  `Trustmark::Verifier` unloaded during ordinary runtime and test runs), calls
+  `::Trustmark.enable!` so Classifier's contracts and any subsequent host
+  `require 'trustmark'` remain active, and installs real Trustmark wrappers on
+  contracted helpers and runtime checkers. Because Trustmark 0.2's runtime
+  toggle is process-global, checked mode enables `::Trustmark` globally while
+  default consumer mode never requires or touches `::Trustmark`.
+- **Always-on production guards**: input validation and safety guards
+  (`validate_k!`, `validate_df!`, `validate_ngram_range!`, `validate_cutoff!`,
+  `validate_feature_scaling`, `NotFittedError`, `UnsavedChangesError`,
+  `workers` validation, atomic `Storage::File` writes) remain ordinary Ruby
+  guards that run in every mode.
 
-## Runtime checks and property tests
+## Coverage summary by subsystem
 
-With `CLASSIFIER_TRUSTMARK=1`, additional runtime contracts in
-`lib/classifier/contracts.rb` check whole-model count invariants after Bayes
-training, batch training, untraining and category removal, and before Bayes
-classification scores are returned. They require nonnegative Integer document
-and word counts, each category word total to equal the sum of its stored word
-counts, and the global word total to equal the sum of category totals. Models
-whose counts were already inconsistent before an operation skip the new
-whole-model count check for that operation, and classification skips the score
-check for those models. Bayes score checks require one log
-probability per category, no NaN or positive infinity, finite nonpositive
-scores for categories with at least one document, and exactly -Infinity for
-categories with zero documents. Logistic regression checks require
-probabilities that are finite, in [0, 1] and sum to 1 within 1e-9, and finite
-raw logits with one entry per category. The checker lives outside
-`lib/classifier/bayes.rb` so the three proved helper contracts remain the
-exact proof inventory of that file.
+A proof of a scalar integer helper is not a proof of the entire classifier.
+The table below distinguishes what is proved with Z3, what is enforced by
+runtime contracts under `CLASSIFIER_TRUSTMARK=1`, what is tested with
+randomized properties and differential suites, and what is not formally proved.
 
-`test/property/count_and_score_contracts_test.rb` uses Rantly with at least 50
-generated cases per property and a fixed default seed. `CONTRACT_PROPERTY_CASES`
-may raise the case count and `CONTRACT_PROPERTY_SEED` may change the seed.
-Failures print the seed, case number, and traced input. The properties cover
-random training, batch training and untraining sequences against an independent
-count model, forced empty, repeated, Unicode and over-untraining cases, single
-document and reverse-order untraining reversibility, first and repeated Bayes
-classification including an empty category and packed inference parity, and
-fitted logistic regression probability and logit models. Direct checker tests
-show violations raise Trustmark postcondition errors for negative counts,
-inconsistent totals, NaN, and positive or infinite Bayes scores.
+| Subsystem | Z3-proved integer helpers | Runtime contracts (`CLASSIFIER_TRUSTMARK=1`) | Property & differential tests | Not formally proved |
+| --- | --- | --- | --- | --- |
+| **Bayes** | `increment_document_count`, `decrement_document_count`, `removable_word_count`, `decrement_word_total`, `effective_vocab_size` | Whole-model count conservation, train/batch/untrain/category before-after transitions, cache invalidation, log-probability score bounds (skipping legacy inconsistent models) | Rantly count/reversibility sequences, large counts, Unicode, over-untraining, PackedArena present vs absent parity, JSON/Marshal round-trips | Floating-point log probabilities, tokenization, mutex locks, PackedArena Rust code |
+| **PackedInference** | `packed_row_width`, `packed_row_capacity`, `packed_padding_count` | Finite/nonpositive/-Infinity score contract on packed scoring | Exact score/label parity vs Ruby scorer and fallback on `LoadError` | Native arena layout and FFI memory safety |
+| **LogisticRegression** | *(none)* | Train/batch/category/fit before-after transitions, weight and bias dimension/finiteness checks, finite logits, normalized probabilities (sum within `1e-9`), deterministic winner | Rantly properties against independent scaling/logit/softmax oracle (`:log_normalized` and `:counts`), native vs Ruby parity (`1e-9`), JSON/Marshal round-trips | SGD convergence, floating-point arithmetic, C extension loops |
+| **KNN** | `neighbor_result_limit`, `release_in_flight_count` | Positive `k`, bounded neighbor count, non-increasing finite similarities, query exclusion, `NOISE_SIMILARITY` vote filtering, deterministic tie-breaking, confidence bounds | Rantly properties against independent neighbor/vote oracle (weighted & unweighted), invalid `k` non-mutation, native vs Ruby parity (`1e-6`), JSON/Marshal round-trips | Cosine/LSI similarity math, floating-point tie sensitivity |
+| **LSI & IncrementalSVD** | `max_svd_rank`, `bounded_cutoff_index`, `nearest_vote_limit`, `truncated_rank` | Item add/remove version/dirty transitions, post-build finite non-negative descending singular values, rank bounds, matrix/vector dimension consistency, incremental update & >20% vocabulary fallback, descending finite proximity | Rantly lifecycle properties (standard & incremental, including remove-then-add), empty-vocabulary edge cases, native vs Ruby singular-value/proximity/label parity (`1e-6` on unique subspaces), JSON/Marshal round-trips | Jacobi SVD / eigensolver convergence, floating-point orthogonality, rank-preserving basis rotation reprojection at `max_rank`, C extension |
+| **TFIDF** | `ngram_window_count` | Fit transition (document-frequency bounds, vocabulary/IDF key and index consistency, bounded finite IDF >= 1.0), transform L2 normalization (unit norm within `1e-9`, empty vector `{}`) | Rantly properties against independent DF/IDF/L2 oracle (Integer & Float `min_df`/`max_df`, unigrams & n-grams, `sublinear_tf`), invalid input non-mutation, JSON/Marshal round-trips | Floating-point log/sqrt rounding, tokenization |
+| **Shared storage, streaming & ParallelBatch** | `clamped_default_workers`, `bounded_worker_count`, `slice_end_index` | `ParallelBatch` result length/type/mode, `LockedSave` saving-flag release and dirty preservation on failure, `Streaming#save_checkpoint` storage restoration | Atomic `Storage::File` writes (no leftover temp files), failed-save and corrupt-reload non-mutation, checkpoint lifecycle, serial vs hybrid vs full Ractor parity across boundary worker counts | OS rename atomicity, filesystem semantics, Ruby Ractor scheduler |
 
-These runtime checks and property tests are not formal proofs. The three
-document-count helper proofs above are the only properties verified with Z3.
+## Z3 proof inventory (18 obligations across 6 files)
 
-Run the same release-gating verification locally with a trusted `z3` executable:
+`bundle exec rake test:proofs` runs `trustmark verify` with an exact
+`--expect OWNER#METHOD` inventory across all six production source files and
+fails on any missing, extra, vacuous, unsupported, counterexample, unknown, or
+timed-out obligation:
+
+1. `lib/classifier/bayes.rb`:
+   - `Classifier::Bayes#increment_document_count`
+   - `Classifier::Bayes#decrement_document_count`
+   - `Classifier::Bayes#removable_word_count`
+   - `Classifier::Bayes#decrement_word_total`
+   - `Classifier::Bayes#effective_vocab_size`
+2. `lib/classifier/bayes/packed_layout_math.rb`:
+   - `Classifier::Bayes::PackedLayoutMath#packed_row_width`
+   - `Classifier::Bayes::PackedLayoutMath#packed_row_capacity`
+   - `Classifier::Bayes::PackedLayoutMath#packed_padding_count`
+3. `lib/classifier/lsi/index_math.rb`:
+   - `Classifier::LSI::IndexMath#max_svd_rank`
+   - `Classifier::LSI::IndexMath#bounded_cutoff_index`
+   - `Classifier::LSI::IndexMath#nearest_vote_limit`
+   - `Classifier::LSI::IndexMath#truncated_rank`
+4. `lib/classifier/knn/neighbor_math.rb`:
+   - `Classifier::KNN::NeighborMath#neighbor_result_limit`
+   - `Classifier::KNN::NeighborMath#release_in_flight_count`
+5. `lib/classifier/parallel_batch/partition_math.rb`:
+   - `Classifier::ParallelBatch::PartitionMath#clamped_default_workers`
+   - `Classifier::ParallelBatch::PartitionMath#bounded_worker_count`
+   - `Classifier::ParallelBatch::PartitionMath#slice_end_index`
+6. `lib/classifier/tfidf/term_math.rb`:
+   - `Classifier::TFIDF::TermMath#ngram_window_count`
+
+Every single helper is called on a live production path (verified by caller
+spy tests in `test/property/adversarial_contracts_test.rb`,
+`test/bayes/trustmark_document_count_test.rb`, and
+`test/parallel_batch/trustmark_parity_test.rb`, with `max_svd_rank` spied on
+the native sparse LSI path when the C extension is compiled), and every single
+proof has a negative mutation control in
+`test/verification/test_document_count_proofs.rb` or
+`test/verification/test_proof_inventory.rb` demonstrating that an intentionally
+broken implementation produces a Z3 `:counterexample`.
+
+These proofs hold under Trustmark's unbounded Ruby Integer model and lexical
+source assumptions. They do not prove floating-point arithmetic, matrix
+algebra, collections, native C/Rust code, concurrency, or arbitrary Ruby
+callers.
+
+## Reproducible commands
 
 ```sh
-bundle install
+# Full unit + Ractor test suite with CLASSIFIER_TRUSTMARK=1 (default in test_helper.rb)
+bundle exec rake test
+
+# Full suite forced onto the pure Ruby backend
+NATIVE_VECTOR=true bundle exec rake test
+
+# Exact 18-proof Z3 inventory + mutation counterexamples (requires trusted `z3` on PATH)
 bundle exec rake test:proofs
+
+# Ordinary consumer-mode suites with the contract DSL completely inert
+bundle exec rake test:consumer_bayes
+bundle exec rake test:consumer
+
+# Increase Rantly property cases or pick a custom seed
+CONTRACT_PROPERTY_CASES=200 CONTRACT_PROPERTY_SEED=20261229 \
+  bundle exec ruby -Ilib -Itest test/property/adversarial_contracts_test.rb
 ```
 
-The task requires exactly the three named proof obligations, reads production
-source directly, and proves that mutations (the actual historical unconditional
-decrement, increment-by-zero, and unbounded excess-word removal) produce
-counterexamples. Unit tests
-exercise the actual training and untraining callers as well as the runtime
-boundary. CI runs proof verification in the Ruby 4.0 and 4.1 test jobs; the other normal
-unit jobs do not require a solver; proof tests are explicitly excluded from
-the ordinary test task. Ruby 4.1 also joins the existing native
-stemmer and Rails generator matrices. The lockfile uses Bundler 4.1.4,
-which avoids the Ruby 4.1 Pathname incompatibility in Bundler 4.0.3, and JSON
-3.3.2, matching the Ruby 4.1 default gem. The 4.1
-unit/native jobs enable rb-sys's supported compiled-header fallback when
-building PackedArena 0.3.0 from source, so native inference tests remain enabled.
+CI runs the full test suite on Ruby 3.3, 3.4, 4.0, and 4.1, native C extension
+tests on macOS, native stemmer tests on Ruby 3.3/4.0/4.1, Rails 7.2 and 8.1
+generator tests, RuboCop, RBS/Steep typechecking on Ruby 3.4, `test:consumer_bayes`
+and `test:consumer` on Ruby 4.1, and `test:proofs` with Z3 on Ruby 4.0 and 4.1.
 
-A local Ruby 4.1 benchmark used the same native stemmer for exact master and
-this candidate, training then untraining 5,000 short documents over seven
-repetitions. Median elapsed time was 0.155s baseline, 0.152s consumer mode and
-0.161s with development checks enabled. No consumer-mode regression was
-measured on this synthetic workload; these figures are not a throughput
-promise for other corpora. Scoring does not call the verified helpers.
+## Measured consumer cost and isolated packaging check
 
-The candidate gem was also built and installed with native extensions on
-Ruby 4.1 in a temporary gem home with no Trustmark installed. Ordinary training
-and untraining succeeded with the original runtime dependency list and without
-method wrappers or the verifier.
+A repeated paired benchmark (9 alternating repetitions per mode on Ruby 4.1.0
+`+YJIT +PRISM [arm64-darwin25]`, both native C extensions compiled, identical
+deterministic corpus of 5,000 train/untrain documents and 2,000 warmed scoring
+queries) compared exact `master` (`8ffcdc0`) against this branch in consumer
+mode (`CLASSIFIER_TRUSTMARK` unset) and checked mode (`CLASSIFIER_TRUSTMARK=1`):
+
+| Metric (median of 9 paired runs) | `master` (`8ffcdc0`) | Consumer mode | Delta vs `master` | Checked mode (`CLASSIFIER_TRUSTMARK=1`) |
+| --- | ---: | ---: | ---: | ---: |
+| Startup `require 'classifier'` | 15.12 ms / 9,032 allocs | 16.15 ms / 9,845 allocs | +1.03 ms / +813 allocs | 66.01 ms / 17,430 allocs |
+| Startup RSS | 34,880 KB | 35,056 KB | +176 KB (+0.5%) | 37,328 KB |
+| Train + untrain (5,000 docs) | 103.42 ms / 360,026 allocs | 103.14 ms / 360,027 allocs | -0.28 ms / +1 alloc | 229.57 ms / 1,559,922 allocs |
+| Warmed Bayes classify (2,000 docs) | 20.79 ms / 98,240 allocs | 21.07 ms / 98,240 allocs | +0.28 ms / 0 allocs | 35.83 ms / 222,648 allocs |
+| Warmed LR classify (2,000 docs) | 29.66 ms / 148,928 allocs | 29.12 ms / 148,928 allocs | -0.54 ms / 0 allocs | 43.58 ms / 260,928 allocs |
+| Final RSS | 39,904 KB | 40,176 KB | +272 KB (+0.7%) | 43,616 KB |
+
+These figures are measurements on one synthetic workload and machine, not a
+throughput guarantee for other corpora. They confirm zero extra allocations on
+warmed Bayes and LogisticRegression scoring (and +1 object across 10,000 Bayes
+train+untrain operations) in consumer mode, with the small load-time delta
+coming only from loading the five small pure-Ruby integer helper modules while
+keeping all runtime contract checker files unloaded. KNN, LSI, and TF-IDF were
+not microbenchmarked in this table.
+
+The built `.gem` was also installed in a fresh isolated `GEM_HOME` on Ruby
+4.1.0 with `z3` removed from `PATH` and without `trustmark`,
+`trustmark-runtime`, or any development gems installed. Only the original
+runtime dependencies (`matrix`, `mutex_m`, `rake`) were installed, both native
+extensions (`classifier_ext`, `stemmer_ext`) compiled and loaded, all five
+classifiers and both CLI tools (`classifier`, `keywords`) ran cleanly, and no
+Trustmark or Prism constants or wrappers were present.

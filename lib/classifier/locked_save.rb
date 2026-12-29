@@ -26,7 +26,9 @@ module Classifier
     # @rbs [T] () { (String) -> T } -> T
     def write_snapshot
       save_lock.synchronize do
+        before = nil #: Hash[Symbol, untyped]?
         json = synchronize do
+          before = { dirty: @dirty, saving: saving? }.freeze if Trustmark.enabled?
           snapshot = as_json_unlocked.to_json
           @dirty = false
           @saving = true
@@ -43,6 +45,10 @@ module Classifier
           synchronize do
             @dirty = true unless completed
             @saving = false
+            if before
+              after = { dirty: @dirty, saving: saving?, completed: completed }.freeze
+              Contracts::RuntimeChecker.new.check_locked_save(before, after)
+            end
           end
         end
       end
