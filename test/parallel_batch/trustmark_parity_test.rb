@@ -1,0 +1,67 @@
+require_relative '../classify_batch_helper'
+
+# Verifies serial/hybrid/full parallel parity with Trustmark contracts and
+# Z3-verified PartitionMath active across boundary worker counts.
+class ParallelBatchTrustmarkParityTest < Minitest::Test
+  include ClassifyBatchHelper
+
+  def test_bayes_and_lr_parallel_parity_across_boundary_worker_counts
+    texts = batch(size: 260, seed: 20_261_229)
+
+    bayes = Classifier::Bayes.new(:sports, :tech, :food, tokenizer: SHAREABLE)
+    bayes.train(**training(per_topic: 25, seed: 19))
+
+    lr = Classifier::LogisticRegression.new(:sports, :tech, :food, tokenizer: SHAREABLE, max_iterations: 20)
+    lr.train(**training(per_topic: 25, seed: 19))
+    lr.fit
+
+    [bayes, lr].each do |model|
+      serial = model.classify_batch(texts, parallel: false)
+
+      assert_equal :serial, Classifier::ParallelBatch.last_mode
+      [1, 2, 3, 7, 512].each do |workers|
+        parallel = model.classify_batch(texts, parallel: true, workers: workers)
+
+        assert_equal serial, parallel, "#{model.class} parallel parity failed for workers=#{workers}"
+        assert_equal expected_mode(:full), Classifier::ParallelBatch.last_mode
+      end
+    end
+  end
+
+  def test_parallel_batch_calls_proved_partition_math_helpers
+    skip 'Ractor parallel path unavailable' unless Classifier::ParallelBatch.available?
+
+    texts = batch(size: 260, seed: 20_261_229)
+    bayes = Classifier::Bayes.new(:sports, :tech, :food, tokenizer: SHAREABLE)
+    bayes.train(**training(per_topic: 25, seed: 19))
+
+    bounded_calls = []
+    slice_calls = []
+    spying_on_private(Classifier::ParallelBatch, :bounded_worker_count, bounded_calls) do
+      spying_on_private(Classifier::ParallelBatch::Workers, :slice_end_index, slice_calls) do
+        bayes.classify_batch(texts, parallel: true, workers: 3)
+      end
+    end
+
+    refute_empty bounded_calls
+    refute_empty slice_calls
+  end
+
+  private
+
+  def spying_on_private(owner, name, calls)
+    singleton = owner.singleton_class
+    original = :"spied_priv_#{name}"
+    singleton.alias_method(original, name)
+    singleton.define_method(name) do |*args|
+      calls << args
+      send(original, *args)
+    end
+    singleton.send(:private, name)
+    yield
+  ensure
+    singleton.alias_method(name, original)
+    singleton.send(:private, name)
+    singleton.remove_method(original)
+  end
+end

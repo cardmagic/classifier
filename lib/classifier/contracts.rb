@@ -2,11 +2,20 @@
 
 module Classifier
   # Optional Trustmark integration. Enabled only when CLASSIFIER_TRUSTMARK=1 is
-  # present in the environment before Classifier loads; without it the real
-  # Trustmark gem is not loaded and #contract is a no-op.
+  # present in the environment before Classifier loads; without it neither
+  # trustmark nor trustmark-runtime is loaded and #contract is a no-op.
+  #
+  # In checked mode, only `trustmark/runtime` is required so Prism and the Z3
+  # verifier stay out of ordinary runtime and test processes. Trustmark 0.2's
+  # runtime toggle is process-global, so checked mode calls `::Trustmark.enable!`
+  # (never calling `disable!`, which would silently suppress a host app's later
+  # `require 'trustmark'`). Consumer mode never requires or touches `::Trustmark`.
   module Trustmark
     ENABLED = ENV['CLASSIFIER_TRUSTMARK'] == '1' #: bool
-    require 'trustmark' if ENABLED
+    if ENABLED
+      require 'trustmark/runtime'
+      ::Trustmark.enable!
+    end
 
     # @rbs () -> bool
     def self.enabled?
@@ -35,7 +44,7 @@ module Classifier
   #
   # The class lives outside lib/classifier/bayes.rb because `trustmark verify`
   # requires every contract in a verified file to be provable; the bayes.rb
-  # proof inventory is exactly the three scalar document-count helpers.
+  # proof inventory is strictly its five Z3-verified scalar count helpers.
   module Contracts
     # Runtime predicates and Trustmark contracts for whole-model counts,
     # Bayes log-probability scores, and logistic-regression probabilities and
@@ -270,7 +279,7 @@ module Classifier
         keys = categories.is_a?(Hash) ? categories.keys : categories
         return nil unless keys.all? { |key| key.is_a?(Symbol) || key.is_a?(String) }
 
-        keys.map(&:to_s)
+        keys.map(&:to_s).uniq
       end
 
       # @rbs (untyped, Array[String]) -> Hash[String, Integer]?
@@ -302,6 +311,15 @@ module Classifier
         state[key.to_s]
       end
     end
+  end
+
+  if Trustmark.enabled?
+    require_relative 'contracts/bayes_transition_checker'
+    require_relative 'contracts/logistic_regression_checker'
+    require_relative 'contracts/knn_checker'
+    require_relative 'contracts/lsi_checker'
+    require_relative 'contracts/tfidf_checker'
+    require_relative 'contracts/runtime_checker'
   end
 
   private_constant :Contracts

@@ -6,7 +6,8 @@ class TrustmarkDocumentCountProofTest < Minitest::Test
     results = verifier.source(source)
 
     expected = %w[Classifier::Bayes#increment_document_count Classifier::Bayes#decrement_document_count
-                  Classifier::Bayes#removable_word_count]
+                  Classifier::Bayes#removable_word_count Classifier::Bayes#decrement_word_total
+                  Classifier::Bayes#effective_vocab_size]
 
     assert_equal expected.sort, results.map(&:name).sort
     results.each { |result| assert_equal :proved, result.status, result.detail }

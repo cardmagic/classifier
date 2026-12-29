@@ -6,6 +6,7 @@
 
 require 'json'
 require 'mutex_m'
+require_relative 'tfidf/term_math'
 
 module Classifier
   # TF-IDF vectorizer: transforms text to weighted feature vectors.
@@ -17,6 +18,7 @@ module Classifier
   #   tfidf.transform("Dogs are loyal")  # => {:dog=>0.7071..., :loyal=>0.7071...}
   #
   class TFIDF # rubocop:disable Metrics/ClassLength
+    include TermMath
     include Mutex_m
     include LockedSave
     include Streaming
@@ -86,26 +88,9 @@ module Classifier
       raise ArgumentError, 'documents cannot be empty' if documents.empty?
 
       num_documents = documents.size
-      document_frequencies = Hash.new(0)
-
-      documents.each do |doc|
-        terms = extract_terms(doc)
-        terms.each_key { |term| document_frequencies[term] += 1 }
-      end
-
-      vocabulary = {} #: Hash[Symbol, Integer]
-      idf = {} #: Hash[Symbol, Float]
-      vocab_index = 0
-
-      document_frequencies.each do |term, df|
-        next unless within_df_bounds?(df, num_documents)
-
-        vocabulary[term] = vocab_index
-        vocab_index += 1
-
-        # IDF: log((N + 1) / (df + 1)) + 1
-        idf[term] = Math.log((num_documents + 1).to_f / (df + 1)) + 1
-      end
+      min_bound, max_bound = synchronize { df_bounds(num_documents) }
+      document_frequencies = count_document_frequencies(documents)
+      vocabulary, idf = build_vocabulary_and_idf(document_frequencies, num_documents, min_bound, max_bound)
 
       synchronize do
         @num_documents = num_documents
@@ -113,6 +98,7 @@ module Classifier
         @idf = idf
         @fitted = true
         @dirty = true
+        check_tfidf_fit(num_documents, document_frequencies, min_bound, max_bound) if Trustmark.enabled?
       end
 
       self
@@ -121,19 +107,22 @@ module Classifier
     # Transforms a document into a normalized TF-IDF vector.
     # @rbs (String) -> Hash[Symbol, Float]
     def transform(document)
-      raise NotFittedError, 'TFIDF has not been fitted. Call fit first.' unless @fitted
+      fitted, vocabulary, idf = synchronize { [@fitted, @vocabulary, @idf] }
+      raise NotFittedError, 'TFIDF has not been fitted. Call fit first.' unless fitted
 
       terms = extract_terms(document)
       result = {} #: Hash[Symbol, Float]
 
       terms.each do |term, tf|
-        next unless @vocabulary.key?(term)
+        next unless vocabulary.key?(term)
 
         tf_value = @sublinear_tf && tf.positive? ? 1 + Math.log(tf) : tf.to_f
-        result[term] = (tf_value * @idf[term]).to_f
+        result[term] = (tf_value * idf[term]).to_f
       end
 
-      normalize_vector(result)
+      normalized = normalize_vector(result)
+      check_tfidf_transform(normalized, vocabulary) if Trustmark.enabled?
+      normalized
     end
 
     # Fits and transforms in one step.
@@ -201,7 +190,6 @@ module Classifier
       raise StorageError, 'No saved state found' unless data
 
       restore_from_json(data)
-      @dirty = false
       self
     end
 
@@ -214,7 +202,6 @@ module Classifier
       raise StorageError, 'No saved state found' unless data
 
       restore_from_json(data)
-      @dirty = false
       self
     end
 
@@ -399,6 +386,7 @@ module Classifier
         @idf = self.class.send(:symbolize_keys, data['idf'])
         @num_documents = data['num_documents']
         @fitted = data['fitted']
+        @dirty = false
       end
     end
 
@@ -452,17 +440,24 @@ module Classifier
 
     # @rbs (Array[String], Integer) -> Array[Symbol]
     def generate_ngrams(tokens, n) # rubocop:disable Naming/MethodParameterName
-      return [] if tokens.size < n
+      count = ngram_window_count(tokens.size, n)
+      return [] if count.zero?
 
-      tokens.each_cons(n).map { |gram| gram.join('_').intern }
+      Array.new(count) { |index| (tokens[index, n] || []).join('_').intern }
+    end
+
+    # @rbs (Integer) -> [Integer, Integer]
+    def df_bounds(num_docs)
+      [
+        @min_df.is_a?(Float) ? (@min_df * num_docs).ceil : @min_df,
+        @max_df.is_a?(Float) ? (@max_df * num_docs).floor : @max_df
+      ]
     end
 
     # @rbs (Integer, Integer) -> bool
     def within_df_bounds?(doc_freq, num_docs)
-      doc_freq.between?(
-        @min_df.is_a?(Float) ? (@min_df * num_docs).ceil : @min_df,
-        @max_df.is_a?(Float) ? (@max_df * num_docs).floor : @max_df
-      )
+      min_bound, max_bound = df_bounds(num_docs)
+      doc_freq.between?(min_bound, max_bound)
     end
 
     # @rbs (Hash[Symbol, Float]) -> Hash[Symbol, Float]
@@ -473,6 +468,58 @@ module Classifier
       return vector if magnitude.zero?
 
       vector.transform_values { |v| v / magnitude }
+    end
+
+    # @rbs (Array[String]) -> Hash[Symbol, Integer]
+    def count_document_frequencies(documents)
+      document_frequencies = Hash.new(0) #: Hash[Symbol, Integer]
+      documents.each do |doc|
+        extract_terms(doc).each_key { |term| document_frequencies[term] += 1 }
+      end
+      document_frequencies
+    end
+
+    # @rbs (Hash[Symbol, Integer], Integer, Integer, Integer) -> [Hash[Symbol, Integer], Hash[Symbol, Float]]
+    def build_vocabulary_and_idf(document_frequencies, num_documents, min_bound, max_bound)
+      vocabulary = {} #: Hash[Symbol, Integer]
+      idf = {} #: Hash[Symbol, Float]
+      vocab_index = 0
+
+      document_frequencies.each do |term, df|
+        next unless df.between?(min_bound, max_bound)
+
+        vocabulary[term] = vocab_index
+        vocab_index += 1
+        # IDF: log((N + 1) / (df + 1)) + 1
+        idf[term] = Math.log((num_documents + 1).to_f / (df + 1)) + 1
+      end
+
+      [vocabulary, idf]
+    end
+
+    # @rbs (Integer, Hash[Symbol, Integer], Integer, Integer) -> void
+    def check_tfidf_fit(num_documents, document_frequencies, min_bound, max_bound)
+      before = {
+        document_count: num_documents,
+        document_frequencies: document_frequencies,
+        min_df_bound: min_bound,
+        max_df_bound: max_bound
+      }.freeze
+      after = {
+        fitted: @fitted,
+        dirty: @dirty,
+        num_documents: @num_documents,
+        vocabulary: @vocabulary,
+        idf: @idf
+      }.freeze
+      Contracts::TFIDFChecker.new.check_fit_transition(before, after)
+      nil
+    end
+
+    # @rbs (Hash[Symbol, Float], Hash[Symbol, Integer]) -> void
+    def check_tfidf_transform(vector, vocabulary)
+      Contracts::TFIDFChecker.new.check_transform_result({ vector: vector, vocabulary: vocabulary }.freeze)
+      nil
     end
 
     # @rbs (Integer | Float, String) -> void
