@@ -80,6 +80,8 @@ The [Quick Start](#quick-start) below has one example per algorithm.
 
 **Fast repeated Bayes inference.** With the optional `packed_arena` gem, a [reproducible comparison](docs/packed-inference.md#experimental-comparison) on seven public models found explicit snapshot scoring at 1.8-5.5× the Ruby baseline and the warmed default API at 0.99-1.82× baseline speed. All 18,256 compared scores and labels matched exactly. These are measured scoring results, not end-to-end guarantees; the comparison reports table storage separately from process RSS.
 
+**Machine-checked Bayes count transitions.** [Trustmark contracts](docs/formal-verification.md) enforce and prove the actual document-count increment/decrement helpers and excess-word-removal cap in the supported Integer model. Runtime assertions and Z3 verification are development/CI-only; consuming applications run ordinary Ruby without Trustmark as a dependency.
+
 ## How it compares
 
 A reproducible comparison measures this gem against `classifier-reborn` and a hand-rolled Naive Bayes on the SMS Spam corpus: a stratified 80/20 split with seed 42 giving 4460 training and 1114 held-out test messages. It runs classifier 3.3.0 from this checkout against classifier-reborn 2.3.0.

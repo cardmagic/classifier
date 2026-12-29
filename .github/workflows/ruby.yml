@@ -34,10 +34,17 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        ruby-version: ['3.3', '3.4', '4.0']
+        ruby-version: ['3.3', '3.4', '4.0', '4.1']
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+    # PackedArena 0.3.0's rb-sys predates pre-generated Ruby 4.1 bindings.
+    # Compile the stable API against the installed Ruby headers instead.
+    - name: Enable PackedArena source build on Ruby 4.1
+      if: matrix.ruby-version == '4.1'
+      run: |
+        cargo --version
+        echo 'RB_SYS_STABLE_API_COMPILED_FALLBACK=1' >> "$GITHUB_ENV"
     - name: Set up Ruby
       uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b  # v1.353.0
       with:
@@ -45,6 +52,15 @@ jobs:
         bundler-cache: true # runs 'bundle install' and caches installed gems automatically
     - name: Run tests
       run: bundle exec rake test
+    - name: Exercise ordinary consumer mode without runtime checks
+      if: matrix.ruby-version == '4.1'
+      run: bundle exec rake test:consumer_bayes
+    - name: Install Z3 for source verification
+      if: matrix.ruby-version == '4.0' || matrix.ruby-version == '4.1'
+      run: sudo apt-get update && sudo apt-get install -y z3
+    - name: Verify the actual Bayes count contracts and reject mutations
+      if: matrix.ruby-version == '4.0' || matrix.ruby-version == '4.1'
+      run: bundle exec rake test:proofs
 
   # The test job runs without compiling, so it tests the pure-Ruby stemmers.
   # This one compiles the stemmer's C extension and runs the stemmer tests on it.
@@ -52,10 +68,17 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        ruby-version: ['3.3', '4.0']
+        ruby-version: ['3.3', '4.0', '4.1']
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+    # PackedArena 0.3.0's rb-sys predates pre-generated Ruby 4.1 bindings.
+    # Compile the stable API against the installed Ruby headers instead.
+    - name: Enable PackedArena source build on Ruby 4.1
+      if: matrix.ruby-version == '4.1'
+      run: |
+        cargo --version
+        echo 'RB_SYS_STABLE_API_COMPILED_FALLBACK=1' >> "$GITHUB_ENV"
     - name: Set up Ruby
       uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b  # v1.353.0
       with:
@@ -64,7 +87,7 @@ jobs:
     - name: Compile the stemmer extension
       run: bundle exec rake compile:stemmer_ext
     - name: Check that the C stemmer is loaded
-      run: bundle exec ruby -Ilib -rclassifier -e 'abort "C stemmer not loaded" unless Classifier::Stemmer.backend == :native'
+      run: bundle exec ruby -Ilib -e 'require "classifier"; abort "C stemmer not loaded" unless Classifier::Stemmer.backend == :native'
     - name: Run the stemmer and tokenizer tests
       run: bundle exec ruby -Ilib -Itest -e 'ARGV.each { |f| require File.expand_path(f) }' test/stemmer/stemmer_test.rb test/tokenizer/tokenizer_test.rb test/tokenizer/default_fixtures_test.rb
 
@@ -72,7 +95,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        ruby-version: ['3.3', '3.4', '4.0']
+        ruby-version: ['3.3', '3.4', '4.0', '4.1']
         rails-version: ['7_2', '8_1']
     env:
       BUNDLE_GEMFILE: ${{ github.workspace }}/gemfiles/rails_${{ matrix.rails-version }}.gemfile

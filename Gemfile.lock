@@ -28,7 +28,7 @@ GEM
     ffi (1.17.4-x86_64-linux-gnu)
     fileutils (1.8.2)
     hashdiff (2.0.1)
-    json (3.3.1)
+    json (3.3.2)
     language_server-protocol (3.17.0.6)
     lint_roller (1.1.0)
     listen (3.10.1)
@@ -122,6 +122,8 @@ GEM
     strscan (3.2.0)
     terminal-table (4.1.0)
       unicode-display_width (>= 1.1.1, < 4)
+    trustmark (0.1.0)
+      prism (>= 1.8, < 3)
     tsort (0.2.0)
     unicode-display_width (3.3.0)
       unicode-emoji (~> 4.3)
@@ -159,7 +161,8 @@ DEPENDENCIES
   rubocop-minitest
   simplecov
   steep
+  trustmark (~> 0.1.0)
   webmock
 
 BUNDLED WITH
-  4.0.3
+  4.1.4
