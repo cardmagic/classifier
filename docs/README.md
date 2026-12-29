@@ -38,6 +38,10 @@ The [README](../README.md) gives the short tour. These pages give the detail.
 | [Batch classification](batch-classification.md) | `classify_batch`, with opt-in Ractor parallelism (hybrid on Ruby 3.3+, full parallel on 4.0+) |
 | [Cross-validation](evaluation.md) | Stratified k-fold scores and their spread for any classifier |
 
+## Project decisions
+
+- [Contract-first verification](adr/0001-contract-first-verification.md): review contracts, not code line by line
+
 ## Which classifier
 
 Start with Bayes. It trains in one pass, needs no fit step, and handles most
