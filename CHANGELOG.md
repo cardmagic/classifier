@@ -81,7 +81,8 @@
   and exits 1 when a phase exceeds its calibrated ceiling. Run it from the
   repository root with
   `bundle exec ruby -Ilib benchmarks/resource_budget.rb` after
-  `bundle exec rake compile`; `--measure` prints the raw measurements as JSON.
+  `bundle exec rake compile`; `CLASSIFIER_TRUSTMARK=0 bundle exec ruby -Ilib
+  benchmarks/resource_budget.rb --measure` prints the raw measurements as JSON.
 
 ## 3.3.0 - 2026-12-26
 

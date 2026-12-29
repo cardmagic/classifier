@@ -9,7 +9,8 @@
 # The ceilings are calibrated for the compiled native stemmer on Ruby 4.0.10
 # (arm64-darwin27) with packed inference; run `bundle exec rake compile` first.
 # The script prints the measured and ceiling values and exits 1 when any phase
-# exceeds a ceiling. `--measure` prints the raw measurements as JSON instead.
+# exceeds a ceiling. `CLASSIFIER_TRUSTMARK=0 bundle exec ruby -Ilib
+# benchmarks/resource_budget.rb --measure` prints the raw measurements as JSON.
 #
 # The measurement runs in a child Ruby process with CLASSIFIER_TRUSTMARK=0 set
 # before Classifier is loaded, so it measures the default consumer path with
@@ -171,7 +172,8 @@ module ResourceBudget # rubocop:disable Metrics/ModuleLength
 
   def verify_loaded_classifier(lib)
     loaded = $LOADED_FEATURES.find { |path| path.end_with?('/classifier.rb') }.to_s
-    raise "classifier loaded from #{loaded}, not this checkout" unless loaded.start_with?(lib)
+    expected = File.join(File.expand_path(lib), 'classifier.rb')
+    raise "classifier loaded from #{loaded}, not this checkout" unless File.expand_path(loaded) == expected
   end
 
   def capture_environment

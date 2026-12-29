@@ -186,6 +186,13 @@ class ResourceBudgetTest < Minitest::Test
     error = assert_raises(RuntimeError) { ResourceBudget.verify_loaded_classifier('/expected/lib') }
 
     assert_includes error.message, 'classifier loaded from /elsewhere/lib/classifier.rb, not this checkout'
+
+    $LOADED_FEATURES.replace(original_features)
+    $LOADED_FEATURES.unshift('/expected/libevil/classifier.rb')
+
+    error = assert_raises(RuntimeError) { ResourceBudget.verify_loaded_classifier('/expected/lib') }
+
+    assert_includes error.message, 'classifier loaded from /expected/libevil/classifier.rb, not this checkout'
   ensure
     $LOADED_FEATURES.replace(original_features)
   end
