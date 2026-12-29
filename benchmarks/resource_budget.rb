@@ -6,8 +6,10 @@
 #
 #   bundle exec ruby -Ilib benchmarks/resource_budget.rb
 #
-# The ceilings are calibrated for the compiled native stemmer; run
-# `bundle exec rake compile` first.
+# The ceilings are calibrated for the compiled native stemmer on Ruby 4.0.10
+# (arm64-darwin27) with packed inference; run `bundle exec rake compile` first.
+# The script prints the measured and ceiling values and exits 1 when any phase
+# exceeds a ceiling. `--measure` prints the raw measurements as JSON instead.
 #
 # The measurement runs in a child Ruby process with CLASSIFIER_TRUSTMARK=0 set
 # before Classifier is loaded, so it measures the default consumer path with
@@ -60,10 +62,10 @@ module ResourceBudget # rubocop:disable Metrics/ModuleLength
   # runs plus 25 percent, rounded up. Time ceilings are five times the maximum
   # observed local median, rounded up to whole milliseconds. Baselines were
   # collected on Ruby 4.0.10, arm64-darwin27, Apple M2 Ultra with the native
-  # stemmer and packed inference available. Training (unchanged workload):
-  # 15 local runs observed at most 22_127 allocations and a 14.94 ms median.
-  # Classification (200 documents split between classify and classifications):
-  # 15 local runs observed at most 11_414 allocations and a 3.86 ms median.
+  # stemmer and packed inference available. Training: maximum local run of
+  # 22_127 allocations and maximum median of 14.94 ms. Classification (200
+  # documents split between classify and classifications): 15 local runs
+  # observed at most 11_414 allocations and a 3.86 ms median.
   CEILINGS = {
     training: { allocations: 27_659, seconds: 0.075 },
     classification: { allocations: 14_268, seconds: 0.020 }
@@ -129,7 +131,7 @@ module ResourceBudget # rubocop:disable Metrics/ModuleLength
     return if backend == 'native'
 
     abort "resource budget ceilings require the native stemmer; current stemmer backend is #{backend}. " \
-          'Run `bundle exec rake compile` first.'
+          'Run `bundle exec rake compile` first, and unset CLASSIFIER_PURE_RUBY_STEMMER if it is set.'
   end
 
   def measure_in_subprocess
@@ -137,7 +139,10 @@ module ResourceBudget # rubocop:disable Metrics/ModuleLength
     script = File.expand_path(__FILE__)
     stdout, stderr, status = Open3.capture3({ 'CLASSIFIER_TRUSTMARK' => '0' },
                                             RbConfig.ruby, '-I', lib, script, '--measure')
-    abort "measurement process failed (exit #{status.exitstatus}):\n#{stderr}" unless status.success?
+    unless status.success?
+      reason = status.exitstatus ? "exit #{status.exitstatus}" : "signal #{status.termsig}"
+      abort "measurement process failed (#{reason}):\n#{stderr}"
+    end
 
     JSON.parse(stdout, symbolize_names: true)
   end
@@ -161,6 +166,10 @@ module ResourceBudget # rubocop:disable Metrics/ModuleLength
     lib = File.expand_path('../lib', __dir__)
     $LOAD_PATH.unshift(lib)
     require 'classifier'
+    verify_loaded_classifier(lib)
+  end
+
+  def verify_loaded_classifier(lib)
     loaded = $LOADED_FEATURES.find { |path| path.end_with?('/classifier.rb') }.to_s
     raise "classifier loaded from #{loaded}, not this checkout" unless loaded.start_with?(lib)
   end

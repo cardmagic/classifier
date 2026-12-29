@@ -14,6 +14,9 @@ Ractor modes) on the same held-out test sets. Unlike `run.rb`, it loads this
 repository's `lib/` and runs with the repository's own bundle; see the comment
 at the top of the script.
 
+`resource_budget.rb` is a standalone allocation and wall-time check for
+`Classifier::Bayes` training and classification; see "Resource budgets" below.
+
 ## Run it
 
 Requirements: Ruby 3.3 or newer, Bundler, a C compiler (classifier and
@@ -196,6 +199,28 @@ and writes dated JSON and Markdown results into `results/` next to the G4
 results. Accuracy and the scored metrics are deterministic across runs;
 wall-clock times vary. The measured numbers and the notes on tokenizers,
 smoothing, and LOC counting live in the results files, not in this README.
+
+## Resource budgets
+
+`resource_budget.rb` is a standalone regression check for `Classifier::Bayes`
+training and classification cost, not an accuracy benchmark. It builds a
+fixed synthetic ham/spam corpus from seed `20_261_229`, measures allocations
+(`GC.stat(:total_allocated_objects)`) and wall time (`Process.clock_gettime`)
+for training a fresh model and for classifying 200 documents (split between
+`classify` and `classifications`), and compares the medians of five
+repetitions against separate allocation and time ceilings.
+
+Run it from the repository root after compiling the native stemmer:
+
+```bash
+bundle exec rake compile
+bundle exec ruby -Ilib benchmarks/resource_budget.rb
+```
+
+The ceilings are calibrated for Ruby 4.0.10 on arm64-darwin27 (Apple M2 Ultra)
+with the native stemmer and packed inference. The script aborts with a
+diagnostic when the stemmer backend is not `native`, and exits 1 listing every
+exceeded ceiling. Pass `--measure` to print the raw measurements as JSON.
 
 ## Data sources and licenses
 

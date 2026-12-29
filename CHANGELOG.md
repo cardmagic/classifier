@@ -76,6 +76,12 @@
   `benchmarks/lib/handrolled_nb.rb`. Run it from `benchmarks/` after
   `bundle install`. It writes measured accuracy, timing, and size results to
   `benchmarks/results/`.
+- `benchmarks/resource_budget.rb` measures allocations and wall time for
+  `Classifier::Bayes` training and classification on a fixed synthetic corpus
+  and exits 1 when a phase exceeds its calibrated ceiling. Run it from the
+  repository root with
+  `bundle exec ruby -Ilib benchmarks/resource_budget.rb` after
+  `bundle exec rake compile`; `--measure` prints the raw measurements as JSON.
 
 ## 3.3.0 - 2026-12-26
 

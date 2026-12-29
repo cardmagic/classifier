@@ -164,6 +164,60 @@ class ResourceBudgetTest < Minitest::Test
 
     assert_includes err, 'require the native stemmer'
     assert_includes err, 'bundle exec rake compile'
+    assert_includes err, 'CLASSIFIER_PURE_RUBY_STEMMER'
+  end
+
+  def test_measure_aborts_without_the_trustmark_contract
+    original = ENV.fetch('CLASSIFIER_TRUSTMARK', nil)
+    ENV['CLASSIFIER_TRUSTMARK'] = '1'
+    _, err = capture_io do
+      assert_raises(SystemExit) { ResourceBudget.measure }
+    end
+
+    assert_includes err, 'CLASSIFIER_TRUSTMARK=0 must be set before loading Classifier'
+  ensure
+    ENV['CLASSIFIER_TRUSTMARK'] = original
+  end
+
+  def test_verify_loaded_classifier_rejects_a_classifier_from_another_path
+    original_features = $LOADED_FEATURES.dup
+    $LOADED_FEATURES.unshift('/elsewhere/lib/classifier.rb')
+
+    error = assert_raises(RuntimeError) { ResourceBudget.verify_loaded_classifier('/expected/lib') }
+
+    assert_includes error.message, 'classifier loaded from /elsewhere/lib/classifier.rb, not this checkout'
+  ensure
+    $LOADED_FEATURES.replace(original_features)
+  end
+
+  def test_verify_loaded_classifier_accepts_the_checkout_path
+    original_features = $LOADED_FEATURES.dup
+    $LOADED_FEATURES.unshift('/expected/lib/classifier.rb')
+
+    assert_nil ResourceBudget.verify_loaded_classifier('/expected/lib')
+  ensure
+    $LOADED_FEATURES.replace(original_features)
+  end
+
+  def test_median_returns_the_middle_value
+    assert_equal 3, ResourceBudget.median([5, 1, 3])
+    assert_equal 3, ResourceBudget.median([4, 1, 3, 2])
+  end
+
+  def test_summarize_reports_the_median_and_spread_of_repetitions
+    runs = [
+      { allocations: 10, seconds: 0.1 },
+      { allocations: 30, seconds: 0.3 },
+      { allocations: 20, seconds: 0.2 }
+    ]
+    summary = ResourceBudget.summarize(runs)
+
+    assert_equal 20, summary[:allocations]
+    assert_equal 30, summary[:allocations_max]
+    assert_equal [10, 30, 20], summary[:allocations_runs]
+    assert_in_delta 0.2, summary[:seconds]
+    assert_in_delta 0.3, summary[:seconds_max]
+    assert_equal [0.1, 0.3, 0.2], summary[:seconds_runs]
   end
 
   def test_within_budget_matches_the_printed_status_at_exact_ceilings
@@ -199,6 +253,22 @@ class ResourceBudgetTest < Minitest::Test
     Open3.define_singleton_method(:capture3, original)
   end
 
+  def test_measure_in_subprocess_reports_a_signal_when_the_child_is_killed
+    killed_status = Struct.new(:termsig) do
+      def exitstatus = nil
+      def success? = false
+    end.new(9)
+    original = Open3.method(:capture3)
+    Open3.define_singleton_method(:capture3) { |*| ['', '', killed_status] }
+    _, err = capture_io do
+      assert_raises(SystemExit) { ResourceBudget.measure_in_subprocess }
+    end
+
+    assert_includes err, 'measurement process failed (signal 9)'
+  ensure
+    Open3.define_singleton_method(:capture3, original)
+  end
+
   def test_classification_documents_use_both_entry_points_without_repeating_documents
     calls = []
     model = Object.new
@@ -227,8 +297,17 @@ class ResourceBudgetTest < Minitest::Test
     assert_equal %i[classification environment repetitions training], payload.keys.sort
     assert_equal ResourceBudget::REPETITIONS, payload[:repetitions]
     ResourceBudget::PHASES.each do |phase|
-      assert_kind_of Integer, payload.dig(phase, :allocations)
-      assert_kind_of Float, payload.dig(phase, :seconds)
+      summary = payload.fetch(phase)
+      allocation_runs = summary.fetch(:allocations_runs)
+      second_runs = summary.fetch(:seconds_runs)
+
+      assert_kind_of Integer, summary[:allocations]
+      assert_kind_of Float, summary[:seconds]
+      assert_equal ResourceBudget::REPETITIONS, allocation_runs.size
+      assert_equal ResourceBudget::REPETITIONS, second_runs.size
+      assert_equal allocation_runs.max, summary[:allocations_max]
+      assert_equal ResourceBudget.median(allocation_runs), summary[:allocations]
+      assert_in_delta second_runs.max, summary[:seconds_max]
     end
   end
 
@@ -239,6 +318,7 @@ class ResourceBudgetTest < Minitest::Test
     assert_equal 1, status.exitstatus, out
     assert_includes err, 'require the native stemmer'
     assert_includes err, 'bundle exec rake compile'
+    assert_includes err, 'CLASSIFIER_PURE_RUBY_STEMMER'
   end
 
   def test_loading_the_script_does_not_run_the_benchmark
