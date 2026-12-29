@@ -77,12 +77,47 @@ class TrustmarkDocumentCountTest < Minitest::Test
     end
   end
 
-  def test_noninteger_legacy_document_count_is_rejected_without_changing_the_count
-    classifier = Classifier::Bayes.new('Spam')
+  def test_noninteger_legacy_document_count_rejection_preserves_model_and_cache
+    classifier = warmed_classifier
     counts = classifier.instance_variable_get(:@category_counts)
     counts[:Spam] = 2.5
-    assert_raises(Trustmark::PreconditionError) { classifier.train spam: 'word' }
-    assert_raises(Trustmark::PreconditionError) { classifier.untrain spam: 'word' }
-    assert_in_delta(2.5, counts[:Spam])
+    original = snapshot(classifier)
+    operations = [-> { classifier.train spam: 'word' },
+                  -> { classifier.train_batch(:spam, ['word']) },
+                  -> { classifier.untrain spam: 'word' }]
+    operations.each do |operation|
+      assert_raises(Trustmark::PreconditionError, &operation)
+      assert_equal original, snapshot(classifier)
+    end
+  end
+
+  def test_excess_removal_contract_failure_preserves_even_prior_words_and_cache
+    classifier = warmed_classifier
+    banana = classifier.send(:tokenize, 'banana').keys.first
+    classifier.instance_variable_get(:@categories)[:Spam][banana] = 0.5
+    original = snapshot(classifier)
+
+    assert_raises(Trustmark::PreconditionError) { classifier.untrain spam: 'apple banana banana' }
+    assert_equal original, snapshot(classifier)
+  end
+
+  private
+
+  def warmed_classifier
+    classifier = Classifier::Bayes.new('Spam')
+    classifier.train spam: 'apple banana'
+    classifier.instance_variable_set(:@dirty, false)
+    classifier.send(:cached_vocab_size)
+    classifier.send(:cached_training_count)
+    cache = classifier.instance_variable_get(:@packed_cache)
+    cache.scorer = false
+    cache.reused?
+    classifier
+  end
+
+  def snapshot(classifier)
+    cache = classifier.instance_variable_get(:@packed_cache)
+    [classifier.to_json, classifier.dirty?, classifier.instance_variable_get(:@cached_vocab_size),
+     classifier.instance_variable_get(:@cached_training_count), cache.scorer, cache.instance_variable_get(:@seen)]
   end
 end

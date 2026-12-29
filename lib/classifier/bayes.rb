@@ -6,7 +6,7 @@
 
 require 'json'
 require 'mutex_m'
-require 'trustmark'
+require_relative 'contracts'
 
 module Classifier
   class Bayes # rubocop:disable Metrics/ClassLength
@@ -543,11 +543,14 @@ module Classifier
         # Checked again under the lock: #remove_category can run between batches.
         raise ArgumentError, "No such category: #{category}" unless @categories.key?(category)
 
-        invalidate_caches
-        @dirty = true
-        batch.each do |text|
+        batch.each_with_index do |text, index|
           word_hash = tokenize(text)
-          @category_counts[category] = increment_document_count(@category_counts[category])
+          updated_count = increment_document_count(@category_counts[category])
+          if index.zero?
+            invalidate_caches
+            @dirty = true
+          end
+          @category_counts[category] = updated_count
           word_hash.each do |word, count|
             @categories[category][word] ||= 0
             @categories[category][word] += count
@@ -566,9 +569,10 @@ module Classifier
       synchronize do
         raise ArgumentError, "No such category: #{category}" unless @categories.key?(category)
 
+        updated_count = increment_document_count(@category_counts[category])
         invalidate_caches
         @dirty = true
-        @category_counts[category] = increment_document_count(@category_counts[category])
+        @category_counts[category] = updated_count
         word_hash.each do |word, count|
           @categories[category][word] ||= 0
           @categories[category][word] += count
@@ -586,27 +590,49 @@ module Classifier
       synchronize do
         raise ArgumentError, "No such category: #{category}" unless @categories.key?(category)
 
-        invalidate_caches
-        @dirty = true
         prior_count = @category_counts[category]
         updated_count = decrement_document_count(prior_count)
+        category_words = @categories.fetch(category)
+        prepare_word_removals(category_words, word_hash) if Trustmark.enabled?
+        invalidate_caches
+        @dirty = true
         @category_counts[category] = updated_count if updated_count != prior_count
-        word_hash.each do |word, count|
-          next unless @total_words >= 0
+        apply_word_removals(category, category_words, word_hash)
+      end
+    end
 
-          original = @categories[category][word] || 0
-          # The normal path already has count <= original. Reserve the runtime
-          # contract for the excess-removal boundary to avoid wrapping every token.
-          removed = count > original ? removable_word_count(original, count) : count
-          remaining = original - removed
-          if remaining.positive?
-            @categories[category][word] = remaining
-          else
-            @categories[category].delete(word)
-          end
-          @category_word_count[category] -= removed if @category_word_count[category] >= removed
-          @total_words -= removed
+    # Apply either the normal requested removals or the development preflight plan.
+    # @rbs (Symbol, Hash[Symbol, Integer], Hash[Symbol, Integer]) -> void
+    def apply_word_removals(category, category_words, word_hash)
+      word_hash.each do |word, requested|
+        next unless @total_words >= 0
+
+        original = category_words[word] || 0
+        removed = requested > original ? removable_word_count(original, requested) : requested
+        remaining = original - removed
+        if remaining.positive?
+          category_words[word] = remaining
+        else
+          category_words.delete(word)
         end
+        @category_word_count[category] -= removed if @category_word_count[category] >= removed
+        @total_words -= removed
+      end
+    end
+
+    # Tokenization returns a fresh local hash. Check all excess-removal contracts
+    # before changing the model or invalidating caches, reusing the hash as the
+    # development-mode removal plan. Simulate the existing total guard for inconsistent legacy data.
+    # @rbs (Hash[Symbol, Integer], Hash[Symbol, Integer]) -> void
+    def prepare_word_removals(category_words, word_hash)
+      total = @total_words
+      word_hash.each do |word, requested|
+        break unless total >= 0
+
+        original = category_words[word] || 0
+        removed = requested > original ? removable_word_count(original, requested) : requested
+        word_hash[word] = removed if removed != requested
+        total -= removed
       end
     end
 

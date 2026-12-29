@@ -1,9 +1,21 @@
 # Verified Bayes count transitions
 
 Classifier uses [Trustmark](https://github.com/cardmagic/trustmark) 0.1 for
-runtime contracts and optional Z3 source verification. Normal `gem install
-classifier` installs the runtime dependency; Z3 is only needed for the
-verification task, not for training, classification, or ordinary tests.
+development-only runtime contracts and source verification. Normal
+`gem install classifier` does **not** install Trustmark, load its verifier, or
+wrap methods in runtime checks. Contract declarations are inert on library
+load unless explicitly opted in. Z3 is only needed for verification, never
+for ordinary library use.
+
+The test suite enables checks before loading Classifier. To opt in during
+local development (with development dependencies installed), set
+`CLASSIFIER_TRUSTMARK=1` before requiring Classifier. The choice is made
+at load time. An application that separately uses Trustmark does not
+implicitly enable Classifier's checks. `bundle exec rake test:consumer_bayes`
+exercises the ordinary Bayes paths with checks off, and CI runs that task on
+Ruby 4.1. Production behavior remains ordinary
+Ruby arithmetic; contract violations are detected during development and CI,
+not raised by default for consumers.
 
 Three private helpers in `lib/classifier/bayes.rb` implement real count transitions
 under the same lock as the existing single-document, batch and untraining paths.
@@ -14,10 +26,15 @@ negative. The excess-word-removal helper proves that the amount removed is exact
 minimum of the trained and requested occurrence counts, and for valid
 nonnegative inputs it is nonnegative and bounded by both. The real untraining
 caller applies it when the request exceeds the stored word count, then uses the
-same removed amount for category and global totals. The common branch already
+same removed amount for category and global totals. With development checks enabled, before any mutation or cache
+invalidation, untraining checks all excess removals using the fresh token hash
+as a local plan. Document-count contracts are also checked before marking the
+model dirty. A contract rejection leaves the affected operation's model and
+cache state unchanged. In consumer mode the contract-only preflight is skipped. The common branch already
 has requested ≤ stored and avoids the per-token contract wrapper. Legacy
-negative Integer removal semantics stay unchanged; malformed noninteger inputs
-are rejected at the contracted document-count and excess-removal boundaries.
+negative Integer removal semantics stay unchanged; with development mode
+enabled, malformed noninteger inputs are rejected at the contracted
+document-count and excess-removal boundaries.
 
 These are mathematical proofs of the helper expressions under the supported
 Ruby Integer model. They do not claim proof of all of Bayes, tokenization,
@@ -36,22 +53,22 @@ decrement, increment-by-zero, and unbounded excess-word removal) produce
 counterexamples. Unit tests
 exercise the actual training and untraining callers as well as the runtime
 boundary. CI runs proof verification in the Ruby 4.0 and 4.1 test jobs; the other normal
-unit jobs do not require a solver. Ruby 4.1 also joins the existing native
+unit jobs do not require a solver; proof tests are explicitly excluded from
+the ordinary test task. Ruby 4.1 also joins the existing native
 stemmer and Rails generator matrices. The lockfile uses Bundler 4.1.4,
 which avoids the Ruby 4.1 Pathname incompatibility in Bundler 4.0.3, and JSON
 3.3.2, matching the Ruby 4.1 default gem. The 4.1
 unit/native jobs enable rb-sys's supported compiled-header fallback when
 building PackedArena 0.3.0 from source, so native inference tests remain enabled.
 
-The original two-contract change was measured in a local Ruby 3.4.7 synthetic benchmark of 5,000 short documents (batch training
-followed by matched single-document untraining, seven repetitions) measured
-0.450s baseline median versus 0.463s with the contracts (~3% extra time).
-This is not a prediction for other corpora; scoring does not call these count
-transition helpers.
+A local Ruby 4.1 benchmark used the same native stemmer for exact master and
+this candidate, training then untraining 5,000 short documents over seven
+repetitions. Median elapsed time was 0.155s baseline, 0.152s consumer mode and
+0.161s with development checks enabled. No consumer-mode regression was
+measured on this synthetic workload; these figures are not a throughput
+promise for other corpora. Scoring does not call the verified helpers.
 
-A second local Ruby 4.1 benchmark used the same native stemmer on both
-versions and measured matched untraining of 5,000 short documents over seven
-repetitions: 0.083s prior PR median versus 0.081s with the excess-removal helper.
-No common-path regression was measured in that synthetic benchmark; the
-runtime check is deliberately focused on over-removal. The earlier full
-per-token contract candidate was slower and was not retained.
+The candidate gem was also built and installed with native extensions on
+Ruby 4.1 in a temporary gem home with no Trustmark installed. Ordinary training
+and untraining succeeded with the original runtime dependency list and without
+method wrappers or the verifier.

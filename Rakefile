@@ -29,7 +29,7 @@ RACTOR_TESTS = FileList['test/bayes/classify_batch_test.rb', 'test/logistic_regr
 
 Rake::TestTask.new('test:main') do |t|
   t.libs << 'lib'
-  t.test_files = FileList['test/*/*_test.rb'].exclude(*RACTOR_TESTS)
+  t.test_files = FileList['test/*/*_test.rb'].exclude(*RACTOR_TESTS, 'test/verification/**/*')
   t.verbose = true
 end
 
@@ -48,6 +48,16 @@ task 'test:ractor' => 'test:ractor:coverage_name'
 # Run the unit tests
 desc 'Run all unit tests'
 task test: %w[test:main test:ractor]
+
+desc 'Exercise the normal consumer Bayes paths with the contract DSL inert'
+task 'test:consumer_bayes' do
+  previous = ENV.fetch('CLASSIFIER_TRUSTMARK', nil)
+  ENV['CLASSIFIER_TRUSTMARK'] = '0'
+  tests = FileList['test/bayes/*_test.rb'].exclude('test/bayes/trustmark_document_count_test.rb')
+  ruby '-Ilib', '-Itest', '-e', 'ARGV.each { |file| require File.expand_path(file) }', *tests
+ensure
+  ENV['CLASSIFIER_TRUSTMARK'] = previous
+end
 
 desc 'Verify Classifier source contracts with Z3 (not required for ordinary unit tests)'
 task 'test:proofs' do

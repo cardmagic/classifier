@@ -5,7 +5,6 @@ PATH
       matrix
       mutex_m (~> 0.2)
       rake
-      trustmark (~> 0.1.0)
 
 GEM
   remote: https://rubygems.org/
@@ -162,6 +161,7 @@ DEPENDENCIES
   rubocop-minitest
   simplecov
   steep
+  trustmark (~> 0.1.0)
   webmock
 
 BUNDLED WITH

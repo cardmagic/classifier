@@ -29,10 +29,10 @@ Gem::Specification.new do |s|
   s.add_dependency 'mutex_m', '~> 0.2'
   s.add_dependency 'rake'
   s.add_dependency 'matrix'
-  s.add_dependency 'trustmark', '~> 0.1.0'
   s.add_development_dependency 'minitest'
   s.add_development_dependency 'rbs-inline'
   s.add_development_dependency 'rdoc'
   s.add_development_dependency 'rake-compiler'
   s.add_development_dependency 'webmock'
+  s.add_development_dependency 'trustmark', '~> 0.1.0'
 end
