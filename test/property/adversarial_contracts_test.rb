@@ -220,11 +220,29 @@ class AdversarialContractsTest < Minitest::Test
   end
 
   def test_concurrent_knn_k_and_lsi_max_rank_updates_do_not_trigger_false_violations
-    knn = Classifier::KNN.new(k: 3)
+    knn = Classifier::KNN.new(k: 3, weighted: false)
     knn.add(spam: ['buy cheap offer', 'free discount prize'], ham: ['meeting project notes', 'quarterly report'])
-    setter_thread = Thread.new { 50.times { |i| knn.k = (i % 3) + 1 } }
-    50.times { knn.classify_with_neighbors('cheap offer') }
+    entered = Queue.new
+    setter_thread = nil
+    knn.define_singleton_method(:tally_votes) do |neighbors, weighted = @weighted|
+      result = super(neighbors, weighted)
+      unless setter_thread
+        setter_thread = Thread.new do
+          entered << true
+          knn.weighted = true
+          knn.k = 1
+        end
+        entered.pop
+        Thread.pass
+      end
+      result
+    end
+    res = knn.classify_with_neighbors('cheap offer')
     setter_thread.join
+
+    assert_equal 3, res[:neighbors].size
+    assert knn.weighted
+    assert_equal 1, knn.k
 
     lsi = Classifier::LSI.new(incremental: true, max_rank: 3)
     lsi.add(a: ['alpha apple drive', 'alpha banana drive'], b: ['beta grape match', 'beta team match'])

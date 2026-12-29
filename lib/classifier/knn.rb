@@ -35,14 +35,14 @@ module Classifier
     # except rounding noise.
     NOISE_SIMILARITY = 1e-9 #: Float
 
-    attr_reader :k
+    attr_reader :k, :weighted
 
     # The custom tokenizer of the underlying LSI index, or nil for the default.
     # @rbs () -> untyped
     def tokenizer
       @lsi.tokenizer
     end
-    attr_accessor :weighted, :storage
+    attr_accessor :storage
 
     # Creates a new kNN classifier.
     # +tokenizer:+ is passed to the LSI index that stores the examples
@@ -84,8 +84,9 @@ module Classifier
     def classify_with_neighbors(text)
       synchronize do
         neighbor_limit = @k
-        result, available_count = compute_classification_unlocked(text, neighbor_limit)
-        check_knn_classification(text, result, available_count, neighbor_limit) if Trustmark.enabled?
+        weighted = @weighted
+        result, available_count = compute_classification_unlocked(text, neighbor_limit, weighted)
+        check_knn_classification(text, result, available_count, neighbor_limit, weighted) if Trustmark.enabled?
         result
       end
     end
@@ -117,6 +118,11 @@ module Classifier
     def k=(value)
       validate_k!(value)
       synchronize { @k = value }
+    end
+
+    # @rbs (bool) -> bool
+    def weighted=(value)
+      synchronize { @weighted = value }
     end
 
     # Provides dynamic training methods for categories.
@@ -342,29 +348,29 @@ module Classifier
 
     # Only neighbors with a real similarity vote. When there are none, as for a
     # text without known words, all neighbors vote.
-    # @rbs (Array[Hash[Symbol, untyped]]) -> Hash[String | Symbol, Float]
-    def tally_votes(neighbors)
+    # @rbs (Array[Hash[Symbol, untyped]], ?bool) -> Hash[String | Symbol, Float]
+    def tally_votes(neighbors, weighted = @weighted)
       votes = Hash.new(0.0)
       similar = neighbors.select { |neighbor| neighbor[:similarity] > NOISE_SIMILARITY }
       voters = similar.empty? ? neighbors : similar
 
       voters.each do |neighbor|
         category = neighbor[:category] or next
-        weight = @weighted ? neighbor[:similarity] : 1.0
+        weight = weighted ? neighbor[:similarity] : 1.0
         votes[category] += weight
       end
 
       votes
     end
 
-    # @rbs (String, Integer) -> [Hash[Symbol, untyped], Integer]
-    def compute_classification_unlocked(text, neighbor_limit)
+    # @rbs (String, Integer, bool) -> [Hash[Symbol, untyped], Integer]
+    def compute_classification_unlocked(text, neighbor_limit, weighted)
       return [empty_result, 0] if @lsi.items.empty?
 
       neighbors, available_count = find_neighbors_with_count(text, neighbor_limit)
       return [empty_result, available_count] if neighbors.empty?
 
-      votes = tally_votes(neighbors)
+      votes = tally_votes(neighbors, weighted)
       winner = votes.max_by { |_, v| v }&.first
       return [empty_result, available_count] unless winner
 
@@ -374,14 +380,14 @@ module Classifier
       [{ category: winner, neighbors: neighbors, votes: votes, confidence: confidence }, available_count]
     end
 
-    # @rbs (String, Hash[Symbol, untyped], Integer, Integer) -> void
-    def check_knn_classification(query, result, available_count, neighbor_limit)
+    # @rbs (String, Hash[Symbol, untyped], Integer, Integer, bool) -> void
+    def check_knn_classification(query, result, available_count, neighbor_limit, weighted)
       state = {
         k: neighbor_limit,
         item_count: available_count,
         query: query,
         noise_similarity: NOISE_SIMILARITY,
-        weighted: @weighted,
+        weighted: weighted,
         result: result
       }.freeze
       Contracts::KNNChecker.new.check_classification(state)
