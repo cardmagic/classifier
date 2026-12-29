@@ -83,8 +83,8 @@ module Classifier
     # @rbs (String) -> Hash[Symbol, untyped]
     def classify_with_neighbors(text)
       synchronize do
-        result = compute_classification_unlocked(text)
-        check_knn_classification(text, result) if Trustmark.enabled?
+        result, available_count = compute_classification_unlocked(text)
+        check_knn_classification(text, result, available_count) if Trustmark.enabled?
         result
       end
     end
@@ -317,20 +317,26 @@ module Classifier
       end
     end
 
-    # @rbs (String) -> Array[Hash[Symbol, untyped]]
-    def find_neighbors(text)
+    # @rbs (String) -> [Array[Hash[Symbol, untyped]], Integer]
+    def find_neighbors_with_count(text)
       proximity = @lsi.proximity_array_for_content(text)
       candidates = proximity.reject { |item, _| item == text }
       limit = neighbor_result_limit(candidates.size, @k)
       neighbors = candidates.first(limit)
 
-      neighbors.map do |item, similarity|
+      mapped = neighbors.map do |item, similarity|
         {
           item: item,
           category: @lsi.categories_for(item).first,
           similarity: similarity
         }
       end
+      [mapped, candidates.size]
+    end
+
+    # @rbs (String) -> Array[Hash[Symbol, untyped]]
+    def find_neighbors(text)
+      find_neighbors_with_count(text).first
     end
 
     # Only neighbors with a real similarity vote. When there are none, as for a
@@ -350,28 +356,28 @@ module Classifier
       votes
     end
 
-    # @rbs (String) -> Hash[Symbol, untyped]
+    # @rbs (String) -> [Hash[Symbol, untyped], Integer]
     def compute_classification_unlocked(text)
-      return empty_result if @lsi.items.empty?
+      return [empty_result, 0] if @lsi.items.empty?
 
-      neighbors = find_neighbors(text)
-      return empty_result if neighbors.empty?
+      neighbors, available_count = find_neighbors_with_count(text)
+      return [empty_result, available_count] if neighbors.empty?
 
       votes = tally_votes(neighbors)
       winner = votes.max_by { |_, v| v }&.first
-      return empty_result unless winner
+      return [empty_result, available_count] unless winner
 
       total_votes = votes.values.sum
       confidence = total_votes.positive? ? votes[winner] / total_votes.to_f : 0.0
 
-      { category: winner, neighbors: neighbors, votes: votes, confidence: confidence }
+      [{ category: winner, neighbors: neighbors, votes: votes, confidence: confidence }, available_count]
     end
 
-    # @rbs (String, Hash[Symbol, untyped]) -> void
-    def check_knn_classification(query, result)
+    # @rbs (String, Hash[Symbol, untyped], Integer) -> void
+    def check_knn_classification(query, result, available_count)
       state = {
         k: @k,
-        item_count: @lsi.items.size,
+        item_count: available_count,
         query: query,
         noise_similarity: NOISE_SIMILARITY,
         weighted: @weighted,

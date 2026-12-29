@@ -154,14 +154,23 @@ module Classifier
     #
     # @rbs (String) -> String
     def classify(text)
-      probs = probabilities(text)
-      label = LogisticRegression.best_label(probs)
-      if Trustmark.enabled? && method(:softmax).owner == LogisticRegression
-        Contracts::LogisticRegressionChecker.new.check_classify_result(
-          { categories: @categories.dup.freeze, probabilities: probs, label: label }.freeze
-        )
+      unless Trustmark.enabled? && method(:probabilities).owner == LogisticRegression && method(:softmax).owner == LogisticRegression
+        return LogisticRegression.best_label(probabilities(text))
       end
-      label
+
+      raise NotFittedError, 'Model not fitted. Call fit() after training.' unless @fitted
+
+      features = tokenize(text)
+      synchronize do
+        probs = softmax(compute_scores(features))
+        categories = @categories.dup.freeze
+        Contracts::Checker.new.check_logistic_probabilities(categories: categories, probabilities: probs)
+        label = LogisticRegression.best_label(probs)
+        Contracts::LogisticRegressionChecker.new.check_classify_result(
+          { categories: categories, probabilities: probs, label: label }.freeze
+        )
+        label
+      end
     end
 
     # Classifies many texts and returns the labels #classify returns, one per

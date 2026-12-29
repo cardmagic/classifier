@@ -28,6 +28,7 @@ module Classifier
       # @rbs @source_categories: Array[Hash[Symbol, Integer]]?
       # @rbs @totals: Array[Float]
       # @rbs @category_counts: Hash[String, Integer]?
+      # @rbs @counts_valid: bool?
 
       # @rbs (Hash[Symbol, untyped], untyped, ?lazy: bool) -> void
       def initialize(snapshot, tokenizer, lazy: false)
@@ -93,7 +94,10 @@ module Classifier
 
       # @rbs (Array[Symbol], Hash[Symbol, untyped], untyped) -> void
       def initialize_scoring_tables(keys, snapshot, tokenizer)
-        @category_counts = contract_category_counts(keys, snapshot[:category_counts]) if Trustmark.enabled?
+        if Trustmark.enabled?
+          @category_counts = contract_category_counts(keys, snapshot[:category_counts])
+          @counts_valid = snapshot.fetch(:counts_valid, true)
+        end
         @priors = keys.map { |key| Math.log((snapshot[:category_counts][key] || 0.1) / snapshot[:training_count]) }.freeze
         @totals = keys.map { |key| ((snapshot[:category_word_count][key] || 0) + snapshot[:vocab_size]).to_f }
         @tokenizer = tokenizer
@@ -126,7 +130,7 @@ module Classifier
         ids = words.map { |word| @word_rows.fetch(word) { lazy_row(word) } }
         sums = sum_rows(ids)
         scores = @names.each_with_index.to_h { |name, column| [name, sums[column] + @priors[column]] }
-        if Trustmark.enabled? && @category_counts
+        if Trustmark.enabled? && @category_counts && @counts_valid
           Contracts::Checker.new.check_bayes_scores(categories: @names, category_counts: @category_counts, scores: scores)
         end
         scores

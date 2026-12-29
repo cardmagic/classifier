@@ -106,20 +106,21 @@ module Classifier
     # Transforms a document into a normalized TF-IDF vector.
     # @rbs (String) -> Hash[Symbol, Float]
     def transform(document)
-      raise NotFittedError, 'TFIDF has not been fitted. Call fit first.' unless @fitted
+      fitted, vocabulary, idf = synchronize { [@fitted, @vocabulary, @idf] }
+      raise NotFittedError, 'TFIDF has not been fitted. Call fit first.' unless fitted
 
       terms = extract_terms(document)
       result = {} #: Hash[Symbol, Float]
 
       terms.each do |term, tf|
-        next unless @vocabulary.key?(term)
+        next unless vocabulary.key?(term)
 
         tf_value = @sublinear_tf && tf.positive? ? 1 + Math.log(tf) : tf.to_f
-        result[term] = (tf_value * @idf[term]).to_f
+        result[term] = (tf_value * idf[term]).to_f
       end
 
       normalized = normalize_vector(result)
-      check_tfidf_transform(normalized) if Trustmark.enabled?
+      check_tfidf_transform(normalized, vocabulary) if Trustmark.enabled?
       normalized
     end
 
@@ -511,9 +512,9 @@ module Classifier
       nil
     end
 
-    # @rbs (Hash[Symbol, Float]) -> void
-    def check_tfidf_transform(vector)
-      Contracts::TFIDFChecker.new.check_transform_result({ vector: vector, vocabulary: @vocabulary }.freeze)
+    # @rbs (Hash[Symbol, Float], Hash[Symbol, Integer]) -> void
+    def check_tfidf_transform(vector, vocabulary)
+      Contracts::TFIDFChecker.new.check_transform_result({ vector: vector, vocabulary: vocabulary }.freeze)
       nil
     end
 

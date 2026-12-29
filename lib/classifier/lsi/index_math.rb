@@ -64,12 +64,13 @@ module Classifier
 
       # Effective number of nearest neighbors allowed to vote under the :nearest rule.
       # A rounded window of 0 falls back to item_count; result is always in
-      # [1, min(item_count, vote_neighbors)].
+      # [1, min(effective_window, item_count, vote_neighbors)].
       contract do
         inputs rounded_window: Integer, item_count: Integer, vote_neighbors: Integer
         returns Integer
         requires { |rounded_window, item_count, vote_neighbors| rounded_window >= 0 && item_count >= 1 && vote_neighbors >= 1 }
         ensures { |_rounded_window, item_count, vote_neighbors, result| result >= 1 && result <= item_count && result <= vote_neighbors }
+        ensures { |rounded_window, _item_count, _vote_neighbors, result| rounded_window == 0 || result <= rounded_window }
         ensures do |rounded_window, item_count, vote_neighbors, result|
           (rounded_window == 0 && (result == item_count || result == vote_neighbors)) ||
             (rounded_window > 0 && (result == rounded_window || result == item_count || result == vote_neighbors))

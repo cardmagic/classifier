@@ -795,7 +795,7 @@ module Classifier
       end
     end
 
-    # Trustmark 0.1 models integer comparisons, not predicate-method calls.
+    # Trustmark's Z3 subset models integer comparisons, not predicate-method calls.
     # rubocop:disable Style/NumericPredicate
     # A pure count transition shared by single and batch training under the lock.
     contract do
@@ -1048,14 +1048,16 @@ module Classifier
 
     # @rbs (?copy: bool) -> Hash[Symbol, untyped]
     def scoring_snapshot(copy: true)
-      {
+      snapshot = {
         categories: copy ? @categories.transform_values(&:dup) : @categories,
         category_word_count: @category_word_count.dup,
         category_counts: @category_counts.dup,
         vocab_size: cached_vocab_size,
         training_count: cached_training_count,
         min_word_length: @min_word_length
-      }
+      } #: Hash[Symbol, untyped]
+      snapshot[:counts_valid] = counts_contract_valid? if Trustmark.enabled?
+      snapshot
     end
 
     # Restores classifier state from a hash (used by from_json)

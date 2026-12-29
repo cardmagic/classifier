@@ -136,7 +136,7 @@ module Classifier
 
       # Incremental SVD settings
       @incremental_mode = options[:incremental] == true
-      @max_rank = options[:max_rank] || DEFAULT_MAX_RANK
+      @max_rank = validated_max_rank(options.fetch(:max_rank, DEFAULT_MAX_RANK))
       @u_matrix = nil
       @initial_vocab_size = nil
       @min_word_length = options[:min_word_length] || Classifier.config.min_word_length
@@ -211,8 +211,8 @@ module Classifier
     #
     # @rbs (?max_rank: Integer) -> void
     def enable_incremental_mode!(max_rank: DEFAULT_MAX_RANK)
+      @max_rank = validated_max_rank(max_rank)
       @incremental_mode = true
-      @max_rank = max_rank
     end
 
     # Adds items to the index using hash-style syntax.
@@ -258,12 +258,19 @@ module Classifier
     # @rbs (String, *String | Symbol) ?{ (String) -> String } -> void
     def add_item(item, *categories, &)
       clean_word_hash = extract_item_word_hash(item, &)
-      node = store_item_node(item, clean_word_hash, categories)
+      needs_rebuild = synchronize do
+        before = Trustmark.enabled? ? lsi_item_before_snapshot(:add, item) : nil
+        node = ContentNode.new(clean_word_hash, *categories)
+        @items[item] = node
+        @version += 1
+        @dirty = true
+        check_lsi_item_transition(before, item) if before
+        next apply_incremental_update_unlocked?(node, clean_word_hash) if @incremental_mode && @u_matrix
 
-      # Use incremental update if enabled and we have a U matrix
-      return perform_incremental_update(node, clean_word_hash) if @incremental_mode && @u_matrix
+        @auto_rebuild && !@batch_depth.to_i.positive?
+      end
 
-      build_index if @auto_rebuild && !batching?
+      build_index if needs_rebuild
     end
 
     # A less flexible shorthand for add_item that assumes
@@ -850,6 +857,14 @@ module Classifier
       raise ArgumentError, "vote_neighbors must be a positive Integer, got #{count.inspect}"
     end
 
+    # @rbs (untyped) -> Integer
+    def validated_max_rank(rank)
+      return DEFAULT_MAX_RANK if rank.nil?
+      return rank if rank.is_a?(Integer) && rank.positive?
+
+      raise ArgumentError, "max_rank must be a positive Integer, got #{rank.inspect}"
+    end
+
     # @rbs (Float) -> void
     def validate_cutoff!(cutoff)
       return if cutoff.positive? && cutoff < 1
@@ -1236,19 +1251,6 @@ module Classifier
         block.call(item).clean_word_hash(@min_word_length)
       else
         item.to_s.clean_word_hash(@min_word_length)
-      end
-    end
-
-    # @rbs (untyped, Hash[Symbol, Integer], Array[String | Symbol]) -> ContentNode
-    def store_item_node(item, clean_word_hash, categories)
-      synchronize do
-        before = Trustmark.enabled? ? lsi_item_before_snapshot(:add, item) : nil
-        node = ContentNode.new(clean_word_hash, *categories)
-        @items[item] = node
-        @version += 1
-        @dirty = true
-        check_lsi_item_transition(before, item) if before
-        node
       end
     end
 

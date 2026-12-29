@@ -128,11 +128,11 @@ module Classifier
 
       # @rbs (Hash[Symbol, untyped]) -> bool
       def dimensions_and_values_valid?(after)
-        categories = after[:categories]
+        unique_categories = after[:categories].uniq.sort
         weights = after[:weights]
         bias = after[:bias]
         vocab_keys = after[:vocabulary_keys]
-        return false unless weights.keys.sort == categories.sort && bias.keys.sort == categories.sort
+        return false unless weights.keys.sort == unique_categories && bias.keys.sort == unique_categories
         return false unless bias.values.all? { |value| finite_number?(value) }
 
         weights.values.all? do |cat_weights|

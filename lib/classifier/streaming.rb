@@ -54,7 +54,7 @@ module Classifier
       raise ArgumentError, 'No storage configured' unless respond_to?(:storage) && storage
 
       original_storage = storage
-      before = Trustmark.enabled? ? { checkpoint_id: checkpoint_id }.freeze : nil
+      before = Trustmark.enabled? ? { checkpoint_id: checkpoint_id, original_storage_id: original_storage.object_id }.freeze : nil
 
       begin
         self.storage = checkpoint_storage_for(checkpoint_id)
@@ -62,7 +62,7 @@ module Classifier
       ensure
         self.storage = original_storage
         if before
-          after = { storage_preserved: storage.equal?(original_storage) }.freeze
+          after = { restored_storage_id: storage.object_id, storage_preserved: storage.equal?(original_storage) }.freeze
           Contracts::RuntimeChecker.new.check_checkpoint_restore(before, after)
         end
       end

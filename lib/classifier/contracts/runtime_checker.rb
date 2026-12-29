@@ -65,15 +65,15 @@ module Classifier
       end
 
       # @rbs (Hash[Symbol, untyped], Hash[Symbol, untyped]) -> bool
-      def locked_save_valid?(_before, after)
-        return false unless after[:saving] == false
+      def locked_save_valid?(before, after)
+        return false unless before[:saving] == false && after[:saving] == false
 
         after[:completed] ? true : after[:dirty] == true
       end
 
       # @rbs (Hash[Symbol, untyped], Hash[Symbol, untyped]) -> bool
-      def checkpoint_restore_valid?(_before, after)
-        after[:storage_preserved] == true
+      def checkpoint_restore_valid?(before, after)
+        before[:original_storage_id] == after[:restored_storage_id] && after[:storage_preserved] == true
       end
     end
   end

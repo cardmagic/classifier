@@ -96,14 +96,10 @@ module Classifier
       end
 
       # @rbs (Hash[Symbol, untyped], Hash[Symbol, untyped]) -> bool
-      def incremental_update_valid?(_before, after)
+      def incremental_update_valid?(before, after)
         return after[:incremental_enabled] == false && after[:u_rows].nil? && after[:u_cols].nil? if after[:fell_back]
-
-        return false unless after[:built_at_version] == after[:version]
-        return false unless after[:u_rows] == after[:vocab_size]
-        return false unless after[:u_cols] == after[:singular_values].size
-        return false unless after[:u_cols] <= after[:max_rank]
-        return false unless singular_values_valid?(after[:singular_values], after[:vocab_size], after[:item_count])
+        return false unless incremental_monotonic_and_shaped?(before, after)
+        return false unless singular_values_valid?(after[:singular_values], after[:vocab_size], after[:max_rank])
 
         vectors_valid?(after[:vector_sizes], after[:vectors_finite], after[:u_cols], after[:item_count])
       end
@@ -120,6 +116,17 @@ module Classifier
       end
 
       private
+
+      # @rbs (Hash[Symbol, untyped], Hash[Symbol, untyped]) -> bool
+      def incremental_monotonic_and_shaped?(before, after)
+        after[:vocab_size] >= before[:vocab_size] &&
+          after[:item_count] >= before[:item_count] &&
+          after[:version] >= before[:version] &&
+          after[:built_at_version] == after[:version] &&
+          after[:u_rows] == after[:vocab_size] &&
+          after[:u_cols] == after[:singular_values].size &&
+          after[:u_cols] <= after[:max_rank]
+      end
 
       # @rbs (Hash[Symbol, untyped], Hash[Symbol, untyped]) -> bool
       def remove_transition_valid?(before, after)

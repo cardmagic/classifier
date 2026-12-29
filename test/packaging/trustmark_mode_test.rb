@@ -105,20 +105,24 @@ class TrustmarkModeTest < Minitest::Test
     assert_checked_script_succeeds(script)
   end
 
-  def test_checked_mode_preserves_host_app_explicit_trustmark_disable
+  def test_checked_mode_does_not_suppress_subsequent_host_require_trustmark
     script = <<~RUBY_SOURCE
       require 'trustmark-runtime'
-      ::Trustmark.disable!
       require 'classifier'
-      abort 'Classifier::Bayes should be checked' unless Classifier::Bayes.trustmark_enabled?
-      abort 'host Trustmark.disable! was overwritten' if ::Trustmark.enabled?
-      class HostInertModel
+      require 'trustmark'
+      abort 'host Trustmark was silently disabled' unless ::Trustmark.enabled?
+      class HostCheckedModel
         extend ::Trustmark
-        contract { raise 'must stay inert' }
-        def ok(x) = x
+        contract { requires { |n| n > 0 } }
+        def positive(n) = n
       end
-      abort 'host model should be inert' if HostInertModel.trustmark_enabled?
-      abort 'host model failed' unless HostInertModel.new.ok(42) == 42
+      abort 'host model should be checked' unless HostCheckedModel.trustmark_enabled?
+      begin
+        HostCheckedModel.new.positive(-1)
+        abort 'host precondition did not fire'
+      rescue ::Trustmark::PreconditionError
+        nil
+      end
     RUBY_SOURCE
     assert_checked_script_succeeds(script)
   end

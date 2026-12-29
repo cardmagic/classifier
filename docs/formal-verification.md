@@ -21,9 +21,12 @@ Classifier retains a small local adapter (`Classifier::Trustmark` in
   internal checks.
 - **Development/CI checked mode (`CLASSIFIER_TRUSTMARK=1` set before loading
   Classifier)**: requires only `trustmark/runtime` (leaving Prism and
-  `Trustmark::Verifier` unloaded during ordinary runtime and test runs),
-  preserves any host application's explicit `Trustmark.disable!`, and installs
-  real Trustmark wrappers on contracted helpers and runtime checkers.
+  `Trustmark::Verifier` unloaded during ordinary runtime and test runs), calls
+  `::Trustmark.enable!` so Classifier's contracts and any subsequent host
+  `require 'trustmark'` remain active, and installs real Trustmark wrappers on
+  contracted helpers and runtime checkers. Because Trustmark 0.2's runtime
+  toggle is process-global, checked mode enables `::Trustmark` globally while
+  default consumer mode never requires or touches `::Trustmark`.
 - **Always-on production guards**: input validation and safety guards
   (`validate_k!`, `validate_df!`, `validate_ngram_range!`, `validate_cutoff!`,
   `validate_feature_scaling`, `NotFittedError`, `UnsavedChangesError`,
@@ -43,7 +46,7 @@ randomized properties and differential suites, and what is not formally proved.
 | **PackedInference** | `packed_row_width`, `packed_row_capacity`, `packed_padding_count` | Finite/nonpositive/-Infinity score contract on packed scoring | Exact score/label parity vs Ruby scorer and fallback on `LoadError` | Native arena layout and FFI memory safety |
 | **LogisticRegression** | *(none)* | Train/batch/category/fit before-after transitions, weight and bias dimension/finiteness checks, finite logits, normalized probabilities (sum within `1e-9`), deterministic winner | Rantly properties against independent scaling/logit/softmax oracle (`:log_normalized` and `:counts`), native vs Ruby parity (`1e-9`), JSON/Marshal round-trips | SGD convergence, floating-point arithmetic, C extension loops |
 | **KNN** | `neighbor_result_limit`, `release_in_flight_count` | Positive `k`, bounded neighbor count, non-increasing finite similarities, query exclusion, `NOISE_SIMILARITY` vote filtering, deterministic tie-breaking, confidence bounds | Rantly properties against independent neighbor/vote oracle (weighted & unweighted), invalid `k` non-mutation, native vs Ruby parity (`1e-6`), JSON/Marshal round-trips | Cosine/LSI similarity math, floating-point tie sensitivity |
-| **LSI & IncrementalSVD** | `max_svd_rank`, `bounded_cutoff_index`, `nearest_vote_limit`, `truncated_rank` | Item add/remove version/dirty transitions, post-build finite non-negative descending singular values, rank bounds, matrix/vector dimension consistency, incremental update & >20% vocabulary fallback, descending finite proximity | Rantly lifecycle properties (standard & incremental), empty-vocabulary edge cases, native vs Ruby singular-value/proximity/label parity (`1e-6` on unique subspaces), JSON/Marshal round-trips | Jacobi SVD / eigensolver convergence, floating-point orthogonality, C extension |
+| **LSI & IncrementalSVD** | `max_svd_rank`, `bounded_cutoff_index`, `nearest_vote_limit`, `truncated_rank` | Item add/remove version/dirty transitions, post-build finite non-negative descending singular values, rank bounds, matrix/vector dimension consistency, incremental update & >20% vocabulary fallback, descending finite proximity | Rantly lifecycle properties (standard & incremental, including remove-then-add), empty-vocabulary edge cases, native vs Ruby singular-value/proximity/label parity (`1e-6` on unique subspaces), JSON/Marshal round-trips | Jacobi SVD / eigensolver convergence, floating-point orthogonality, rank-preserving basis rotation reprojection at `max_rank`, C extension |
 | **TFIDF** | `ngram_window_count` | Fit transition (document-frequency bounds, vocabulary/IDF key and index consistency, bounded finite IDF >= 1.0), transform L2 normalization (unit norm within `1e-9`, empty vector `{}`) | Rantly properties against independent DF/IDF/L2 oracle (Integer & Float `min_df`/`max_df`, unigrams & n-grams, `sublinear_tf`), invalid input non-mutation, JSON/Marshal round-trips | Floating-point log/sqrt rounding, tokenization |
 | **Shared storage, streaming & ParallelBatch** | `clamped_default_workers`, `bounded_worker_count`, `slice_end_index` | `ParallelBatch` result length/type/mode, `LockedSave` saving-flag release and dirty preservation on failure, `Streaming#save_checkpoint` storage restoration | Atomic `Storage::File` writes (no leftover temp files), failed-save and corrupt-reload non-mutation, checkpoint lifecycle, serial vs hybrid vs full Ractor parity across boundary worker counts | OS rename atomicity, filesystem semantics, Ruby Ractor scheduler |
 
@@ -80,11 +83,14 @@ timed-out obligation:
    - `Classifier::TFIDF::TermMath#ngram_window_count`
 
 Every single helper is called on a live production path (verified by caller
-spy tests in `test/property/adversarial_contracts_test.rb` and
-`test/bayes/trustmark_document_count_test.rb`), and every single proof has a
-negative mutation control in `test/verification/test_document_count_proofs.rb`
-or `test/verification/test_proof_inventory.rb` demonstrating that an
-intentionally broken implementation produces a Z3 `:counterexample`.
+spy tests in `test/property/adversarial_contracts_test.rb`,
+`test/bayes/trustmark_document_count_test.rb`, and
+`test/parallel_batch/trustmark_parity_test.rb`, with `max_svd_rank` spied on
+the native sparse LSI path when the C extension is compiled), and every single
+proof has a negative mutation control in
+`test/verification/test_document_count_proofs.rb` or
+`test/verification/test_proof_inventory.rb` demonstrating that an intentionally
+broken implementation produces a Z3 `:counterexample`.
 
 These proofs hold under Trustmark's unbounded Ruby Integer model and lexical
 source assumptions. They do not prove floating-point arithmetic, matrix
@@ -135,10 +141,12 @@ mode (`CLASSIFIER_TRUSTMARK` unset) and checked mode (`CLASSIFIER_TRUSTMARK=1`):
 | Final RSS | 39,904 KB | 40,176 KB | +272 KB (+0.7%) | 43,616 KB |
 
 These figures are measurements on one synthetic workload and machine, not a
-throughput guarantee for other corpora. They confirm zero per-call runtime
-allocation overhead in consumer mode, with the small load-time delta coming
-only from loading the five small pure-Ruby integer helper modules while
-keeping all runtime contract checker files unloaded.
+throughput guarantee for other corpora. They confirm zero extra allocations on
+warmed Bayes and LogisticRegression scoring (and +1 object across 10,000 Bayes
+train+untrain operations) in consumer mode, with the small load-time delta
+coming only from loading the five small pure-Ruby integer helper modules while
+keeping all runtime contract checker files unloaded. KNN, LSI, and TF-IDF were
+not microbenchmarked in this table.
 
 The built `.gem` was also installed in a fresh isolated `GEM_HOME` on Ruby
 4.1.0 with `z3` removed from `PATH` and without `trustmark`,

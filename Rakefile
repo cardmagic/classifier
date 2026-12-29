@@ -63,7 +63,7 @@ desc 'Exercise ordinary consumer mode across all classifiers with the contract D
 task 'test:consumer' do
   previous = ENV.fetch('CLASSIFIER_TRUSTMARK', nil)
   ENV['CLASSIFIER_TRUSTMARK'] = '0'
-  tests = FileList[
+  main_tests = FileList[
     'test/bayes/*_test.rb',
     'test/logistic_regression/*_test.rb',
     'test/knn/*_test.rb',
@@ -74,7 +74,9 @@ task 'test:consumer' do
     'test/streaming/*_test.rb'
   ].exclude('test/bayes/trustmark_document_count_test.rb', 'test/bayes/classify_batch_test.rb',
             'test/logistic_regression/classify_batch_test.rb')
-  ruby '-Ilib', '-Itest', '-e', 'ARGV.each { |file| require File.expand_path(file) }', *tests
+  ruby '-Ilib', '-Itest', '-e', 'ARGV.each { |file| require File.expand_path(file) }', *main_tests
+  ractor_tests = FileList['test/logistic_regression/classify_batch_test.rb', 'test/parallel_batch/parallel_batch_test.rb']
+  ruby '-Ilib', '-Itest', '-e', 'ARGV.each { |file| require File.expand_path(file) }', *ractor_tests
 ensure
   ENV['CLASSIFIER_TRUSTMARK'] = previous
 end

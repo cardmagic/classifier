@@ -136,6 +136,13 @@ class TrustmarkProofInventoryTest < Minitest::Test
     )
   end
 
+  def test_nearest_vote_limit_ignoring_window_mutation_produces_counterexample
+    assert_method_mutation_counterexample(
+      'lib/classifier/lsi/index_math.rb', 'Classifier::LSI::IndexMath#nearest_vote_limit',
+      'nearest_vote_limit', 'if item_count <= vote_neighbors then item_count else vote_neighbors end'
+    )
+  end
+
   def test_truncated_rank_mutation_produces_counterexample
     assert_method_mutation_counterexample(
       'lib/classifier/lsi/index_math.rb', 'Classifier::LSI::IndexMath#truncated_rank', 'truncated_rank', 'current_rank'

@@ -10,6 +10,8 @@ module Classifier
     module PartitionMath
       extend Trustmark
 
+      private
+
       # Trustmark's Z3 subset models explicit comparisons and nested if/else expressions.
       # rubocop:disable Style/ComparableBetween, Style/MinMaxComparison
 

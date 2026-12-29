@@ -6,16 +6,15 @@ module Classifier
   # trustmark nor trustmark-runtime is loaded and #contract is a no-op.
   #
   # In checked mode, only `trustmark/runtime` is required so Prism and the Z3
-  # verifier stay out of ordinary runtime and test processes. If the host
-  # application already disabled global ::Trustmark checks before loading
-  # Classifier, Classifier temporarily enables them while extending its own
-  # classes and restores the host setting immediately afterwards.
+  # verifier stay out of ordinary runtime and test processes. Trustmark 0.2's
+  # runtime toggle is process-global, so checked mode calls `::Trustmark.enable!`
+  # (never calling `disable!`, which would silently suppress a host app's later
+  # `require 'trustmark'`). Consumer mode never requires or touches `::Trustmark`.
   module Trustmark
     ENABLED = ENV['CLASSIFIER_TRUSTMARK'] == '1' #: bool
     if ENABLED
-      preloaded = defined?(::Trustmark)
       require 'trustmark/runtime'
-      ::Trustmark.enable! unless preloaded
+      ::Trustmark.enable!
     end
 
     # @rbs () -> bool
@@ -25,18 +24,7 @@ module Classifier
 
     # @rbs (Module) -> void
     def self.extended(base)
-      return unless ENABLED
-
-      if ::Trustmark.enabled?
-        base.extend(::Trustmark)
-      else
-        ::Trustmark.enable!
-        begin
-          base.extend(::Trustmark)
-        ensure
-          ::Trustmark.disable!
-        end
-      end
+      base.extend(::Trustmark) if ENABLED
     end
 
     private
@@ -56,7 +44,7 @@ module Classifier
   #
   # The class lives outside lib/classifier/bayes.rb because `trustmark verify`
   # requires every contract in a verified file to be provable; the bayes.rb
-  # proof inventory is exactly the three scalar document-count helpers.
+  # proof inventory is strictly its five Z3-verified scalar count helpers.
   module Contracts
     # Runtime predicates and Trustmark contracts for whole-model counts,
     # Bayes log-probability scores, and logistic-regression probabilities and
@@ -291,7 +279,7 @@ module Classifier
         keys = categories.is_a?(Hash) ? categories.keys : categories
         return nil unless keys.all? { |key| key.is_a?(Symbol) || key.is_a?(String) }
 
-        keys.map(&:to_s)
+        keys.map(&:to_s).uniq
       end
 
       # @rbs (untyped, Array[String]) -> Hash[String, Integer]?

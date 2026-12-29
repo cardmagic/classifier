@@ -49,6 +49,8 @@ class AdversarialContractsTest < Minitest::Test
       assert_equal expected_methods.sort, owner.trustmark_contracts.keys.sort, "contract inventory drifted for #{owner}"
     end
     assert_operator CASES, :>=, 50
+    assert_equal 8, Classifier::Bayes::PackedInference::ROW_WIDTH
+    assert_equal 8, Classifier::ParallelBatch::MAX_DEFAULT_WORKERS
   end
 
   def test_all_proved_helpers_are_called_by_production_paths
@@ -87,6 +89,32 @@ class AdversarialContractsTest < Minitest::Test
     assert_equal bayes.classifications('apple meeting'), marshaled.classifications('apple meeting')
   end
 
+  def test_bayes_legacy_inconsistent_model_succeeds_across_ruby_and_packed_calls
+    bayes = Classifier::Bayes.new('Spam', 'Ham')
+    6.times { bayes.train(:spam, 'apple') }
+    bayes.train(:ham, 'banana')
+    data = JSON.parse(bayes.to_json)
+    data['category_word_count']['Spam'] = 0
+    legacy = Classifier::Bayes.from_json(data)
+
+    first = legacy.classifications('apple')
+    second = legacy.classifications('apple')
+    third = legacy.classifications('apple')
+
+    assert_equal first, second
+    assert_equal first, third
+
+    packed = legacy.packed_inference
+    begin
+      assert_equal first, packed.classifications('apple')
+    ensure
+      packed.close unless packed.closed?
+    end
+  rescue LoadError
+    # PackedArena optional gem absent; Ruby calls already verified.
+    assert_equal first, second
+  end
+
   def test_logistic_regression_property_against_reference_oracle
     CASES.times do |index|
       run_property_case('logistic regression oracle', index) do |context|
@@ -117,6 +145,14 @@ class AdversarialContractsTest < Minitest::Test
     assert_predicate model, :fitted?
     assert_predicate model, :dirty?
     assert_in_delta 1.0, model.probabilities('').values.sum, 1e-9
+
+    dup_model = Classifier::LogisticRegression.new('Spam', 'spam', 'Ham', max_iterations: 10)
+    dup_model.train(:spam, 'buy cheap offer')
+    dup_model.train(:ham, 'meeting project')
+    dup_model.fit
+
+    assert_predicate dup_model, :fitted?
+    assert_in_delta 1.0, dup_model.probabilities('cheap').values.sum, 1e-9
   end
 
   def test_knn_property_against_reference_oracle
@@ -165,6 +201,20 @@ class AdversarialContractsTest < Minitest::Test
         assert_lsi_lifecycle_invariants(lsi, docs, incremental)
       end
     end
+  end
+
+  def test_lsi_incremental_remove_then_add_and_invalid_max_rank
+    assert_raises(ArgumentError) { Classifier::LSI.new(incremental: true, max_rank: 0) }
+    assert_raises(ArgumentError) { Classifier::LSI.new(incremental: true, max_rank: -2) }
+    lsi = Classifier::LSI.new(incremental: true, max_rank: 4)
+
+    assert_raises(ArgumentError) { lsi.enable_incremental_mode!(max_rank: 0) }
+    lsi.add_item('drive team sport', 'X')
+    lsi.add_item('spam delta alpha banana gamma match', 'X')
+    lsi.remove_item('spam delta alpha banana gamma match')
+    lsi.add_item('alpha spam drive', 'X')
+
+    assert_equal 'X', lsi.classify('alpha spam')
   end
 
   def test_tfidf_property_against_reference_oracle
@@ -360,6 +410,11 @@ class AdversarialContractsTest < Minitest::Test
     lsi.build_index if lsi.needs_rebuild?
 
     refute_includes lsi.items, extra
+    followup = "followup #{random_text}"
+    lsi.add_item(followup, 'Sports')
+    lsi.build_index if lsi.needs_rebuild?
+
+    assert_includes lsi.items, followup
     assert(incremental || !lsi.incremental_enabled?)
   end
 
@@ -453,20 +508,28 @@ class AdversarialContractsTest < Minitest::Test
   def assert_packed_layout_proved_helpers_called
     bayes = Classifier::Bayes.new('Spam', 'Ham')
     bayes.train(spam: 'apple', ham: 'banana')
-    packed = bayes.packed_inference
+    called = []
+    spy = Module.new do
+      %i[packed_row_width packed_row_capacity packed_padding_count].each do |name|
+        define_method(name) do |*args|
+          called << name
+          super(*args)
+        end
+      end
+    end
+    subclass = Class.new(Classifier::Bayes::PackedInference) { include spy }
+    packed = subclass.new(bayes.send(:scoring_snapshot), nil)
     packed.close
 
-    # Verify the methods are owned by PackedLayoutMath and invoked via layout/capacity/padding.
     %i[packed_row_width packed_row_capacity packed_padding_count].each do |name|
-      assert_equal Classifier::Bayes::PackedLayoutMath, Classifier::Bayes::PackedInference.instance_method(name).owner
+      assert_includes called, name
     end
   rescue LoadError
-    # PackedArena absent: exercise layout helper directly.
     assert_equal 3, Classifier::Bayes::PackedInference.allocate.send(:packed_row_width, 3)
   end
 
   def assert_lsi_proved_helpers_called
-    lsi = Classifier::LSI.new(incremental: true, max_rank: 1)
+    lsi = Classifier::LSI.new(auto_rebuild: false, incremental: true, max_rank: 1)
     called = []
     %i[bounded_cutoff_index nearest_vote_limit].each do |name|
       lsi.define_singleton_method(name) do |*args|
@@ -475,12 +538,42 @@ class AdversarialContractsTest < Minitest::Test
       end
     end
     lsi.add(a: 'alpha apple', b: 'beta banana', c: 'gamma grape')
+    lsi.build_index
+
+    truncated_calls = []
+    svd_singleton = Classifier::LSI::IncrementalSVD.singleton_class
+    svd_singleton.alias_method(:orig_truncated_rank_spy, :truncated_rank)
+    svd_singleton.define_method(:truncated_rank) do |*args|
+      truncated_calls << args
+      orig_truncated_rank_spy(*args)
+    end
+    begin
+      lsi.add_item('alpha banana extra', 'a')
+    ensure
+      svd_singleton.alias_method(:truncated_rank, :orig_truncated_rank_spy)
+      svd_singleton.remove_method(:orig_truncated_rank_spy)
+    end
     lsi.classify('alpha')
 
     assert_includes called, :bounded_cutoff_index
     assert_includes called, :nearest_vote_limit
-    assert_equal 2, lsi.send(:max_svd_rank, 5, 2)
-    assert_equal 1, Classifier::LSI::IncrementalSVD.send(:truncated_rank, 3, 1)
+    refute_empty truncated_calls
+    assert_lsi_max_svd_rank_called
+  end
+
+  def assert_lsi_max_svd_rank_called
+    return unless Classifier::LSI.native_available?
+
+    sparse_lsi = Classifier::LSI.new(auto_rebuild: false)
+    rank_calls = []
+    sparse_lsi.define_singleton_method(:max_svd_rank) do |*args|
+      rank_calls << args
+      super(*args)
+    end
+    sparse_lsi.add(a: 'alpha apple', b: 'beta banana', c: 'gamma grape')
+    sparse_lsi.build_index
+
+    refute_empty rank_calls
   end
 
   def assert_knn_proved_helpers_called
@@ -512,10 +605,22 @@ class AdversarialContractsTest < Minitest::Test
   end
 
   def assert_parallel_batch_proved_helpers_called
-    assert_equal 1, Classifier::ParallelBatch.clamped_default_workers(0)
-    assert_equal 8, Classifier::ParallelBatch.clamped_default_workers(64)
-    assert_equal 3, Classifier::ParallelBatch.bounded_worker_count(8, 3)
-    assert_equal 10, Classifier::ParallelBatch::Workers.slice_end_index(7, 5, 10)
+    called = []
+    singleton = Classifier::ParallelBatch.singleton_class
+    singleton.alias_method(:orig_clamped_default_workers_spy, :clamped_default_workers)
+    singleton.define_method(:clamped_default_workers) do |*args|
+      called << args
+      orig_clamped_default_workers_spy(*args)
+    end
+    begin
+      workers = Classifier::ParallelBatch.default_workers
+
+      assert_includes 1..8, workers
+      refute_empty called
+    ensure
+      singleton.alias_method(:clamped_default_workers, :orig_clamped_default_workers_spy)
+      singleton.remove_method(:orig_clamped_default_workers_spy)
+    end
   end
 
   def assert_bayes_transition_negative_controls
@@ -625,7 +730,10 @@ class AdversarialContractsTest < Minitest::Test
       checker.check_locked_save({ dirty: true, saving: false }.freeze, { dirty: false, saving: false, completed: false }.freeze)
     end
     assert_raises(Trustmark::PostconditionError) do
-      checker.check_checkpoint_restore({ checkpoint_id: 'c1' }.freeze, { storage_preserved: false }.freeze)
+      checker.check_checkpoint_restore(
+        { checkpoint_id: 'c1', original_storage_id: 1 }.freeze,
+        { restored_storage_id: 2, storage_preserved: false }.freeze
+      )
     end
   end
 end
