@@ -62,6 +62,22 @@ jobs:
       if: matrix.ruby-version == '4.0' || matrix.ruby-version == '4.1'
       run: bundle exec rake test:proofs
 
+  test-native:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+    - name: Set up Ruby
+      uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b  # v1.353.0
+      with:
+        ruby-version: '3.4'
+        bundler-cache: true
+    - name: Compile the C extensions
+      run: bundle exec rake compile
+    - name: Check that the C extensions are loaded
+      run: bundle exec ruby -Ilib -e 'require "classifier"; abort "C extensions not loaded" unless [Classifier::LSI.backend, Classifier::Stemmer.backend] == %i[native native]'
+    - name: Run tests with the C extensions
+      run: bundle exec rake test
+
   test-macos:
     runs-on: macos-latest
     steps:

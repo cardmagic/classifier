@@ -4,9 +4,9 @@ require_relative '../fixtures/default_tokenizer/generate'
 # Proves the default tokenization path is unchanged. The fixtures were made
 # from master cf422d7 (before Classifier::Tokenizer) and the published 2.7.2
 # gem; see test/fixtures/default_tokenizer/generate.rb. On x86-64 Linux, where
-# the fixtures were made, scores are compared with assert_equal. Math libraries
-# and compilers of other platforms round the last digits differently, so there
-# the scores must agree to 12 decimal places. That noise also picks the order of
+# the fixtures were made, pure Ruby scores are compared with assert_equal. Math
+# libraries and compilers round the last digits differently, so on other
+# platforms and with the C extension the scores must agree to 12 decimal places. That noise also picks the order of
 # LSI results with equal scores, so an item may be replaced by one with the same score.
 # Votes and neighbors below that limit are ignored, and so are the KNN results
 # that such neighbors decide.
@@ -41,7 +41,7 @@ class DefaultFixturesTest < Minitest::Test
   def assert_same_scores(expected, actual)
     expected = without_noise_votes(expected)
     actual = without_noise_votes(actual)
-    return assert_equal(expected, actual) if REFERENCE_PLATFORM
+    return assert_equal(expected, actual) if REFERENCE_PLATFORM && F.backend == 'ruby'
 
     lsi = F.lsi
     ties = F::QUERIES.map do |query|
