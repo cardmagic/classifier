@@ -56,6 +56,19 @@ class CountAndScoreContractsTest < Minitest::Test
     assert_contract_rejections(checker, :check_logistic_logits)
   end
 
+  def test_public_method_return_values_are_preserved
+    classifier = new_bayes
+    text = 'apple banana apply'
+
+    assert_equal text.word_hash(3), classifier.train(:Spam, text)
+    assert_equal text.word_hash(3), classifier.untrain(:Spam, text)
+    batch_documents = ['hello project', 'meeting schedule']
+    classifier.train_batch(:Ham, batch_documents)
+    removed_total = batch_documents.sum { |doc| doc.word_hash(3).values.sum }
+
+    assert_equal removed_total, classifier.remove_category(:Ham)
+  end
+
   def test_random_training_sequences_preserve_whole_model_counts
     CASES.times do |index|
       run_property_case('bayes count sequences', index) do |context|

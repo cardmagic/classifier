@@ -432,8 +432,9 @@ module Classifier
 
         @categories.delete(category)
         @category_counts.delete(category)
-        @category_word_count.delete(category)
+        deleted_word_count = @category_word_count.delete(category)
         check_transition_counts(previous_counts_valid) if Trustmark.enabled?
+        deleted_word_count
       end
     end
 
@@ -564,6 +565,7 @@ module Classifier
           end
         end
         check_transition_counts(previous_counts_valid) if Trustmark.enabled?
+        batch
       end
     end
 
@@ -587,6 +589,7 @@ module Classifier
           @category_word_count[category] += count
         end
         check_transition_counts(previous_counts_valid) if Trustmark.enabled?
+        word_hash
       end
     end
 
@@ -606,8 +609,9 @@ module Classifier
         invalidate_caches
         @dirty = true
         @category_counts[category] = updated_count if updated_count != prior_count
-        apply_word_removals(category, category_words, word_hash)
+        removal_result = apply_word_removals(category, category_words, word_hash)
         check_transition_counts(previous_counts_valid) if Trustmark.enabled?
+        removal_result
       end
     end
 
@@ -666,6 +670,7 @@ module Classifier
       return unless previous_counts_valid
 
       Contracts::Checker.new.check_bayes_counts(counts_contract_state)
+      nil
     end
 
     # Run the Bayes score check after scoring, skipping it for legacy models
@@ -676,6 +681,7 @@ module Classifier
       return unless checker.bayes_counts_valid?(counts_contract_state)
 
       checker.check_bayes_scores(score_contract_state(scores))
+      nil
     end
 
     # Tokenization returns a fresh local hash. Check all excess-removal contracts
