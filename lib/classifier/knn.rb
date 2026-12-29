@@ -83,8 +83,9 @@ module Classifier
     # @rbs (String) -> Hash[Symbol, untyped]
     def classify_with_neighbors(text)
       synchronize do
-        result, available_count = compute_classification_unlocked(text)
-        check_knn_classification(text, result, available_count) if Trustmark.enabled?
+        neighbor_limit = @k
+        result, available_count = compute_classification_unlocked(text, neighbor_limit)
+        check_knn_classification(text, result, available_count, neighbor_limit) if Trustmark.enabled?
         result
       end
     end
@@ -115,7 +116,7 @@ module Classifier
     # @rbs (Integer) -> void
     def k=(value)
       validate_k!(value)
-      @k = value
+      synchronize { @k = value }
     end
 
     # Provides dynamic training methods for categories.
@@ -317,11 +318,11 @@ module Classifier
       end
     end
 
-    # @rbs (String) -> [Array[Hash[Symbol, untyped]], Integer]
-    def find_neighbors_with_count(text)
+    # @rbs (String, ?Integer) -> [Array[Hash[Symbol, untyped]], Integer]
+    def find_neighbors_with_count(text, neighbor_limit = @k)
       proximity = @lsi.proximity_array_for_content(text)
       candidates = proximity.reject { |item, _| item == text }
-      limit = neighbor_result_limit(candidates.size, @k)
+      limit = neighbor_result_limit(candidates.size, neighbor_limit)
       neighbors = candidates.first(limit)
 
       mapped = neighbors.map do |item, similarity|
@@ -356,11 +357,11 @@ module Classifier
       votes
     end
 
-    # @rbs (String) -> [Hash[Symbol, untyped], Integer]
-    def compute_classification_unlocked(text)
+    # @rbs (String, Integer) -> [Hash[Symbol, untyped], Integer]
+    def compute_classification_unlocked(text, neighbor_limit)
       return [empty_result, 0] if @lsi.items.empty?
 
-      neighbors, available_count = find_neighbors_with_count(text)
+      neighbors, available_count = find_neighbors_with_count(text, neighbor_limit)
       return [empty_result, available_count] if neighbors.empty?
 
       votes = tally_votes(neighbors)
@@ -373,10 +374,10 @@ module Classifier
       [{ category: winner, neighbors: neighbors, votes: votes, confidence: confidence }, available_count]
     end
 
-    # @rbs (String, Hash[Symbol, untyped], Integer) -> void
-    def check_knn_classification(query, result, available_count)
+    # @rbs (String, Hash[Symbol, untyped], Integer, Integer) -> void
+    def check_knn_classification(query, result, available_count, neighbor_limit)
       state = {
-        k: @k,
+        k: neighbor_limit,
         item_count: available_count,
         query: query,
         noise_similarity: NOISE_SIMILARITY,

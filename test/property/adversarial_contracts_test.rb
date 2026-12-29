@@ -206,6 +206,8 @@ class AdversarialContractsTest < Minitest::Test
   def test_lsi_incremental_remove_then_add_and_invalid_max_rank
     assert_raises(ArgumentError) { Classifier::LSI.new(incremental: true, max_rank: 0) }
     assert_raises(ArgumentError) { Classifier::LSI.new(incremental: true, max_rank: -2) }
+    assert_raises(ArgumentError) { Classifier::LSI.new(incremental: true, max_rank: 1.5) }
+    assert_equal 2, Classifier::LSI.new(incremental: true, max_rank: 2.0).instance_variable_get(:@max_rank)
     lsi = Classifier::LSI.new(incremental: true, max_rank: 4)
 
     assert_raises(ArgumentError) { lsi.enable_incremental_mode!(max_rank: 0) }
@@ -215,6 +217,22 @@ class AdversarialContractsTest < Minitest::Test
     lsi.add_item('alpha spam drive', 'X')
 
     assert_equal 'X', lsi.classify('alpha spam')
+  end
+
+  def test_concurrent_knn_k_and_lsi_max_rank_updates_do_not_trigger_false_violations
+    knn = Classifier::KNN.new(k: 3)
+    knn.add(spam: ['buy cheap offer', 'free discount prize'], ham: ['meeting project notes', 'quarterly report'])
+    setter_thread = Thread.new { 50.times { |i| knn.k = (i % 3) + 1 } }
+    50.times { knn.classify_with_neighbors('cheap offer') }
+    setter_thread.join
+
+    lsi = Classifier::LSI.new(incremental: true, max_rank: 3)
+    lsi.add(a: ['alpha apple drive', 'alpha banana drive'], b: ['beta grape match', 'beta team match'])
+    rank_thread = Thread.new { 20.times { |i| lsi.enable_incremental_mode!(max_rank: (i % 3) + 1) } }
+    20.times { |i| lsi.add_item("alpha drive #{i}", 'a') }
+    rank_thread.join
+
+    assert_includes %w[a b], lsi.classify('alpha apple')
   end
 
   def test_tfidf_property_against_reference_oracle

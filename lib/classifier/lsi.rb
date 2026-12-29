@@ -211,8 +211,11 @@ module Classifier
     #
     # @rbs (?max_rank: Integer) -> void
     def enable_incremental_mode!(max_rank: DEFAULT_MAX_RANK)
-      @max_rank = validated_max_rank(max_rank)
-      @incremental_mode = true
+      validated = validated_max_rank(max_rank)
+      synchronize do
+        @max_rank = validated
+        @incremental_mode = true
+      end
     end
 
     # Adds items to the index using hash-style syntax.
@@ -861,6 +864,7 @@ module Classifier
     def validated_max_rank(rank)
       return DEFAULT_MAX_RANK if rank.nil?
       return rank if rank.is_a?(Integer) && rank.positive?
+      return rank.to_i if rank.is_a?(Float) && rank.finite? && rank.positive? && rank == rank.to_i
 
       raise ArgumentError, "max_rank must be a positive Integer, got #{rank.inspect}"
     end
@@ -1216,30 +1220,24 @@ module Classifier
       end
     end
 
-    # Performs incremental SVD update for a new document.
-    # @rbs (ContentNode, Hash[Symbol, Integer]) -> void
-    def perform_incremental_update(node, word_hash)
-      needs_full_rebuild = synchronize { apply_incremental_update_unlocked?(node, word_hash) }
-      build_index if needs_full_rebuild
-    end
-
     # Returns true when vocabulary growth exceeds the threshold and a full rebuild is required.
     # @rbs (ContentNode, Hash[Symbol, Integer]) -> bool
     def apply_incremental_update_unlocked?(node, word_hash)
       before = Trustmark.enabled? ? lsi_incremental_before_snapshot : nil
+      max_rank = @max_rank
       if vocabulary_growth_exceeds_threshold?(word_hash)
         drop_incremental_state
-        check_lsi_incremental_update(before, fell_back: true) if before
+        check_lsi_incremental_update(before, fell_back: true, max_rank: max_rank) if before
         return true
       end
 
       old_rank = @u_matrix.column_size
       extend_vocabulary_for_incremental(word_hash)
       raw_vector = Vector[*node.raw_vector_with(@word_list).to_a]
-      @u_matrix, @singular_values = IncrementalSVD.update(@u_matrix, @singular_values, raw_vector, max_rank: @max_rank)
+      @u_matrix, @singular_values = IncrementalSVD.update(@u_matrix, @singular_values, raw_vector, max_rank: max_rank)
       @u_matrix.column_size == old_rank ? assign_lsi_vector_incremental(node) : reproject_all_documents
       @built_at_version = @version
-      check_lsi_incremental_update(before, fell_back: false) if before
+      check_lsi_incremental_update(before, fell_back: false, max_rank: max_rank) if before
       false
     end
 
@@ -1430,8 +1428,8 @@ module Classifier
       { version: @version, vocab_size: @word_list.size, item_count: @items.size }.freeze
     end
 
-    # @rbs (Hash[Symbol, untyped], fell_back: bool) -> void
-    def check_lsi_incremental_update(before, fell_back:)
+    # @rbs (Hash[Symbol, untyped], fell_back: bool, max_rank: Integer) -> void
+    def check_lsi_incremental_update(before, fell_back:, max_rank:)
       sizes, finite = fell_back ? [[], true] : lsi_vector_stats
       after = {
         fell_back: fell_back,
@@ -1440,7 +1438,7 @@ module Classifier
         built_at_version: @built_at_version,
         vocab_size: @word_list.size,
         item_count: @items.size,
-        max_rank: @max_rank,
+        max_rank: max_rank,
         singular_values: @singular_values,
         u_rows: @u_matrix&.row_size,
         u_cols: @u_matrix&.column_size,

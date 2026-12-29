@@ -7,6 +7,11 @@
   not only when rank grows. Before, setting `max_rank` smaller than the initial
   `build_index` rank left existing documents with higher-dimension vectors than
   newly added documents and queries.
+- `LSI.new(max_rank: ...)` and `LSI#enable_incremental_mode!(max_rank: ...)`
+  now raise `ArgumentError` for non-positive or non-integral values (such as
+  `0`, `-1`, or `1.5`), instead of failing later with a matrix dimension error
+  during incremental updates. Positive whole-number floats such as `2.0`
+  continue to work as integers.
 - `KNN` neighbors with a similarity of `Classifier::KNN::NOISE_SIMILARITY` (1e-9)
   or less no longer vote when another neighbor is similar to the text. Before,
   each of them had a full vote without `weighted: true`, so a text with one close
