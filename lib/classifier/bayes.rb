@@ -6,9 +6,11 @@
 
 require 'json'
 require 'mutex_m'
+require 'trustmark'
 
 module Classifier
   class Bayes # rubocop:disable Metrics/ClassLength
+    extend Trustmark
     include Mutex_m
     include LockedSave
     include Streaming
@@ -545,7 +547,7 @@ module Classifier
         @dirty = true
         batch.each do |text|
           word_hash = tokenize(text)
-          @category_counts[category] += 1
+          @category_counts[category] = increment_document_count(@category_counts[category])
           word_hash.each do |word, count|
             @categories[category][word] ||= 0
             @categories[category][word] += count
@@ -566,7 +568,7 @@ module Classifier
 
         invalidate_caches
         @dirty = true
-        @category_counts[category] += 1
+        @category_counts[category] = increment_document_count(@category_counts[category])
         word_hash.each do |word, count|
           @categories[category][word] ||= 0
           @categories[category][word] += count
@@ -586,7 +588,9 @@ module Classifier
 
         invalidate_caches
         @dirty = true
-        @category_counts[category] -= 1 if @category_counts[category].positive?
+        prior_count = @category_counts[category]
+        updated_count = decrement_document_count(prior_count)
+        @category_counts[category] = updated_count if updated_count != prior_count
         word_hash.each do |word, count|
           next unless @total_words >= 0
 
@@ -602,6 +606,43 @@ module Classifier
         end
       end
     end
+
+    # Trustmark 0.1 models integer comparisons, not predicate-method calls.
+    # rubocop:disable Style/NumericPredicate
+    # A pure count transition shared by single and batch training under the lock.
+    contract do
+      inputs count: Integer
+      returns Integer
+      ensures { |count, result| result == count + 1 }
+      ensures { |count, result| result > count }
+      ensures { |count, result| count < 0 || result > 0 }
+      pure
+    end
+    # @rbs (Integer) -> Integer
+    def increment_document_count(count)
+      count + 1
+    end
+
+    # A pure count transition called by untrain_single under the existing lock.
+    # For legacy negative integer counts, preserve the old do-nothing behavior;
+    # a valid nonnegative count cannot become negative.
+    contract do
+      inputs count: Integer
+      returns Integer
+      ensures { |count, result| count < 0 || result >= 0 }
+      ensures { |count, result| (count > 0 && result == count - 1) || (count <= 0 && result == count) }
+      pure
+    end
+    # @rbs (Integer) -> Integer
+    def decrement_document_count(count)
+      if count > 0
+        count - 1
+      else
+        count
+      end
+    end
+
+    # rubocop:enable Style/NumericPredicate
 
     # Restores classifier state from a JSON string (used by reload)
     # @rbs (String) -> void

@@ -136,6 +136,6 @@ class DefaultFixturesTest < Minitest::Test
   def test_packed_arena_is_not_a_runtime_dependency
     spec = Gem::Specification.load(File.expand_path('../../classifier.gemspec', __dir__))
 
-    assert_equal %w[matrix mutex_m rake], spec.runtime_dependencies.map(&:name).sort
+    assert_equal %w[matrix mutex_m rake trustmark], spec.runtime_dependencies.map(&:name).sort
   end
 end

@@ -45,6 +45,12 @@ jobs:
         bundler-cache: true # runs 'bundle install' and caches installed gems automatically
     - name: Run tests
       run: bundle exec rake test
+    - name: Install Z3 for source verification
+      if: matrix.ruby-version == '4.0'
+      run: sudo apt-get update && sudo apt-get install -y z3
+    - name: Verify the actual Bayes count contracts and reject mutations
+      if: matrix.ruby-version == '4.0'
+      run: bundle exec rake test:proofs
 
   # The test job runs without compiling, so it tests the pure-Ruby stemmers.
   # This one compiles the stemmer's C extension and runs the stemmer tests on it.

@@ -5,6 +5,7 @@ PATH
       matrix
       mutex_m (~> 0.2)
       rake
+      trustmark (~> 0.1.0)
 
 GEM
   remote: https://rubygems.org/
@@ -122,6 +123,8 @@ GEM
     strscan (3.2.0)
     terminal-table (4.1.0)
       unicode-display_width (>= 1.1.1, < 4)
+    trustmark (0.1.0)
+      prism (>= 1.8, < 3)
     tsort (0.2.0)
     unicode-display_width (3.3.0)
       unicode-emoji (~> 4.3)
