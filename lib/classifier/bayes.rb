@@ -102,11 +102,13 @@ module Classifier
         raise NotFittedError, UNTRAINED_MESSAGE if untrained?
 
         packed = packed_scorer
-        if packed
-          packed_scores(packed, words)
-        else
-          ruby_scores(words)
-        end
+        scores = if packed
+                   packed_scores(packed, words)
+                 else
+                   ruby_scores(words)
+                 end
+        check_bayes_scores(scores) if Trustmark.enabled?
+        scores
       end
     end
 
@@ -423,13 +425,16 @@ module Classifier
       synchronize do
         raise StandardError, "No such category: #{category}" unless @categories.key?(category)
 
+        previous_counts_valid = Trustmark.enabled? && counts_contract_valid?
         invalidate_caches
         @dirty = true
         @total_words -= @category_word_count[category].to_i
 
         @categories.delete(category)
         @category_counts.delete(category)
-        @category_word_count.delete(category)
+        deleted_word_count = @category_word_count.delete(category)
+        check_transition_counts(previous_counts_valid) if Trustmark.enabled?
+        deleted_word_count
       end
     end
 
@@ -543,6 +548,7 @@ module Classifier
         # Checked again under the lock: #remove_category can run between batches.
         raise ArgumentError, "No such category: #{category}" unless @categories.key?(category)
 
+        previous_counts_valid = Trustmark.enabled? && counts_contract_valid?
         batch.each_with_index do |text, index|
           word_hash = tokenize(text)
           updated_count = increment_document_count(@category_counts[category])
@@ -558,6 +564,8 @@ module Classifier
             @category_word_count[category] += count
           end
         end
+        check_transition_counts(previous_counts_valid) if Trustmark.enabled?
+        batch
       end
     end
 
@@ -569,6 +577,7 @@ module Classifier
       synchronize do
         raise ArgumentError, "No such category: #{category}" unless @categories.key?(category)
 
+        previous_counts_valid = Trustmark.enabled? && counts_contract_valid?
         updated_count = increment_document_count(@category_counts[category])
         invalidate_caches
         @dirty = true
@@ -579,6 +588,8 @@ module Classifier
           @total_words += count
           @category_word_count[category] += count
         end
+        check_transition_counts(previous_counts_valid) if Trustmark.enabled?
+        word_hash
       end
     end
 
@@ -590,6 +601,7 @@ module Classifier
       synchronize do
         raise ArgumentError, "No such category: #{category}" unless @categories.key?(category)
 
+        previous_counts_valid = Trustmark.enabled? && counts_contract_valid?
         prior_count = @category_counts[category]
         updated_count = decrement_document_count(prior_count)
         category_words = @categories.fetch(category)
@@ -597,7 +609,9 @@ module Classifier
         invalidate_caches
         @dirty = true
         @category_counts[category] = updated_count if updated_count != prior_count
-        apply_word_removals(category, category_words, word_hash)
+        removal_result = apply_word_removals(category, category_words, word_hash)
+        check_transition_counts(previous_counts_valid) if Trustmark.enabled?
+        removal_result
       end
     end
 
@@ -618,6 +632,56 @@ module Classifier
         @category_word_count[category] -= removed if @category_word_count[category] >= removed
         @total_words -= removed
       end
+    end
+
+    # Snapshot of the whole-model count fields for runtime checks.
+    # @rbs () -> Hash[Symbol, untyped]
+    def counts_contract_state
+      {
+        categories: @categories,
+        category_counts: @category_counts,
+        category_word_count: @category_word_count,
+        total_words: @total_words
+      }
+    end
+
+    # Snapshot of Bayes log-probability scores and the category counts that the
+    # score contract needs to recognize zero-document categories.
+    # @rbs (Hash[String, Float]) -> Hash[Symbol, untyped]
+    def score_contract_state(scores)
+      {
+        scores: scores,
+        categories: @categories,
+        category_counts: @category_counts
+      }
+    end
+
+    # Whether the current counts satisfy the whole-model count contract before
+    # a transition starts. Legacy inconsistent models skip the new check.
+    # @rbs () -> bool
+    def counts_contract_valid?
+      Contracts::Checker.new.bayes_counts_valid?(counts_contract_state)
+    end
+
+    # Run the whole-model count check after a public transition, skipping it
+    # when the model was already inconsistent legacy state before the operation.
+    # @rbs (bool) -> void
+    def check_transition_counts(previous_counts_valid)
+      return unless previous_counts_valid
+
+      Contracts::Checker.new.check_bayes_counts(counts_contract_state)
+      nil
+    end
+
+    # Run the Bayes score check after scoring, skipping it for legacy models
+    # whose counts are already inconsistent so old behavior is preserved.
+    # @rbs (Hash[String, Float]) -> void
+    def check_bayes_scores(scores)
+      checker = Contracts::Checker.new
+      return unless checker.bayes_counts_valid?(counts_contract_state)
+
+      checker.check_bayes_scores(score_contract_state(scores))
+      nil
     end
 
     # Tokenization returns a fresh local hash. Check all excess-removal contracts
