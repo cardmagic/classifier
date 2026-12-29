@@ -27,6 +27,7 @@
 require 'rubygems'
 require 'classifier/version'
 require 'classifier/errors'
+require 'classifier/contracts'
 require 'classifier/tokenizer'
 require 'classifier/storage'
 require 'classifier/locked_save'

@@ -10,6 +10,7 @@ class TrustmarkModeTest < Minitest::Test
     spec = Gem::Specification.load(File.join(ROOT, 'classifier.gemspec'))
 
     refute_includes spec.runtime_dependencies.map(&:name), 'trustmark'
+    refute_includes spec.runtime_dependencies.map(&:name), 'trustmark-runtime'
     assert_includes spec.development_dependencies.map(&:name), 'trustmark'
   end
 
@@ -17,26 +18,107 @@ class TrustmarkModeTest < Minitest::Test
     script = <<~RUBY_SOURCE
       require 'classifier'
       abort 'Trustmark loaded' if defined?(::Trustmark)
+      abort 'Prism loaded' if defined?(::Prism)
       #{ordinary_helpers_script}
     RUBY_SOURCE
     assert_consumer_script_succeeds(script)
   end
 
-  def test_app_using_trustmark_elsewhere_does_not_enable_classifier_checks
+  def test_app_using_full_trustmark_before_classifier_does_not_enable_classifier_checks
     script = <<~RUBY_SOURCE
       require 'trustmark'
+      class AppModel
+        extend ::Trustmark
+        contract do
+          inputs n: Integer
+          returns Integer
+          requires { |n| n >= 0 }
+          ensures { |n, r| r == n + 1 }
+        end
+        def bump(n) = n + 1
+      end
       require 'classifier'
+      abort 'app contract disabled' unless AppModel.trustmark_enabled?
+      begin
+        AppModel.new.bump(-1)
+        abort 'app precondition did not fire'
+      rescue ::Trustmark::PreconditionError
+        nil
+      end
       #{ordinary_helpers_script}
     RUBY_SOURCE
     assert_consumer_script_succeeds(script)
+  end
+
+  def test_app_enabling_trustmark_runtime_before_classifier_does_not_enable_classifier_checks
+    script = <<~RUBY_SOURCE
+      require 'trustmark-runtime'
+      ::Trustmark.enable!
+      class AppModel
+        extend ::Trustmark
+        contract { requires { |n| n > 0 } }
+        def keep(n) = n
+      end
+      require 'classifier'
+      abort 'app contract disabled' unless AppModel.trustmark_enabled?
+      abort 'Prism loaded' if defined?(::Prism)
+      begin
+        AppModel.new.keep(0)
+        abort 'app precondition did not fire'
+      rescue ::Trustmark::PreconditionError
+        nil
+      end
+      #{ordinary_helpers_script}
+    RUBY_SOURCE
+    assert_consumer_script_succeeds(script)
+  end
+
+  def test_app_requiring_trustmark_after_classifier_does_not_enable_classifier_checks
+    script = <<~RUBY_SOURCE
+      require 'classifier'
+      require 'trustmark'
+      abort 'app Trustmark not enabled' unless ::Trustmark.enabled?
+      #{ordinary_helpers_script}
+    RUBY_SOURCE
+    assert_consumer_script_succeeds(script)
+  end
+
+  def test_checked_mode_uses_runtime_only_without_loading_prism_or_verifier
+    script = <<~RUBY_SOURCE
+      require 'classifier'
+      abort 'Trustmark not loaded' unless defined?(::Trustmark)
+      abort 'Classifier::Bayes not enabled' unless Classifier::Bayes.trustmark_enabled?
+      abort 'Prism should not load in checked runtime mode' if defined?(::Prism)
+      abort 'Verifier should not load in checked runtime mode' if defined?(::Trustmark::Verifier)
+    RUBY_SOURCE
+    assert_checked_script_succeeds(script)
+  end
+
+  def test_checked_mode_preserves_host_app_explicit_trustmark_disable
+    script = <<~RUBY_SOURCE
+      require 'trustmark-runtime'
+      ::Trustmark.disable!
+      require 'classifier'
+      abort 'Classifier::Bayes should be checked' unless Classifier::Bayes.trustmark_enabled?
+      abort 'host Trustmark.disable! was overwritten' if ::Trustmark.enabled?
+      class HostInertModel
+        extend ::Trustmark
+        contract { raise 'must stay inert' }
+        def ok(x) = x
+      end
+      abort 'host model should be inert' if HostInertModel.trustmark_enabled?
+      abort 'host model failed' unless HostInertModel.new.ok(42) == 42
+    RUBY_SOURCE
+    assert_checked_script_succeeds(script)
   end
 
   def test_repository_tests_use_the_real_contracts
-    assert_equal HELPERS.sort, Classifier::Bayes.trustmark_contracts.keys.sort
+    assert_predicate Classifier::Bayes, :trustmark_enabled?
     HELPERS.each do |name|
+      assert_includes Classifier::Bayes.trustmark_contracts.keys, name
       path = Classifier::Bayes.instance_method(name).source_location.first
 
-      assert_match(%r{trustmark[^/]*/lib/trustmark\.rb\z}, path)
+      assert_match(%r{trustmark-runtime[^/]*/lib/trustmark/runtime\.rb\z}, path)
     end
   end
 
@@ -59,6 +141,12 @@ class TrustmarkModeTest < Minitest::Test
 
   def assert_consumer_script_succeeds(script)
     output, status = Open3.capture2e({ 'CLASSIFIER_TRUSTMARK' => nil }, RbConfig.ruby, '-I', File.join(ROOT, 'lib'), '-e', script)
+
+    assert_predicate status, :success?, output
+  end
+
+  def assert_checked_script_succeeds(script)
+    output, status = Open3.capture2e({ 'CLASSIFIER_TRUSTMARK' => '1' }, RbConfig.ruby, '-I', File.join(ROOT, 'lib'), '-e', script)
 
     assert_predicate status, :success?, output
   end

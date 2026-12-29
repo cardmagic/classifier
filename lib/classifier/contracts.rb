@@ -2,11 +2,21 @@
 
 module Classifier
   # Optional Trustmark integration. Enabled only when CLASSIFIER_TRUSTMARK=1 is
-  # present in the environment before Classifier loads; without it the real
-  # Trustmark gem is not loaded and #contract is a no-op.
+  # present in the environment before Classifier loads; without it neither
+  # trustmark nor trustmark-runtime is loaded and #contract is a no-op.
+  #
+  # In checked mode, only `trustmark/runtime` is required so Prism and the Z3
+  # verifier stay out of ordinary runtime and test processes. If the host
+  # application already disabled global ::Trustmark checks before loading
+  # Classifier, Classifier temporarily enables them while extending its own
+  # classes and restores the host setting immediately afterwards.
   module Trustmark
     ENABLED = ENV['CLASSIFIER_TRUSTMARK'] == '1' #: bool
-    require 'trustmark' if ENABLED
+    if ENABLED
+      preloaded = defined?(::Trustmark)
+      require 'trustmark/runtime'
+      ::Trustmark.enable! unless preloaded
+    end
 
     # @rbs () -> bool
     def self.enabled?
@@ -15,7 +25,18 @@ module Classifier
 
     # @rbs (Module) -> void
     def self.extended(base)
-      base.extend(::Trustmark) if ENABLED
+      return unless ENABLED
+
+      if ::Trustmark.enabled?
+        base.extend(::Trustmark)
+      else
+        ::Trustmark.enable!
+        begin
+          base.extend(::Trustmark)
+        ensure
+          ::Trustmark.disable!
+        end
+      end
     end
 
     private
@@ -306,3 +327,10 @@ module Classifier
 
   private_constant :Contracts
 end
+
+require_relative 'contracts/bayes_transition_checker'
+require_relative 'contracts/logistic_regression_checker'
+require_relative 'contracts/knn_checker'
+require_relative 'contracts/lsi_checker'
+require_relative 'contracts/tfidf_checker'
+require_relative 'contracts/runtime_checker'

@@ -3,6 +3,7 @@
 # rubocop:disable Naming/MethodParameterName, Metrics/ParameterLists
 
 require 'matrix'
+require_relative 'index_math'
 
 module Classifier
   class LSI
@@ -28,6 +29,7 @@ module Classifier
     #
     module IncrementalSVD
       EPSILON = 1e-10
+      extend IndexMath
 
       class << self
         # Updates SVD with a new document vector using Brand's algorithm.
@@ -148,8 +150,9 @@ module Classifier
         # Truncates to max_rank
         # @rbs (untyped, Array[Float], Integer) -> [untyped, Array[Float]]
         def truncate(u, s, max_rank)
-          s_truncated = s[0...max_rank] || [] #: Array[Float]
-          cols = (0...max_rank).map { |i| u.column(i).to_a }
+          limit = truncated_rank(s.size, max_rank)
+          s_truncated = s[0...limit] || [] #: Array[Float]
+          cols = (0...limit).map { |i| u.column(i).to_a }
           u_truncated = Matrix.columns(cols)
           [u_truncated, s_truncated]
         end

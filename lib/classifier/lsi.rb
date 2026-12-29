@@ -58,6 +58,7 @@ require 'mutex_m'
 require 'classifier/lsi/word_list'
 require 'classifier/lsi/content_node'
 require 'classifier/lsi/summary'
+require 'classifier/lsi/index_math'
 require 'classifier/lsi/incremental_svd'
 
 module Classifier
@@ -65,6 +66,7 @@ module Classifier
   # data based on underlying semantic relations. For more information on the algorithms used,
   # please consult Wikipedia[http://en.wikipedia.org/wiki/Latent_Semantic_Indexing].
   class LSI
+    include IndexMath
     include Mutex_m
     include LockedSave
     include Streaming
@@ -254,24 +256,9 @@ module Classifier
     #   lsi.add_item ar, *ar.categories { |x| ar.content }
     #
     # @rbs (String, *String | Symbol) ?{ (String) -> String } -> void
-    def add_item(item, *categories, &block)
-      clean_word_hash =
-        if @tokenizer
-          Tokenizer.term_counts(@tokenizer, block ? block.call(item) : item.to_s)
-        elsif block
-          block.call(item).clean_word_hash(@min_word_length)
-        else
-          item.to_s.clean_word_hash(@min_word_length)
-        end
-
-      node = nil
-
-      synchronize do
-        node = ContentNode.new(clean_word_hash, *categories)
-        @items[item] = node
-        @version += 1
-        @dirty = true
-      end
+    def add_item(item, *categories, &)
+      clean_word_hash = extract_item_word_hash(item, &)
+      node = store_item_node(item, clean_word_hash, categories)
 
       # Use incremental update if enabled and we have a U matrix
       return perform_incremental_update(node, clean_word_hash) if @incremental_mode && @u_matrix
@@ -305,12 +292,17 @@ module Classifier
     # @rbs (String) -> void
     def remove_item(item)
       removed = synchronize do
-        next false unless @items.key?(item)
-
-        @items.delete(item)
-        @version += 1
-        @dirty = true
-        true
+        before = Trustmark.enabled? ? lsi_item_before_snapshot(:remove, item) : nil
+        was_removed = if @items.key?(item)
+                        @items.delete(item)
+                        @version += 1
+                        @dirty = true
+                        true
+                      else
+                        false
+                      end
+        check_lsi_item_transition(before, item) if before
+        was_removed
       end
       build_index if removed && @auto_rebuild && !batching?
     end
@@ -351,6 +343,7 @@ module Classifier
         build_sparse_index(doc_list, cutoff) if self.class.native_available? && !@incremental_mode
         build_dense_index(doc_list, cutoff) unless @projection
         @built_at_version = @version
+        check_lsi_index_build if Trustmark.enabled?
       end
     end
 
@@ -910,7 +903,9 @@ module Classifier
                 end
           [item, val]
         end
-      stable_sort_by(result) { |x| x[1] }.reverse
+      sorted = stable_sort_by(result) { |x| x[1] }.reverse
+      check_lsi_proximity(sorted) if Trustmark.enabled?
+      sorted
     end
 
     # Unlocked version of proximity_norms_for_content for internal use
@@ -928,7 +923,9 @@ module Classifier
                 end
           [item, val]
         end
-      stable_sort_by(result) { |x| x[1] }.reverse
+      sorted = stable_sort_by(result) { |x| x[1] }.reverse
+      check_lsi_proximity(sorted) if Trustmark.enabled?
+      sorted
     end
 
     # Unlocked version of vote for internal use
@@ -955,17 +952,17 @@ module Classifier
     # item with similarity 1.0.
     # @rbs (String, Float) ?{ (String) -> String } -> Array[[untyped, Float]]
     def nearest_items_unlocked(doc, cutoff, &)
+      return [] if @items.empty?
       return proximity_array_for_content_unlocked(doc, &) if @items.size == 1
       return [] if needs_rebuild_unlocked?
 
-      window = (@items.size * cutoff).round
-      window = @items.size if window.zero?
+      limit = nearest_vote_limit((@items.size * cutoff).round, @items.size, @vote_neighbors)
       query = node_for_content_unlocked(doc, &)
       scored = @items.map do |item, node|
         [item, dot_product(query.search_norm, node.search_norm), dot_product(query.search_vector, node.search_vector)]
       end
       stable_sort_by(scored) { |_, cosine, raw| [-cosine.round(9), -raw] }
-        .first([window, @vote_neighbors].min)
+        .first(limit)
         .map { |item, cosine, _| [item, cosine] }
     end
 
@@ -1064,7 +1061,7 @@ module Classifier
     def document_singular_values(sparse_docs)
       gram = self.class.matrix_class.sparse_gram(sparse_docs.map(&:first), sparse_docs.map(&:last))
       eigenvalues, eigenvectors = gram.symmetric_eigen
-      rank = [@word_list.size, sparse_docs.size].min
+      rank = max_svd_rank(@word_list.size, sparse_docs.size)
       [eigenvalues.first(rank).map { |value| Math.sqrt([value, 0.0].max) }, eigenvectors]
     end
 
@@ -1072,7 +1069,7 @@ module Classifier
     def kept_singular_indices(singular_values, cutoff)
       return [] if singular_values.empty?
 
-      threshold = singular_values[[(singular_values.size * cutoff).round - 1, 0].max]
+      threshold = singular_values[bounded_cutoff_index((singular_values.size * cutoff).round, singular_values.size)]
       singular_values.each_index.select { |index| singular_values[index] >= threshold }
     end
 
@@ -1150,7 +1147,7 @@ module Classifier
       u, v, s = matrix.SV_decomp
 
       all_singular_values = s.sort.reverse
-      s_cutoff_index = [(s.size * cutoff).round - 1, 0].max
+      s_cutoff_index = s.size.positive? ? bounded_cutoff_index((s.size * cutoff).round, s.size) : 0
       s_cutoff = all_singular_values[s_cutoff_index]
 
       kept_indices = []
@@ -1207,36 +1204,52 @@ module Classifier
     # Performs incremental SVD update for a new document.
     # @rbs (ContentNode, Hash[Symbol, Integer]) -> void
     def perform_incremental_update(node, word_hash)
-      needs_full_rebuild = false
-      old_rank = nil
+      needs_full_rebuild = synchronize { apply_incremental_update_unlocked?(node, word_hash) }
+      build_index if needs_full_rebuild
+    end
 
-      synchronize do
-        if vocabulary_growth_exceeds_threshold?(word_hash)
-          drop_incremental_state
-          needs_full_rebuild = true
-          next
-        end
-
-        old_rank = @u_matrix.column_size
-        extend_vocabulary_for_incremental(word_hash)
-        raw_vec = node.raw_vector_with(@word_list)
-        raw_vector = Vector[*raw_vec.to_a]
-
-        @u_matrix, @singular_values = IncrementalSVD.update(
-          @u_matrix, @singular_values, raw_vector, max_rank: @max_rank
-        )
-
-        new_rank = @u_matrix.column_size
-        if new_rank > old_rank
-          reproject_all_documents
-        else
-          assign_lsi_vector_incremental(node)
-        end
-
-        @built_at_version = @version
+    # Returns true when vocabulary growth exceeds the threshold and a full rebuild is required.
+    # @rbs (ContentNode, Hash[Symbol, Integer]) -> bool
+    def apply_incremental_update_unlocked?(node, word_hash)
+      before = Trustmark.enabled? ? lsi_incremental_before_snapshot : nil
+      if vocabulary_growth_exceeds_threshold?(word_hash)
+        drop_incremental_state
+        check_lsi_incremental_update(before, fell_back: true) if before
+        return true
       end
 
-      build_index if needs_full_rebuild
+      old_rank = @u_matrix.column_size
+      extend_vocabulary_for_incremental(word_hash)
+      raw_vector = Vector[*node.raw_vector_with(@word_list).to_a]
+      @u_matrix, @singular_values = IncrementalSVD.update(@u_matrix, @singular_values, raw_vector, max_rank: @max_rank)
+      @u_matrix.column_size > old_rank ? reproject_all_documents : assign_lsi_vector_incremental(node)
+      @built_at_version = @version
+      check_lsi_incremental_update(before, fell_back: false) if before
+      false
+    end
+
+    # @rbs (untyped) ?{ (untyped) -> String } -> Hash[Symbol, Integer]
+    def extract_item_word_hash(item, &block)
+      if @tokenizer
+        Tokenizer.term_counts(@tokenizer, block ? block.call(item) : item.to_s)
+      elsif block
+        block.call(item).clean_word_hash(@min_word_length)
+      else
+        item.to_s.clean_word_hash(@min_word_length)
+      end
+    end
+
+    # @rbs (untyped, Hash[Symbol, Integer], Array[String | Symbol]) -> ContentNode
+    def store_item_node(item, clean_word_hash, categories)
+      synchronize do
+        before = Trustmark.enabled? ? lsi_item_before_snapshot(:add, item) : nil
+        node = ContentNode.new(clean_word_hash, *categories)
+        @items[item] = node
+        @version += 1
+        @dirty = true
+        check_lsi_item_transition(before, item) if before
+        node
+      end
     end
 
     # Checks if vocabulary growth would exceed threshold (20%)
@@ -1363,6 +1376,106 @@ module Classifier
       @incremental_mode = false
       @u_matrix = nil
       @initial_vocab_size = nil
+    end
+
+    # @rbs (Symbol, untyped) -> Hash[Symbol, untyped]
+    def lsi_item_before_snapshot(action, item)
+      {
+        action: action,
+        had_item: @items.key?(item),
+        item_count: @items.size,
+        version: @version,
+        dirty: @dirty
+      }.freeze
+    end
+
+    # @rbs (Hash[Symbol, untyped], untyped) -> void
+    def check_lsi_item_transition(before, item)
+      after = {
+        has_item: @items.key?(item),
+        item_count: @items.size,
+        version: @version,
+        dirty: @dirty
+      }.freeze
+      Contracts::LSIChecker.new.check_item_transition(before, after)
+      nil
+    end
+
+    # @rbs () -> void
+    def check_lsi_index_build
+      sizes, finite = lsi_vector_stats
+      state = {
+        version: @version,
+        built_at_version: @built_at_version,
+        needs_rebuild: needs_rebuild_unlocked?,
+        vocab_size: @word_list.size,
+        item_count: @items.size,
+        singular_values: @singular_values,
+        projection_rows: @projection&.row_size,
+        projection_cols: @projection&.column_size,
+        postings_size: @postings&.size,
+        u_rows: @u_matrix&.row_size,
+        u_cols: @u_matrix&.column_size,
+        vector_sizes: sizes,
+        vectors_finite: finite
+      }.freeze
+      Contracts::LSIChecker.new.check_index_build(state)
+      nil
+    end
+
+    # @rbs () -> Hash[Symbol, untyped]
+    def lsi_incremental_before_snapshot
+      { version: @version, vocab_size: @word_list.size, item_count: @items.size }.freeze
+    end
+
+    # @rbs (Hash[Symbol, untyped], fell_back: bool) -> void
+    def check_lsi_incremental_update(before, fell_back:)
+      sizes, finite = fell_back ? [[], true] : lsi_vector_stats
+      after = {
+        fell_back: fell_back,
+        incremental_enabled: incremental_enabled?,
+        version: @version,
+        built_at_version: @built_at_version,
+        vocab_size: @word_list.size,
+        item_count: @items.size,
+        max_rank: @max_rank,
+        singular_values: @singular_values,
+        u_rows: @u_matrix&.row_size,
+        u_cols: @u_matrix&.column_size,
+        vector_sizes: sizes,
+        vectors_finite: finite
+      }.freeze
+      Contracts::LSIChecker.new.check_incremental_update(before, after)
+      nil
+    end
+
+    # @rbs (Array[[untyped, Float]]) -> void
+    def check_lsi_proximity(results)
+      state = {
+        results: results,
+        needs_rebuild: needs_rebuild_unlocked?,
+        item_count: @items.size
+      }.freeze
+      Contracts::LSIChecker.new.check_proximity(state)
+      nil
+    end
+
+    # @rbs () -> [Array[Integer?], bool]
+    def lsi_vector_stats
+      sizes = []
+      finite = true
+      @items.each_value do |node|
+        vec = node.lsi_vector
+        if vec.nil?
+          sizes << nil
+          finite = false
+        else
+          arr = vec.to_a
+          sizes << arr.size
+          finite &&= arr.all? { |value| value.is_a?(Integer) || (value.is_a?(Float) && value.finite?) }
+        end
+      end
+      [sizes, finite]
     end
   end
 end

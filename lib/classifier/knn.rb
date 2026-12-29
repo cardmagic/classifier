@@ -7,6 +7,7 @@
 require 'json'
 require 'mutex_m'
 require 'classifier/lsi'
+require_relative 'knn/neighbor_math'
 
 module Classifier
   # Instance-based classification: stores examples and classifies by similarity.
@@ -18,6 +19,7 @@ module Classifier
   #   knn.classify("Special discount!") # => "spam"
   #
   class KNN
+    include NeighborMath
     include Mutex_m
     include LockedSave
     include Streaming
@@ -81,19 +83,9 @@ module Classifier
     # @rbs (String) -> Hash[Symbol, untyped]
     def classify_with_neighbors(text)
       synchronize do
-        return empty_result if @lsi.items.empty?
-
-        neighbors = find_neighbors(text)
-        return empty_result if neighbors.empty?
-
-        votes = tally_votes(neighbors)
-        winner = votes.max_by { |_, v| v }&.first
-        return empty_result unless winner
-
-        total_votes = votes.values.sum
-        confidence = total_votes.positive? ? votes[winner] / total_votes.to_f : 0.0
-
-        { category: winner, neighbors: neighbors, votes: votes, confidence: confidence }
+        result = compute_classification_unlocked(text)
+        check_knn_classification(text, result) if Trustmark.enabled?
+        result
       end
     end
 
@@ -320,7 +312,7 @@ module Classifier
       yield
     ensure
       synchronize do
-        @changes_in_flight = @changes_in_flight.to_i - 1
+        @changes_in_flight = release_in_flight_count(@changes_in_flight.to_i)
         @dirty = true
       end
     end
@@ -328,7 +320,9 @@ module Classifier
     # @rbs (String) -> Array[Hash[Symbol, untyped]]
     def find_neighbors(text)
       proximity = @lsi.proximity_array_for_content(text)
-      neighbors = proximity.reject { |item, _| item == text }.first(@k)
+      candidates = proximity.reject { |item, _| item == text }
+      limit = neighbor_result_limit(candidates.size, @k)
+      neighbors = candidates.first(limit)
 
       neighbors.map do |item, similarity|
         {
@@ -354,6 +348,37 @@ module Classifier
       end
 
       votes
+    end
+
+    # @rbs (String) -> Hash[Symbol, untyped]
+    def compute_classification_unlocked(text)
+      return empty_result if @lsi.items.empty?
+
+      neighbors = find_neighbors(text)
+      return empty_result if neighbors.empty?
+
+      votes = tally_votes(neighbors)
+      winner = votes.max_by { |_, v| v }&.first
+      return empty_result unless winner
+
+      total_votes = votes.values.sum
+      confidence = total_votes.positive? ? votes[winner] / total_votes.to_f : 0.0
+
+      { category: winner, neighbors: neighbors, votes: votes, confidence: confidence }
+    end
+
+    # @rbs (String, Hash[Symbol, untyped]) -> void
+    def check_knn_classification(query, result)
+      state = {
+        k: @k,
+        item_count: @lsi.items.size,
+        query: query,
+        noise_similarity: NOISE_SIMILARITY,
+        weighted: @weighted,
+        result: result
+      }.freeze
+      Contracts::KNNChecker.new.check_classification(state)
+      nil
     end
 
     # @rbs () -> Hash[Symbol, untyped]

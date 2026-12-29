@@ -6,6 +6,7 @@
 
 require 'json'
 require 'mutex_m'
+require_relative 'contracts'
 
 module Classifier
   # Logistic Regression (MaxEnt) classifier using Stochastic Gradient Descent.
@@ -132,12 +133,17 @@ module Classifier
     # @rbs () -> self
     def fit
       synchronize do
-        return self if @training_data.empty?
+        before = Trustmark.enabled? ? lr_fit_before_snapshot : nil
+        if @training_data.empty?
+          check_lr_fit_transition(before) if before
+          return self
+        end
         raise ArgumentError, 'At least two categories required for fitting' if @categories.size < 2
 
         optimize_weights
         @fitted = true
         @dirty = true
+        check_lr_fit_transition(before) if before
       end
       self
     end
@@ -148,7 +154,14 @@ module Classifier
     #
     # @rbs (String) -> String
     def classify(text)
-      LogisticRegression.best_label(probabilities(text))
+      probs = probabilities(text)
+      label = LogisticRegression.best_label(probs)
+      if Trustmark.enabled? && method(:softmax).owner == LogisticRegression
+        Contracts::LogisticRegressionChecker.new.check_classify_result(
+          { categories: @categories.dup.freeze, probabilities: probs, label: label }.freeze
+        )
+      end
+      label
     end
 
     # Classifies many texts and returns the labels #classify returns, one per
@@ -256,7 +269,11 @@ module Classifier
 
       features = tokenize(text)
       synchronize do
-        softmax(compute_scores(features))
+        probs = softmax(compute_scores(features))
+        if Trustmark.enabled? && method(:softmax).owner == LogisticRegression
+          Contracts::Checker.new.check_logistic_probabilities(categories: @categories, probabilities: probs)
+        end
+        probs
       end
     end
 
@@ -269,7 +286,11 @@ module Classifier
 
       features = tokenize(text)
       synchronize do
-        compute_scores(features).transform_keys(&:to_s)
+        logits = compute_scores(features).transform_keys(&:to_s)
+        if Trustmark.enabled? && method(:compute_scores).owner == LogisticRegression
+          Contracts::Checker.new.check_logistic_logits(categories: @categories, logits: logits)
+        end
+        logits
       end
     end
 
@@ -305,13 +326,15 @@ module Classifier
     def add_category(category)
       cat = category.to_s.prepare_category_name
       synchronize do
-        return if @categories.include?(cat)
-
-        @categories << cat
-        @weights[cat] = {}
-        @bias[cat] = 0.0
-        @fitted = false
-        @dirty = true
+        before = Trustmark.enabled? ? lr_add_category_before_snapshot(cat) : nil
+        unless @categories.include?(cat)
+          @categories << cat
+          @weights[cat] = {}
+          @bias[cat] = 0.0
+          @fitted = false
+          @dirty = true
+        end
+        check_lr_add_category_transition(before, cat) if before
       end
     end
 
@@ -567,13 +590,7 @@ module Classifier
 
       reader.each_batch do |batch|
         synchronize do
-          batch.each do |text|
-            features = tokenize(text)
-            features.each_key { |word| @vocabulary[word] = true }
-            @training_data << { category: category, features: features }
-          end
-          @fitted = false
-          @dirty = true
+          train_batch_unlocked(category, batch)
         end
         progress.completed += batch.size
         progress.current_batch += 1
@@ -591,13 +608,7 @@ module Classifier
 
       documents.each_slice(batch_size) do |batch|
         synchronize do
-          batch.each do |text|
-            features = tokenize(text)
-            features.each_key { |word| @vocabulary[word] = true }
-            @training_data << { category: category, features: features }
-          end
-          @fitted = false
-          @dirty = true
+          train_batch_unlocked(category, batch)
         end
         progress.completed += batch.size
         progress.current_batch += 1
@@ -613,11 +624,105 @@ module Classifier
 
       features = tokenize(text)
       synchronize do
+        before = Trustmark.enabled? ? lr_train_before_snapshot(1, features.keys) : nil
         features.each_key { |word| @vocabulary[word] = true }
         @training_data << { category: category, features: features }
         @fitted = false
         @dirty = true
+        check_lr_train_transition(before) if before
       end
+    end
+
+    # @rbs (Symbol, Array[String]) -> void
+    def train_batch_unlocked(category, batch)
+      added_words = nil #: Array[Symbol]?
+      before = nil #: Hash[Symbol, untyped]?
+      if Trustmark.enabled?
+        added_words = [] #: Array[Symbol]
+        before = lr_train_before_snapshot(batch.size, added_words)
+      end
+      batch.each do |text|
+        features = tokenize(text)
+        features.each_key do |word|
+          @vocabulary[word] = true
+          added_words << word if added_words
+        end
+        @training_data << { category: category, features: features }
+      end
+      @fitted = false
+      @dirty = true
+      check_lr_train_transition(before.merge(added_words: added_words.uniq.freeze).freeze) if before && added_words
+    end
+
+    # @rbs (Integer, Array[Symbol]) -> Hash[Symbol, untyped]
+    def lr_train_before_snapshot(added_docs, added_words)
+      {
+        categories: @categories.dup.freeze,
+        training_data_size: @training_data.size,
+        added_docs: added_docs,
+        added_words: added_words.dup.freeze
+      }.freeze
+    end
+
+    # @rbs (Hash[Symbol, untyped]) -> void
+    def check_lr_train_transition(before)
+      after = {
+        categories: @categories.dup.freeze,
+        training_data_size: @training_data.size,
+        vocabulary_keys: @vocabulary.keys.freeze,
+        fitted: @fitted,
+        dirty: @dirty
+      }.freeze
+      Contracts::LogisticRegressionChecker.new.check_train_transition(before, after)
+      nil
+    end
+
+    # @rbs (Symbol) -> Hash[Symbol, untyped]
+    def lr_add_category_before_snapshot(cat)
+      {
+        category: cat,
+        existed: @categories.include?(cat),
+        categories: @categories.dup.freeze,
+        fitted: @fitted,
+        dirty: @dirty
+      }.freeze
+    end
+
+    # @rbs (Hash[Symbol, untyped], Symbol) -> void
+    def check_lr_add_category_transition(before, cat)
+      after = {
+        categories: @categories.dup.freeze,
+        new_weights: @weights[cat],
+        new_bias: @bias[cat],
+        fitted: @fitted,
+        dirty: @dirty
+      }.freeze
+      Contracts::LogisticRegressionChecker.new.check_add_category_transition(before, after)
+      nil
+    end
+
+    # @rbs () -> Hash[Symbol, untyped]
+    def lr_fit_before_snapshot
+      {
+        training_data_size: @training_data.size,
+        fitted: @fitted,
+        dirty: @dirty
+      }.freeze
+    end
+
+    # @rbs (Hash[Symbol, untyped]) -> void
+    def check_lr_fit_transition(before)
+      after = {
+        categories: @categories.dup.freeze,
+        weights: @weights,
+        bias: @bias,
+        vocabulary_keys: @vocabulary.keys.freeze,
+        training_data_size: @training_data.size,
+        fitted: @fitted,
+        dirty: @dirty
+      }.freeze
+      Contracts::LogisticRegressionChecker.new.check_fit_transition(before, after)
+      nil
     end
 
     # Optimizes weights with per-sample SGD and L2 regularization.

@@ -1,10 +1,14 @@
 # rbs_inline: enabled
 
+require_relative 'packed_layout_math'
+
 module Classifier
   class Bayes
     # A read-only inference snapshot of a trained Bayes model. The packed
     # rows contain precomputed log likelihoods, not training counts.
     class PackedInference
+      include PackedLayoutMath
+
       ROW_WIDTH = 8
       MAX_SPAN = 32
       MAX_BATCH_ROWS = 4096
@@ -23,6 +27,7 @@ module Classifier
       # @rbs @closed: bool
       # @rbs @source_categories: Array[Hash[Symbol, Integer]]?
       # @rbs @totals: Array[Float]
+      # @rbs @category_counts: Hash[String, Integer]?
 
       # @rbs (Hash[Symbol, untyped], untyped, ?lazy: bool) -> void
       def initialize(snapshot, tokenizer, lazy: false)
@@ -30,13 +35,7 @@ module Classifier
         keys = categories.keys
         @names = keys.map { |key| key.to_s.freeze }.freeze
         @width, @span = layout(keys.size)
-
-        @priors = keys.map { |key| Math.log((snapshot[:category_counts][key] || 0.1) / snapshot[:training_count]) }.freeze
-        @totals = keys.map { |key| ((snapshot[:category_word_count][key] || 0) + snapshot[:vocab_size]).to_f }
-        @tokenizer = tokenizer
-        @min_word_length = snapshot[:min_word_length]
-        @lock = Mutex.new
-        @closed = false
+        initialize_scoring_tables(keys, snapshot, tokenizer)
         initialize_rows(categories.values, snapshot[:vocab_size], lazy)
       end
 
@@ -92,6 +91,22 @@ module Classifier
 
       private
 
+      # @rbs (Array[Symbol], Hash[Symbol, untyped], untyped) -> void
+      def initialize_scoring_tables(keys, snapshot, tokenizer)
+        @category_counts = contract_category_counts(keys, snapshot[:category_counts]) if Trustmark.enabled?
+        @priors = keys.map { |key| Math.log((snapshot[:category_counts][key] || 0.1) / snapshot[:training_count]) }.freeze
+        @totals = keys.map { |key| ((snapshot[:category_word_count][key] || 0) + snapshot[:vocab_size]).to_f }
+        @tokenizer = tokenizer
+        @min_word_length = snapshot[:min_word_length]
+        @lock = Mutex.new
+        @closed = false
+      end
+
+      # @rbs (Array[Symbol], Hash[Symbol, Integer]) -> Hash[String, Integer]
+      def contract_category_counts(keys, counts)
+        keys.to_h { |key| [key.to_s, counts[key] || 0] }.freeze
+      end
+
       # @rbs (untyped) -> void
       def initialize_copy(_other)
         raise TypeError, 'Packed inference snapshots cannot be copied'
@@ -99,7 +114,7 @@ module Classifier
 
       # @rbs (Integer) -> [Integer, Integer]
       def layout(size)
-        width = size.clamp(1, ROW_WIDTH)
+        width = packed_row_width(size)
         span = [(size + width - 1) / width, 1].max
         raise ArgumentError, "Packed inference supports at most #{ROW_WIDTH * MAX_SPAN} categories" if span > MAX_SPAN
 
@@ -110,7 +125,11 @@ module Classifier
       def score_terms(words)
         ids = words.map { |word| @word_rows.fetch(word) { lazy_row(word) } }
         sums = sum_rows(ids)
-        @names.each_with_index.to_h { |name, column| [name, sums[column] + @priors[column]] }
+        scores = @names.each_with_index.to_h { |name, column| [name, sums[column] + @priors[column]] }
+        if Trustmark.enabled? && @category_counts
+          Contracts::Checker.new.check_bayes_scores(categories: @names, category_counts: @category_counts, scores: scores)
+        end
+        scores
       end
 
       # @rbs (Array[Hash[Symbol, Integer]], Integer, bool) -> void
@@ -130,7 +149,7 @@ module Classifier
       def prepare_lazy_rows(categories, vocab_size)
         @source_categories = categories
         @word_rows = {}
-        @rows = rows_class.new(columns: @width, max_rows: (vocab_size + 1) * @span)
+        @rows = rows_class.new(columns: @width, max_rows: packed_row_capacity(vocab_size, @span))
         begin
           @unknown = append_weights(Array.new(categories.size, 0), @totals)
         rescue StandardError
@@ -155,7 +174,7 @@ module Classifier
       # @rbs (Array[Hash[Symbol, Integer]], Array[Float]) -> void
       def populate(categories, totals)
         words = categories.flat_map(&:keys).uniq
-        @rows = rows_class.new(columns: @width, max_rows: (words.size + 1) * @span)
+        @rows = rows_class.new(columns: @width, max_rows: packed_row_capacity(words.size, @span))
         begin
           # Intern identical count vectors once, then discard the temporary
           # interning hash. Only the word-to-row index and weights remain.
@@ -179,7 +198,7 @@ module Classifier
         weights = counts.each_with_index.map { |count, column| Math.log((count + 1) / totals[column]) }
         raise ArgumentError, 'Packed inference requires finite log likelihoods' unless weights.all?(&:finite?)
 
-        weights.concat(Array.new((@width * @span) - weights.size, 0.0))
+        weights.concat(Array.new(packed_padding_count(weights.size, @width, @span), 0.0))
         first = nil #: Integer?
         weights.each_slice(@width) do |row|
           id = @rows.append(row)
