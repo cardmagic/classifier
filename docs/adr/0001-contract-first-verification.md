@@ -19,8 +19,9 @@ postconditions, and invariants at a small number of high-leverage seams. For
 this library the seams are:
 
 1. Training counts and probability invariants: counts never go negative, the
-   document total equals the sum of the per-category counts, and
-   classification probabilities sum to about 1.
+   document total equals the sum of the per-category counts, and probability
+   outputs match each classifier's documented scale (log probabilities for
+   Bayes, probabilities that sum to about 1 for logistic regression).
 2. Model serialization and loading: a saved model reloads to identical
    classifications, and corrupt or truncated input raises a defined error.
 3. Tokenization: output is deterministic, contains no empty tokens, and is
