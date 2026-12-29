@@ -246,6 +246,7 @@ module Classifier
 
       instance = allocate
       instance.send(:mu_initialize)
+      instance.storage = nil
       instance.send(:restore_state, data)
       instance
     end
@@ -280,7 +281,6 @@ module Classifier
       raise StorageError, 'No saved state found' unless data
 
       restore_from_json(data)
-      @dirty = false
       self
     end
 
@@ -294,7 +294,6 @@ module Classifier
       raise StorageError, 'No saved state found' unless data
 
       restore_from_json(data)
-      @dirty = false
       self
     end
 
@@ -1072,7 +1071,6 @@ module Classifier
       @cached_training_count = nil
       @cached_vocab_size = nil
       @dirty = false
-      @storage = nil
       @min_word_length = data['min_word_length'] || Classifier.config.min_word_length
 
       data['categories'].each do |cat_name, words|

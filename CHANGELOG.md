@@ -12,6 +12,11 @@
   `0`, `-1`, or `1.5`), instead of failing later with a matrix dimension error
   during incremental updates. Positive whole-number floats such as `2.0`
   continue to work as integers.
+- Fix concurrency races in `#reload`/`#reload!` (clearing `@dirty` only inside
+  the restore lock, and locking `LogisticRegression#restore_from_json` without
+  replacing its mutex), `KNN#k=`/`#weighted=`, `LSI#enable_incremental_mode!`,
+  and `Streaming#save_checkpoint` (which now writes directly to checkpoint
+  storage without temporarily overwriting `self.storage`).
 - `KNN` neighbors with a similarity of `Classifier::KNN::NOISE_SIMILARITY` (1e-9)
   or less no longer vote when another neighbor is similar to the text. Before,
   each of them had a full vote without `weighted: true`, so a text with one close

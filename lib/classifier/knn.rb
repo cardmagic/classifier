@@ -204,7 +204,6 @@ module Classifier
       raise StorageError, 'No saved state found' unless data
 
       restore_from_json(data)
-      @dirty = false
       self
     end
 
@@ -217,7 +216,6 @@ module Classifier
       raise StorageError, 'No saved state found' unless data
 
       restore_from_json(data)
-      @dirty = false
       self
     end
 

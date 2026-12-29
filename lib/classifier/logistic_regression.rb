@@ -424,6 +424,8 @@ module Classifier
 
       categories = data['categories'].map(&:to_sym)
       instance = allocate
+      instance.send(:mu_initialize)
+      instance.storage = nil
       instance.send(:restore_state, data, categories)
       instance
     end
@@ -474,7 +476,6 @@ module Classifier
       raise StorageError, 'No saved state found' unless data
 
       restore_from_json(data)
-      @dirty = false
       self
     end
 
@@ -488,7 +489,6 @@ module Classifier
       raise StorageError, 'No saved state found' unless data
 
       restore_from_json(data)
-      @dirty = false
       self
     end
 
@@ -860,7 +860,10 @@ module Classifier
     def restore_from_json(json)
       data = JSON.parse(json)
       categories = data['categories'].map(&:to_sym)
-      restore_state(data, categories)
+      tokenizer = Tokenizer.load(data['tokenizer'])
+      synchronize do
+        restore_state(data, categories, tokenizer: tokenizer)
+      end
     end
 
     # Term counts of +text+: String#word_hash, or the custom tokenizer's terms.
@@ -870,16 +873,14 @@ module Classifier
     end
 
     # Restores classifier state from parsed JSON data.
-    # @rbs (Hash[String, untyped], Array[Symbol]) -> void
-    def restore_state(data, categories)
-      @tokenizer = Tokenizer.load(data['tokenizer']) # first, so a bad tokenizer changes nothing
-      mu_initialize
+    # @rbs (Hash[String, untyped], Array[Symbol], ?tokenizer: untyped) -> void
+    def restore_state(data, categories, tokenizer: :load)
+      @tokenizer = tokenizer == :load ? Tokenizer.load(data['tokenizer']) : tokenizer # first, so a bad tokenizer changes nothing
       @categories = categories
       restore_weights_and_bias(data)
       restore_hyperparameters(data)
       @fitted = data.fetch('fitted', true)
       @dirty = false
-      @storage = nil
       @min_word_length = data['min_word_length'] || Classifier.config.min_word_length
       # Models saved by 2.7.2 have no feature_scaling and were trained on raw counts.
       @feature_scaling = validate_feature_scaling(data.fetch('feature_scaling', 'counts'))

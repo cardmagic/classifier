@@ -253,6 +253,35 @@ class AdversarialContractsTest < Minitest::Test
     assert_includes %w[a b], lsi.classify('alpha apple')
   end
 
+  def test_concurrent_reload_and_checkpoint_preserve_locks_and_storage
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'model.json')
+      storage = Classifier::Storage::File.new(path: path)
+      bayes = Classifier::Bayes.new('Spam', 'Ham')
+      bayes.storage = storage
+      bayes.train(spam: 'buy cheap offer', ham: 'project meeting')
+      bayes.save
+
+      threads = 4.times.map { |i| Thread.new { bayes.save_checkpoint("cp#{i}") } }
+      threads.each(&:join)
+
+      assert_same storage, bayes.storage
+      assert_equal %w[cp0 cp1 cp2 cp3], bayes.list_checkpoints
+
+      lr_storage = Classifier::Storage::Memory.new
+      lr = Classifier::LogisticRegression.new(:spam, :ham, max_iterations: 10)
+      lr.storage = lr_storage
+      lr.train(spam: 'buy cheap offer', ham: 'project meeting')
+      lr.fit
+      lr.save
+      reload_thread = Thread.new { 10.times { lr.reload! } }
+      10.times { lr.train(spam: 'cheap prize') }
+      reload_thread.join
+
+      assert_equal %w[Spam Ham], lr.categories
+    end
+  end
+
   def test_tfidf_property_against_reference_oracle
     CASES.times do |index|
       run_property_case('tfidf oracle', index) do |context|

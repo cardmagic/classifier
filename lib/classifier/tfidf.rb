@@ -88,8 +88,9 @@ module Classifier
       raise ArgumentError, 'documents cannot be empty' if documents.empty?
 
       num_documents = documents.size
+      min_bound, max_bound = synchronize { df_bounds(num_documents) }
       document_frequencies = count_document_frequencies(documents)
-      vocabulary, idf = build_vocabulary_and_idf(document_frequencies, num_documents)
+      vocabulary, idf = build_vocabulary_and_idf(document_frequencies, num_documents, min_bound, max_bound)
 
       synchronize do
         @num_documents = num_documents
@@ -97,7 +98,7 @@ module Classifier
         @idf = idf
         @fitted = true
         @dirty = true
-        check_tfidf_fit(num_documents, document_frequencies) if Trustmark.enabled?
+        check_tfidf_fit(num_documents, document_frequencies, min_bound, max_bound) if Trustmark.enabled?
       end
 
       self
@@ -189,7 +190,6 @@ module Classifier
       raise StorageError, 'No saved state found' unless data
 
       restore_from_json(data)
-      @dirty = false
       self
     end
 
@@ -202,7 +202,6 @@ module Classifier
       raise StorageError, 'No saved state found' unless data
 
       restore_from_json(data)
-      @dirty = false
       self
     end
 
@@ -387,6 +386,7 @@ module Classifier
         @idf = self.class.send(:symbolize_keys, data['idf'])
         @num_documents = data['num_documents']
         @fitted = data['fitted']
+        @dirty = false
       end
     end
 
@@ -446,12 +446,18 @@ module Classifier
       Array.new(count) { |index| (tokens[index, n] || []).join('_').intern }
     end
 
-    # @rbs (Integer, Integer) -> bool
-    def within_df_bounds?(doc_freq, num_docs)
-      doc_freq.between?(
+    # @rbs (Integer) -> [Integer, Integer]
+    def df_bounds(num_docs)
+      [
         @min_df.is_a?(Float) ? (@min_df * num_docs).ceil : @min_df,
         @max_df.is_a?(Float) ? (@max_df * num_docs).floor : @max_df
-      )
+      ]
+    end
+
+    # @rbs (Integer, Integer) -> bool
+    def within_df_bounds?(doc_freq, num_docs)
+      min_bound, max_bound = df_bounds(num_docs)
+      doc_freq.between?(min_bound, max_bound)
     end
 
     # @rbs (Hash[Symbol, Float]) -> Hash[Symbol, Float]
@@ -473,14 +479,14 @@ module Classifier
       document_frequencies
     end
 
-    # @rbs (Hash[Symbol, Integer], Integer) -> [Hash[Symbol, Integer], Hash[Symbol, Float]]
-    def build_vocabulary_and_idf(document_frequencies, num_documents)
+    # @rbs (Hash[Symbol, Integer], Integer, Integer, Integer) -> [Hash[Symbol, Integer], Hash[Symbol, Float]]
+    def build_vocabulary_and_idf(document_frequencies, num_documents, min_bound, max_bound)
       vocabulary = {} #: Hash[Symbol, Integer]
       idf = {} #: Hash[Symbol, Float]
       vocab_index = 0
 
       document_frequencies.each do |term, df|
-        next unless within_df_bounds?(df, num_documents)
+        next unless df.between?(min_bound, max_bound)
 
         vocabulary[term] = vocab_index
         vocab_index += 1
@@ -491,10 +497,8 @@ module Classifier
       [vocabulary, idf]
     end
 
-    # @rbs (Integer, Hash[Symbol, Integer]) -> void
-    def check_tfidf_fit(num_documents, document_frequencies)
-      min_bound = @min_df.is_a?(Float) ? (@min_df * num_documents).ceil : @min_df
-      max_bound = @max_df.is_a?(Float) ? (@max_df * num_documents).floor : @max_df
+    # @rbs (Integer, Hash[Symbol, Integer], Integer, Integer) -> void
+    def check_tfidf_fit(num_documents, document_frequencies, min_bound, max_bound)
       before = {
         document_count: num_documents,
         document_frequencies: document_frequencies,
