@@ -59,6 +59,26 @@ ensure
   ENV['CLASSIFIER_TRUSTMARK'] = previous
 end
 
+desc 'Exercise ordinary consumer mode across all classifiers with the contract DSL inert'
+task 'test:consumer' do
+  previous = ENV.fetch('CLASSIFIER_TRUSTMARK', nil)
+  ENV['CLASSIFIER_TRUSTMARK'] = '0'
+  tests = FileList[
+    'test/bayes/*_test.rb',
+    'test/logistic_regression/*_test.rb',
+    'test/knn/*_test.rb',
+    'test/lsi/lsi_test.rb',
+    'test/lsi/incremental_svd_test.rb',
+    'test/tfidf/*_test.rb',
+    'test/storage/*_test.rb',
+    'test/streaming/*_test.rb'
+  ].exclude('test/bayes/trustmark_document_count_test.rb', 'test/bayes/classify_batch_test.rb',
+            'test/logistic_regression/classify_batch_test.rb')
+  ruby '-Ilib', '-Itest', '-e', 'ARGV.each { |file| require File.expand_path(file) }', *tests
+ensure
+  ENV['CLASSIFIER_TRUSTMARK'] = previous
+end
+
 PROOF_EXPECTATIONS = %w[
   Classifier::Bayes#increment_document_count
   Classifier::Bayes#decrement_document_count

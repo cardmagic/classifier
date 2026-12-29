@@ -4,7 +4,16 @@ require 'rbconfig'
 
 class TrustmarkModeTest < Minitest::Test
   ROOT = File.expand_path('../..', __dir__)
-  HELPERS = %i[increment_document_count decrement_document_count removable_word_count].freeze
+
+  PROVED_OWNERS = {
+    'Classifier::Bayes' => %i[increment_document_count decrement_document_count removable_word_count
+                              decrement_word_total effective_vocab_size],
+    'Classifier::Bayes::PackedLayoutMath' => %i[packed_row_width packed_row_capacity packed_padding_count],
+    'Classifier::LSI::IndexMath' => %i[max_svd_rank bounded_cutoff_index nearest_vote_limit truncated_rank],
+    'Classifier::KNN::NeighborMath' => %i[neighbor_result_limit release_in_flight_count],
+    'Classifier::ParallelBatch::PartitionMath' => %i[clamped_default_workers bounded_worker_count slice_end_index],
+    'Classifier::TFIDF::TermMath' => %i[ngram_window_count]
+  }.freeze
 
   def test_trustmark_is_development_only
     spec = Gem::Specification.load(File.join(ROOT, 'classifier.gemspec'))
@@ -113,12 +122,16 @@ class TrustmarkModeTest < Minitest::Test
   end
 
   def test_repository_tests_use_the_real_contracts
-    assert_predicate Classifier::Bayes, :trustmark_enabled?
-    HELPERS.each do |name|
-      assert_includes Classifier::Bayes.trustmark_contracts.keys, name
-      path = Classifier::Bayes.instance_method(name).source_location.first
+    PROVED_OWNERS.each do |owner_name, methods|
+      owner = Object.const_get(owner_name)
 
-      assert_match(%r{trustmark-runtime[^/]*/lib/trustmark/runtime\.rb\z}, path)
+      assert_predicate owner, :trustmark_enabled?, "#{owner_name} should be enabled"
+      assert_equal methods.sort, owner.trustmark_contracts.keys.sort
+      methods.each do |name|
+        path = owner.instance_method(name).source_location.first
+
+        assert_match(%r{trustmark-runtime[^/]*/lib/trustmark/runtime\.rb\z}, path, "#{owner_name}##{name} not wrapped")
+      end
     end
   end
 
@@ -126,15 +139,31 @@ class TrustmarkModeTest < Minitest::Test
 
   def ordinary_helpers_script
     <<~RUBY_SOURCE
-      abort 'runtime hooks installed' if Classifier::Bayes.respond_to?(:trustmark_contracts)
-      #{HELPERS.inspect}.each do |name|
-        path = Classifier::Bayes.instance_method(name).source_location.first
-        abort "wrapped method: " + name.to_s unless path.end_with?('/classifier/bayes.rb')
+      #{PROVED_OWNERS.inspect}.each do |owner_name, methods|
+        owner = Object.const_get(owner_name)
+        abort "runtime hooks installed on " + owner_name if owner.respond_to?(:trustmark_contracts)
+        methods.each do |name|
+          path = owner.instance_method(name).source_location.first
+          abort "wrapped method: " + owner_name + "#" + name.to_s unless path.include?('/lib/classifier/')
+        end
       end
-      c = Classifier::Bayes.new('Spam')
-      c.train spam: 'apple'
-      c.untrain spam: 'apple apple'
-      abort 'incorrect untraining' unless c.instance_variable_get(:@total_words).zero?
+      bayes = Classifier::Bayes.new('Spam', 'Ham')
+      bayes.train(spam: 'apple', ham: 'banana')
+      bayes.untrain(spam: 'apple apple')
+      abort 'incorrect bayes untraining' unless bayes.instance_variable_get(:@total_words) == 1
+      lr = Classifier::LogisticRegression.new(:spam, :ham)
+      lr.train(spam: 'buy cheap', ham: 'project meeting')
+      lr.fit
+      abort 'incorrect lr classify' unless %w[Spam Ham].include?(lr.classify('cheap'))
+      knn = Classifier::KNN.new(k: 2)
+      knn.add(spam: 'buy cheap', ham: 'project meeting')
+      abort 'incorrect knn classify' unless %w[spam ham].include?(knn.classify('cheap'))
+      lsi = Classifier::LSI.new
+      lsi.add(spam: 'buy cheap', ham: 'project meeting')
+      abort 'incorrect lsi classify' unless %w[spam ham].include?(lsi.classify('cheap'))
+      tfidf = Classifier::TFIDF.new(ngram_range: [1, 2])
+      tfidf.fit(['buy cheap offer', 'project meeting notes'])
+      abort 'incorrect tfidf transform' if tfidf.transform('cheap offer').empty?
       abort 'solver loaded' if defined?(::Trustmark::Verifier)
     RUBY_SOURCE
   end

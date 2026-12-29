@@ -1222,7 +1222,7 @@ module Classifier
       extend_vocabulary_for_incremental(word_hash)
       raw_vector = Vector[*node.raw_vector_with(@word_list).to_a]
       @u_matrix, @singular_values = IncrementalSVD.update(@u_matrix, @singular_values, raw_vector, max_rank: @max_rank)
-      @u_matrix.column_size > old_rank ? reproject_all_documents : assign_lsi_vector_incremental(node)
+      @u_matrix.column_size == old_rank ? assign_lsi_vector_incremental(node) : reproject_all_documents
       @built_at_version = @version
       check_lsi_incremental_update(before, fell_back: false) if before
       false
