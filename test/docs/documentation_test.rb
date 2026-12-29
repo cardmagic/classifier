@@ -367,8 +367,8 @@ module Docs
 
       assert_equal 'tech', result[:category]
       assert_equal 3, result[:neighbors].size
-      assert_equal({ 'tech' => 2.0, 'sports' => 1.0 }, result[:votes])
-      assert_in_delta 2.0 / 3.0, result[:confidence]
+      assert_equal({ 'tech' => 2.0 }, result[:votes])
+      assert_in_delta 1.0, result[:confidence]
     end
 
     def test_knn_train_is_an_alias_of_add
@@ -885,9 +885,11 @@ module Docs
       result = knn.classify_with_neighbors('programming code')
 
       assert_includes section, 'result = knn.classify_with_neighbors("programming code")'
+      assert_includes section, 'result[:votes]      # => {"tech" => 2.0}'
+      assert_includes section, 'result[:confidence] # => 1.0'
       assert_equal 'tech', result[:category]
-      assert_equal({ 'tech' => 2.0, 'sports' => 1.0 }, result[:votes])
-      assert_in_delta 2.0 / 3.0, result[:confidence]
+      assert_equal({ 'tech' => 2.0 }, result[:votes])
+      assert_in_delta 1.0, result[:confidence]
       assert_equal 3, result[:neighbors].size
       assert_equal 'programming', result[:neighbors].first[:item]
     end

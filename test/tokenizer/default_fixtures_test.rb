@@ -8,7 +8,8 @@ require_relative '../fixtures/default_tokenizer/generate'
 # and compilers of other platforms round the last digits differently, so there
 # the scores must agree to 12 decimal places. That noise also picks the order of
 # LSI results with equal scores, so an item may be replaced by one with the same score.
-# Votes and neighbors below that limit are ignored.
+# Votes and neighbors below that limit are ignored, and so are the KNN results
+# that such neighbors decide.
 class DefaultFixturesTest < Minitest::Test
   F = DefaultTokenizerFixtures
   REFERENCE_PLATFORM = RUBY_PLATFORM.match?(/\Ax86_64-linux(-gnu)?\z/)
@@ -73,8 +74,9 @@ class DefaultFixturesTest < Minitest::Test
                    'find_related' => result['find_related'].map { |item| tied[:array].fetch(item) })
     end
     knn = scores['knn'].zip(ties).map do |result, tied|
-      similar = result['neighbors'].select { |_, _, score| score.abs > TOLERANCE }
-      result.merge('neighbors' => similar.map { |item, category, score| [tied[:array].fetch(item), category, score] })
+      similar, noise = result['neighbors'].partition { |_, _, score| score.abs > TOLERANCE }
+      neighbors = similar.map { |item, category, score| [tied[:array].fetch(item), category, score] }
+      noise.empty? ? result.merge('neighbors' => neighbors) : { 'neighbors' => neighbors }
     end
     scores.merge('lsi' => lsi, 'knn' => knn)
   end
@@ -88,7 +90,7 @@ class DefaultFixturesTest < Minitest::Test
 
       assert_in_delta expected, actual, TOLERANCE, path
     when Hash
-      assert_equal expected.keys, actual.keys, path
+      assert_equal expected.keys.sort, actual.keys.sort, path
       expected.each { |key, value| assert_close(value, actual[key], "#{path}.#{key}") }
     when Array
       assert_equal expected.size, actual.size, path

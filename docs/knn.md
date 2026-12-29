@@ -47,15 +47,14 @@ tally, and a confidence value:
 }
 ```
 
-`confidence` is the winning share of the votes. A neighbor with a
-similarity of `Classifier::KNN::NOISE_SIMILARITY` (1e-9) or less, such as `team`
-here, stays in the list but does not vote. When no
-neighbor is similar, for example for a text without known words, all of them
-vote.
+`confidence` is the winning share of the votes. A neighbor with a similarity of
+`Classifier::KNN::NOISE_SIMILARITY` (1e-9) or less, such as `team` here, stays in
+the list but does not vote. When no neighbor is similar, for example for a text
+without known words, all of them vote.
 
 ## Choose k
 
-`k` sets how many neighbors vote. It defaults to 5.
+`k` sets how many of the nearest neighbors can vote. It defaults to 5.
 
 ```ruby
 knn = Classifier::KNN.new(k: 3)
@@ -68,8 +67,8 @@ the boundary. Keep `k` at or below the number of examples you added.
 
 ## Weighted voting
 
-By default every similar neighbor casts an equal vote. Weighted voting scales each vote
-by similarity, so a close neighbor counts for more:
+By default every similar neighbor casts an equal vote. Weighted voting scales
+each vote by similarity, so a close neighbor counts for more:
 
 ```ruby
 knn = Classifier::KNN.new(k: 5, weighted: true)
