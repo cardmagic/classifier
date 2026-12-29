@@ -155,6 +155,92 @@ class ResourceBudgetTest < Minitest::Test
     assert_includes failing_out, "training allocations: #{allocation_ceiling + 1} exceeds ceiling #{allocation_ceiling}"
   end
 
+  def test_run_aborts_with_a_diagnostic_when_the_stemmer_is_not_native
+    _, err = capture_io do
+      assert_raises(SystemExit) do
+        with_stubbed_measurement(fixed_run_results(stemmer_backend: 'ruby')) { ResourceBudget.run }
+      end
+    end
+
+    assert_includes err, 'require the native stemmer'
+    assert_includes err, 'bundle exec rake compile'
+  end
+
+  def test_within_budget_matches_the_printed_status_at_exact_ceilings
+    ceiling = { allocations: 1_000, seconds: 0.1 }
+    at_ceiling = { allocations: 1_000, seconds: 0.1 }
+    over_allocations = { allocations: 1_001, seconds: 0.1 }
+    over_time = { allocations: 1_000, seconds: 0.101 }
+
+    assert ResourceBudget.within_budget?(at_ceiling, ceiling)
+    refute ResourceBudget.within_budget?(over_allocations, ceiling)
+    refute ResourceBudget.within_budget?(over_time, ceiling)
+
+    passing_out, = capture_io { ResourceBudget.print_measurement_row(:training, at_ceiling, ceiling) }
+    failing_out, = capture_io { ResourceBudget.print_measurement_row(:training, over_time, ceiling) }
+
+    assert_includes passing_out, 'PASS'
+    assert_includes failing_out, 'FAIL'
+  end
+
+  def test_measure_in_subprocess_aborts_when_the_child_fails
+    failed_status = Struct.new(:exitstatus) do
+      def success? = false
+    end.new(1)
+    original = Open3.method(:capture3)
+    Open3.define_singleton_method(:capture3) { |*| ['', 'boom', failed_status] }
+    _, err = capture_io do
+      assert_raises(SystemExit) { ResourceBudget.measure_in_subprocess }
+    end
+
+    assert_includes err, 'measurement process failed (exit 1)'
+    assert_includes err, 'boom'
+  ensure
+    Open3.define_singleton_method(:capture3, original)
+  end
+
+  def test_classification_documents_use_both_entry_points_without_repeating_documents
+    calls = []
+    model = Object.new
+    model.define_singleton_method(:classify) { |text| calls << [:classify, text] }
+    model.define_singleton_method(:classifications) { |text| calls << [:classifications, text] }
+    documents = %w[first second third fourth fifth]
+
+    ResourceBudget.classify_documents(model, documents)
+
+    classifies = calls.count { |method, _text| method == :classify }
+    classifications = calls.count { |method, _text| method == :classifications }
+
+    assert_equal documents, calls.map(&:last)
+    assert_equal 2, classifies
+    assert_equal 3, classifications
+    assert_equal calls.size, calls.map(&:last).uniq.size
+  end
+
+  def test_measure_flag_prints_measurements_as_json
+    out, err, status = Open3.capture3({ 'CLASSIFIER_TRUSTMARK' => '0' },
+                                      RbConfig.ruby, '-I', lib_path, script_path, '--measure')
+
+    assert_predicate status, :success?, err
+    payload = JSON.parse(out, symbolize_names: true)
+
+    assert_equal %i[classification environment repetitions training], payload.keys.sort
+    assert_equal ResourceBudget::REPETITIONS, payload[:repetitions]
+    ResourceBudget::PHASES.each do |phase|
+      assert_kind_of Integer, payload.dig(phase, :allocations)
+      assert_kind_of Float, payload.dig(phase, :seconds)
+    end
+  end
+
+  def test_script_aborts_with_a_diagnostic_without_the_native_stemmer
+    out, err, status = Open3.capture3({ 'CLASSIFIER_PURE_RUBY_STEMMER' => 'true' },
+                                      RbConfig.ruby, '-I', lib_path, script_path)
+
+    assert_equal 1, status.exitstatus, out
+    assert_includes err, 'require the native stemmer'
+    assert_includes err, 'bundle exec rake compile'
+  end
+
   def test_loading_the_script_does_not_run_the_benchmark
     script = File.expand_path('../../benchmarks/resource_budget.rb', __dir__)
     classifier_loaded = '$LOADED_FEATURES.any? { |path| path.end_with?("/lib/classifier.rb") }'
@@ -171,6 +257,10 @@ class ResourceBudgetTest < Minitest::Test
     File.expand_path('../../benchmarks/resource_budget.rb', __dir__)
   end
 
+  def lib_path
+    File.expand_path('../../lib', __dir__)
+  end
+
   def within_budget_run_results
     fixed_run_results
   end
@@ -182,13 +272,13 @@ class ResourceBudgetTest < Minitest::Test
     )
   end
 
-  def fixed_run_results(training: {}, classification: {})
+  def fixed_run_results(training: {}, classification: {}, stemmer_backend: 'native')
     {
       environment: {
         ruby: 'ruby test',
         os: 'test os',
         cpus: 1,
-        stemmer_backend: 'ruby',
+        stemmer_backend: stemmer_backend,
         packed_inference_available: false
       },
       repetitions: ResourceBudget::REPETITIONS,

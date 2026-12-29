@@ -6,6 +6,9 @@
 #
 #   bundle exec ruby -Ilib benchmarks/resource_budget.rb
 #
+# The ceilings are calibrated for the compiled native stemmer; run
+# `bundle exec rake compile` first.
+#
 # The measurement runs in a child Ruby process with CLASSIFIER_TRUSTMARK=0 set
 # before Classifier is loaded, so it measures the default consumer path with
 # no test helper and no coverage tool. Loading this file as a library does not
@@ -55,13 +58,15 @@ module ResourceBudget # rubocop:disable Metrics/ModuleLength
 
   # Allocation ceilings are the maximum observed allocation count across local
   # runs plus 25 percent, rounded up. Time ceilings are five times the maximum
-  # observed local median, rounded up to whole milliseconds. Baselines come
-  # from 15 local runs on Ruby 4.0.10, arm64-darwin27, Apple M2 Ultra
-  # (training: max 22_127 allocations, max median 14.94 ms; classification:
-  # max 22_049 allocations, max median 15.70 ms).
+  # observed local median, rounded up to whole milliseconds. Baselines were
+  # collected on Ruby 4.0.10, arm64-darwin27, Apple M2 Ultra with the native
+  # stemmer and packed inference available. Training (unchanged workload):
+  # 15 local runs observed at most 22_127 allocations and a 14.94 ms median.
+  # Classification (200 documents split between classify and classifications):
+  # 15 local runs observed at most 11_414 allocations and a 3.86 ms median.
   CEILINGS = {
     training: { allocations: 27_659, seconds: 0.075 },
-    classification: { allocations: 27_562, seconds: 0.079 }
+    classification: { allocations: 14_268, seconds: 0.020 }
   }.freeze
 
   Result = Struct.new(:violations) do
@@ -110,12 +115,21 @@ module ResourceBudget # rubocop:disable Metrics/ModuleLength
 
   def run
     results = measure_in_subprocess
+    require_native_stemmer!(results.fetch(:environment))
     measurements = PHASES.to_h do |phase|
       [phase, { allocations: results.fetch(phase).fetch(:allocations), seconds: results.fetch(phase).fetch(:seconds) }]
     end
     result = check(measurements)
     print_report(results, result)
     result.pass? ? 0 : 1
+  end
+
+  def require_native_stemmer!(environment)
+    backend = environment.fetch(:stemmer_backend)
+    return if backend == 'native'
+
+    abort "resource budget ceilings require the native stemmer; current stemmer backend is #{backend}. " \
+          'Run `bundle exec rake compile` first.'
   end
 
   def measure_in_subprocess
@@ -182,12 +196,7 @@ module ResourceBudget # rubocop:disable Metrics/ModuleLength
         corpus[:training].each { |label, text| model.train(label, text) }
       end
       training_runs << { allocations: allocations, seconds: seconds }
-      allocations, seconds = measure_work do
-        corpus[:classification].each do |text|
-          model.classify(text)
-          model.classifications(text)
-        end
-      end
+      allocations, seconds = measure_work { classify_documents(model, corpus[:classification]) }
       classification_runs << { allocations: allocations, seconds: seconds }
     end
     { training: training_runs, classification: classification_runs }
@@ -196,10 +205,15 @@ module ResourceBudget # rubocop:disable Metrics/ModuleLength
   def warm_up(corpus)
     model = Classifier::Bayes.new(:ham, :spam)
     corpus[:training].each { |label, text| model.train(label, text) }
-    corpus[:classification].each do |text|
-      model.classify(text)
-      model.classifications(text)
-    end
+    classify_documents(model, corpus[:classification])
+  end
+
+  # classify delegates to classifications, so the fixed documents are split
+  # between the two public entry points and every document is classified once.
+  def classify_documents(model, documents)
+    half = documents.size / 2
+    documents[0...half].each { |text| model.classify(text) }
+    documents[half..].each { |text| model.classifications(text) }
   end
 
   def measure_work
