@@ -28,8 +28,13 @@ The task requires exactly the two named proof obligations, reads production
 source directly, and proves that mutations (the actual historical unconditional
 decrement and an increment-by-zero) produce counterexamples. Unit tests
 exercise the actual training and untraining callers as well as the runtime
-boundary. CI runs proof verification in the Ruby 4.0 test job; the other normal
-unit jobs do not require a solver.
+boundary. CI runs proof verification in the Ruby 4.0 and 4.1 test jobs; the other normal
+unit jobs do not require a solver. Ruby 4.1 also joins the existing native
+stemmer and Rails generator matrices. The lockfile uses Bundler 4.1.4,
+which avoids the Ruby 4.1 Pathname incompatibility in Bundler 4.0.3, and JSON
+3.3.2, matching the Ruby 4.1 default gem. The 4.1
+unit/native jobs enable rb-sys's supported compiled-header fallback when
+building PackedArena 0.3.0 from source, so native inference tests remain enabled.
 
 A local Ruby 3.4.7 synthetic benchmark of 5,000 short documents (batch training
 followed by matched single-document untraining, seven repetitions) measured
