@@ -40,6 +40,40 @@ These are mathematical proofs of the helper expressions under the supported
 Ruby Integer model. They do not claim proof of all of Bayes, tokenization,
 locks, caches, floating-point probability scores, native code or data restoration.
 
+## Runtime checks and property tests
+
+With `CLASSIFIER_TRUSTMARK=1`, additional runtime contracts in
+`lib/classifier/contracts.rb` check whole-model count invariants after Bayes
+training, batch training, untraining and category removal, and before Bayes
+classification scores are returned. They require nonnegative Integer document
+and word counts, each category word total to equal the sum of its stored word
+counts, and the global word total to equal the sum of category totals. Models
+whose counts were already inconsistent before an operation skip the new
+whole-model count check for that operation, and classification skips the score
+check for those models. Bayes score checks require one log
+probability per category, no NaN or positive infinity, finite nonpositive
+scores for categories with at least one document, and exactly -Infinity for
+categories with zero documents. Logistic regression checks require
+probabilities that are finite, in [0, 1] and sum to 1 within 1e-9, and finite
+raw logits with one entry per category. The checker lives outside
+`lib/classifier/bayes.rb` so the three proved helper contracts remain the
+exact proof inventory of that file.
+
+`test/property/count_and_score_contracts_test.rb` uses Rantly with at least 50
+generated cases per property and a fixed default seed. `CONTRACT_PROPERTY_CASES`
+may raise the case count and `CONTRACT_PROPERTY_SEED` may change the seed.
+Failures print the seed, case number, and traced input. The properties cover
+random training, batch training and untraining sequences against an independent
+count model, forced empty, repeated, Unicode and over-untraining cases, single
+document and reverse-order untraining reversibility, first and repeated Bayes
+classification including an empty category and packed inference parity, and
+fitted logistic regression probability and logit models. Direct checker tests
+show violations raise Trustmark postcondition errors for negative counts,
+inconsistent totals, NaN, and positive or infinite Bayes scores.
+
+These runtime checks and property tests are not formal proofs. The three
+document-count helper proofs above are the only properties verified with Z3.
+
 Run the same release-gating verification locally with a trusted `z3` executable:
 
 ```sh
