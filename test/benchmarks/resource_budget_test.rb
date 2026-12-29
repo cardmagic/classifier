@@ -7,6 +7,22 @@ require_relative '../../benchmarks/resource_budget'
 
 class ResourceBudgetTest < Minitest::Test
   EXPECTED_CORPUS_DIGEST = 'ccc33055d2cf08a3a03d786762326a73cc2e6fa75354ce4c19c550072a8962bc'.freeze
+  # Runs the script's main block with fixed measurements by replacing
+  # Open3.capture3 before the script is required, so the exit path is tested
+  # without running the full benchmark.
+  SCRIPT_HARNESS = <<~RUBY.freeze
+    require 'json'
+    require 'open3'
+    payload = JSON.parse(ARGV.shift, symbolize_names: true)
+    fake_status = Struct.new(:exitstatus) do
+      def success? = true
+    end
+    Open3.define_singleton_method(:capture3) { |*| [JSON.generate(payload), '', fake_status.new(0)] }
+    script = ARGV.shift
+    ARGV.clear
+    $PROGRAM_NAME = script
+    require script
+  RUBY
 
   def test_corpus_is_deterministic
     first = ResourceBudget.build_corpus
@@ -90,6 +106,53 @@ class ResourceBudgetTest < Minitest::Test
     result = ResourceBudget.check(measurements, test_ceilings)
 
     assert_equal 4, result.violations.size
+    assert_includes result.violations, 'training allocations: 1001 exceeds ceiling 1000'
+    assert_includes result.violations, 'training time: 0.110 s exceeds ceiling 0.100 s'
+    assert_includes result.violations, 'classification allocations: 501 exceeds ceiling 500'
+    assert_includes result.violations, 'classification time: 0.060 s exceeds ceiling 0.050 s'
+  end
+
+  def test_run_returns_zero_and_prints_pass_when_within_budget
+    status = nil
+    out, = capture_io do
+      status = with_stubbed_measurement(within_budget_run_results) { ResourceBudget.run }
+    end
+
+    assert_equal 0, status
+    assert_includes out, 'PASS'
+    refute_includes out, 'FAIL'
+    refute_includes out, 'Resource budget exceeded:'
+  end
+
+  def test_run_returns_one_and_lists_violations_when_over_budget
+    allocation_ceiling = ResourceBudget::CEILINGS[:training][:allocations]
+    time_ceiling = ResourceBudget::CEILINGS[:classification][:seconds]
+    status = nil
+    out, = capture_io do
+      status = with_stubbed_measurement(over_budget_run_results) { ResourceBudget.run }
+    end
+
+    assert_equal 1, status
+    assert_includes out, 'FAIL'
+    assert_includes out, 'Resource budget exceeded:'
+    assert_includes out, "training allocations: #{allocation_ceiling + 1} exceeds ceiling #{allocation_ceiling}"
+    assert_includes out, format(
+      'classification time: %<actual>.3f s exceeds ceiling %<ceiling>.3f s',
+      actual: time_ceiling + 0.001,
+      ceiling: time_ceiling
+    )
+  end
+
+  def test_script_exits_with_the_status_run_returns
+    allocation_ceiling = ResourceBudget::CEILINGS[:training][:allocations]
+    passing_out, passing_err, passing_status = run_script_with_results(within_budget_run_results)
+    failing_out, failing_err, failing_status = run_script_with_results(over_budget_run_results)
+
+    assert_equal 0, passing_status.exitstatus, passing_err
+    assert_includes passing_out, 'PASS'
+    assert_equal 1, failing_status.exitstatus, failing_err
+    assert_includes failing_out, 'Resource budget exceeded:'
+    assert_includes failing_out, "training allocations: #{allocation_ceiling + 1} exceeds ceiling #{allocation_ceiling}"
   end
 
   def test_loading_the_script_does_not_run_the_benchmark
@@ -103,6 +166,48 @@ class ResourceBudgetTest < Minitest::Test
   end
 
   private
+
+  def script_path
+    File.expand_path('../../benchmarks/resource_budget.rb', __dir__)
+  end
+
+  def within_budget_run_results
+    fixed_run_results
+  end
+
+  def over_budget_run_results
+    fixed_run_results(
+      training: { allocations: ResourceBudget::CEILINGS[:training][:allocations] + 1, seconds: 0.001 },
+      classification: { allocations: 100, seconds: ResourceBudget::CEILINGS[:classification][:seconds] + 0.001 }
+    )
+  end
+
+  def fixed_run_results(training: {}, classification: {})
+    {
+      environment: {
+        ruby: 'ruby test',
+        os: 'test os',
+        cpus: 1,
+        stemmer_backend: 'ruby',
+        packed_inference_available: false
+      },
+      repetitions: ResourceBudget::REPETITIONS,
+      training: { allocations: 100, seconds: 0.001 }.merge(training),
+      classification: { allocations: 100, seconds: 0.001 }.merge(classification)
+    }
+  end
+
+  def with_stubbed_measurement(results)
+    original = ResourceBudget.method(:measure_in_subprocess)
+    ResourceBudget.define_singleton_method(:measure_in_subprocess) { results }
+    yield
+  ensure
+    ResourceBudget.define_singleton_method(:measure_in_subprocess, original)
+  end
+
+  def run_script_with_results(results)
+    Open3.capture3(RbConfig.ruby, '-e', SCRIPT_HARNESS, JSON.generate(results), script_path)
+  end
 
   def passing_measurements
     {
