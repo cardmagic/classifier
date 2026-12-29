@@ -9,6 +9,7 @@ class LinalgMemoryReleaseTest < Minitest::Test
   BATCH_SIZE_MESSAGE = 'Vector 20 size (199) must match matrix rows (200)'.freeze
   WARM_UP_CALLS = 2_000
   MEASURED_CALLS = 20_000
+  ROUNDS = 5
   GROWTH_LIMIT_KILOBYTES = 10 * 1024
   STRUCT_GROWTH_LIMIT_KILOBYTES = 1024
   SIZE_T_BITS = RbConfig::SIZEOF['size_t'] * 8
@@ -130,14 +131,19 @@ class LinalgMemoryReleaseTest < Minitest::Test
     nil
   end
 
+  # A leak grows in every round. The allocator and the garbage collector also
+  # keep some freed memory, but that growth stops after a few rounds.
   def assert_memory_released(calls: MEASURED_CALLS, limit_kilobytes: GROWTH_LIMIT_KILOBYTES, &call)
     skip_unless_resident_memory_readable
     WARM_UP_CALLS.times(&call)
-    before = resident_kilobytes
-    calls.times(&call)
-    growth = resident_kilobytes - before
+    samples = [resident_kilobytes]
+    ROUNDS.times do
+      calls.times(&call)
+      samples << resident_kilobytes
+    end
+    growth = samples.each_cons(2).map { |before, after| after - before }
 
-    assert_operator growth, :<, limit_kilobytes, "resident memory grew by #{growth} KB"
+    assert_operator growth.min, :<, limit_kilobytes, "resident memory grew in every round: #{growth.join(', ')} KB"
   end
 
   def skip_unless_resident_memory_readable

@@ -64,11 +64,11 @@ knn = Classifier::KNN.new(k: 3)
 
 result = knn.classify_with_neighbors("programming code")
 result[:category]   # => "tech"
-result[:votes]      # => {"tech" => 2.0, "sports" => 1.0}
-result[:confidence] # => 0.6666666666666666
+result[:votes]      # => {"tech" => 2.0}
+result[:confidence] # => 1.0
 ```
 
-`classify_with_neighbors` also returns `:neighbors`, the training items that drove the vote, each with its `:item`, `:category`, and `:similarity`.
+`classify_with_neighbors` also returns `:neighbors`, the `k` nearest training items, each with its `:item`, `:category`, and `:similarity`.
 
 ### TF-IDF: term weights for keyword extraction
 

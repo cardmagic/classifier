@@ -25,6 +25,19 @@ class LSITest < Minitest::Test
     assert_equal({ 'Cat' => 0.0 }, lsi_with_tied_scores.vote('unknown'))
   end
 
+  def test_search_and_classify_keep_a_fixed_order_for_ties
+    lsi = lsi_with_tied_scores
+
+    assert_equal lsi.items.reverse, lsi.search('unknown', 0)
+
+    lsi = Classifier::LSI.new(auto_rebuild: false, vote_neighbors: 20)
+    20.times { |i| lsi.add_item("word#{'z' * (i + 1)} text", "Category #{i}") }
+    lsi.build_index
+
+    assert_equal 20, lsi.vote('unknown', 0.99).size
+    assert_equal 'Category 19', lsi.classify('unknown', 0.99)
+  end
+
   # Hash-style add API tests (Issue #100)
 
   def test_add_with_hash_syntax
