@@ -8,6 +8,7 @@
  */
 
 #include "linalg.h"
+#include <float.h>
 
 #define EIGEN_MAX_ITERATIONS 64
 /* Largest term index sparse_gram accepts; work arrays are sized by it. */
@@ -184,8 +185,24 @@ static VALUE rb_cmatrix_s_sparse_gram(VALUE klass, VALUE rb_indices, VALUE rb_va
 
 #define V_AT(v, n, r, c) ((v)[(size_t)(c) * (n) + (r)])
 
+static double largest_magnitude(const double *values, size_t count)
+{
+    double largest = 0.0;
+    for (size_t k = 0; k < count; k++) {
+        double magnitude = fabs(values[k]);
+        if (magnitude > largest) largest = magnitude;
+    }
+    return largest;
+}
+
+/*
+ * A row that is far below the rounding error of the matrix counts as zero.
+ * Otherwise rounding noise shrinks in each step until it is denormal, and
+ * with -ffast-math a division by such a number can give NaN.
+ */
 static void tridiagonalize(double *v, size_t n, double *d, double *e)
 {
+    const double negligible = largest_magnitude(v, n * n) * DBL_EPSILON * DBL_EPSILON;
     for (size_t j = 0; j < n; j++) d[j] = V_AT(v, n, n - 1, j);
 
     for (size_t i = n - 1; i > 0; i--) {
@@ -194,8 +211,8 @@ static void tridiagonalize(double *v, size_t n, double *d, double *e)
         double h = 0.0;
         for (size_t k = 0; k < i; k++) scale += fabs(d[k]);
 
-        if (scale == 0.0) {
-            e[i] = d[i - 1];
+        if (scale <= negligible) {
+            e[i] = 0.0;
             for (size_t j = 0; j < i; j++) {
                 d[j] = V_AT(v, n, i - 1, j);
                 V_AT(v, n, i, j) = 0.0;
