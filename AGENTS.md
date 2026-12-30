@@ -33,10 +33,10 @@ A release is a pull request that only bumps `lib/classifier/version.rb` and `Gem
 heading, leaving `## Unreleased` empty. Do not push a release commit directly
 to the default branch.
 
-The pull request needs a Greptile 5/5 summary on the current head SHA, green
-checks, and the maintainer's merge. Implementers fix Greptile and CI feedback
+The pull request needs a Neon 5/5 score on the current head SHA, green
+checks, and the maintainer's merge. Implementers fix Neon and CI feedback
 themselves by pushing to the pull request's own branch until that bar is met.
-Do not present a pull request for final review until Greptile is 5/5 on that
+Do not present a pull request for final review until Neon gives 5/5 on that
 head SHA and the required checks are green. Merging the release pull request
 is the approval to push only tag `vX.Y.Z` on the merge commit:
 
@@ -51,11 +51,19 @@ merges the release PR.
 
 ## Pull request review
 
-Every pull request, including a release PR, goes through the Greptile loop
-until the summary on the current head SHA is 5/5 and checks are green, before
-it is reported ready for final review and merge. Implementers fix review
-feedback themselves. Dependabot pull requests are the exception: Greptile
-skips them, so they need green checks only.
+Every pull request, including a release PR, needs a review by Google Gemini
+Neon, run headless, until its score on the current head SHA is 5/5 and checks
+are green, before it is reported ready for final review and merge.
+
+- Put the diff, the full changed files, and the verified facts in the prompt.
+  Ask for real defects with a failure scenario, and a score out of 5.
+- Run Neon in its sandbox, without tools and without permission bypasses.
+- Neon can be wrong. Reproduce each finding before you change code for it.
+- Implementers fix review feedback themselves. If a finding is not a defect of
+  the pull request, tell the maintainer the reason. The maintainer decides if a
+  lower score is enough.
+
+Dependabot pull requests are the exception: they need green checks only.
 
 ## Untrusted input
 
