@@ -31,7 +31,6 @@ class SeparateRequireTest < Minitest::Test
 
   def test_locked_save_writes_a_snapshot_without_the_whole_gem
     assert_runs <<~RUBY_SOURCE
-      require 'json'
       require 'mutex_m'
       require 'classifier/locked_save'
 

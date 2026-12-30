@@ -110,6 +110,22 @@ class SaveRaceTest < Minitest::Test
       refute_predicate copy, :dirty?, 'the copy still counts the save of the original'
     end
 
+    define_method("test_#{name}_copy_made_during_a_save_can_save_at_once") do
+      classifier = build.call
+      train(classifier, 'first document')
+      copy = nil
+      classifier.storage = MidWriteStorage.new do
+        copy = classifier.dup
+        copy.storage = Classifier::Storage::Memory.new
+        copy.save
+      end
+
+      classifier.save
+
+      refute_predicate copy, :dirty?
+      assert_equal classifier.storage.read, copy.storage.read
+    end
+
     define_method("test_#{name}_reload_during_a_save_is_refused") do
       classifier = build.call
       train(classifier, 'first document')

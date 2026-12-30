@@ -460,7 +460,6 @@ module Classifier
       super
       mu_initialize
       @fits_in_flight = 0
-      @save_lock = nil
     end
 
     # @rbs (String, ?tokenizer: untyped, ?ngram_range: Array[Integer], ?min_word_length: Integer) -> Hash[Symbol, Integer]

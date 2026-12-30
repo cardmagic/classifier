@@ -1,5 +1,6 @@
 # rbs_inline: enabled
 
+require 'json'
 require_relative 'contracts'
 
 module Classifier
@@ -31,6 +32,7 @@ module Classifier
       super
       @dirty = true if saving?
       @saving = false
+      @save_lock = nil
     end
 
     # Yields the JSON to write and returns what the block returns.
