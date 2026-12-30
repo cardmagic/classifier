@@ -82,16 +82,9 @@ module Classifier
       # @rbs (Hash[Symbol, untyped], Hash[Symbol, untyped]) -> bool
       def item_transition_valid?(before, after)
         case before[:action]
-        when :add
-          expected_size = before[:had_item] ? before[:item_count] : before[:item_count] + 1
-          after[:has_item] == true &&
-            after[:item_count] == expected_size &&
-            after[:version] == before[:version] + 1 &&
-            after[:dirty] == true
-        when :remove
-          remove_transition_valid?(before, after)
-        else
-          false
+        when :add then add_transition_valid?(before, after)
+        when :remove then remove_transition_valid?(before, after)
+        else false
         end
       end
 
@@ -99,7 +92,7 @@ module Classifier
       def incremental_update_valid?(before, after)
         return after[:incremental_enabled] == false && after[:u_rows].nil? && after[:u_cols].nil? if after[:fell_back]
         return false unless incremental_monotonic_and_shaped?(before, after)
-        return false unless singular_values_valid?(after[:singular_values], after[:vocab_size], after[:max_rank])
+        return false unless singular_values_valid?(after[:singular_values], after[:vocab_size], after[:item_count])
 
         vectors_valid?(after[:vector_sizes], after[:vectors_finite], after[:u_cols], after[:item_count])
       end
@@ -125,7 +118,17 @@ module Classifier
           after[:built_at_version] == after[:version] &&
           after[:u_rows] == after[:vocab_size] &&
           after[:u_cols] == after[:singular_values].size &&
-          after[:u_cols] <= after[:max_rank]
+          after[:u_cols] <= after[:max_rank] &&
+          (before[:u_cols].nil? || after[:u_cols] <= before[:u_cols] + 1)
+      end
+
+      # @rbs (Hash[Symbol, untyped], Hash[Symbol, untyped]) -> bool
+      def add_transition_valid?(before, after)
+        expected_size = before[:had_item] ? before[:item_count] : before[:item_count] + 1
+        after[:has_item] == true &&
+          after[:item_count] == expected_size &&
+          after[:version] == before[:version] + 1 &&
+          after[:dirty] == true
       end
 
       # @rbs (Hash[Symbol, untyped], Hash[Symbol, untyped]) -> bool
@@ -136,7 +139,8 @@ module Classifier
             after[:version] == before[:version] + 1 &&
             after[:dirty] == true
         else
-          after[:item_count] == before[:item_count] &&
+          after[:has_item] == false &&
+            after[:item_count] == before[:item_count] &&
             after[:version] == before[:version] &&
             after[:dirty] == before[:dirty]
         end

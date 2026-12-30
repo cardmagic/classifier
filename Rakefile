@@ -75,7 +75,8 @@ task 'test:consumer' do
   ].exclude('test/bayes/trustmark_document_count_test.rb', 'test/bayes/classify_batch_test.rb',
             'test/logistic_regression/classify_batch_test.rb')
   ruby '-Ilib', '-Itest', '-e', 'ARGV.each { |file| require File.expand_path(file) }', *main_tests
-  ractor_tests = FileList['test/logistic_regression/classify_batch_test.rb', 'test/parallel_batch/parallel_batch_test.rb']
+  ractor_tests = FileList['test/bayes/classify_batch_test.rb', 'test/logistic_regression/classify_batch_test.rb',
+                          'test/parallel_batch/parallel_batch_test.rb']
   ruby '-Ilib', '-Itest', '-e', 'ARGV.each { |file| require File.expand_path(file) }', *ractor_tests
 ensure
   ENV['CLASSIFIER_TRUSTMARK'] = previous
@@ -87,15 +88,19 @@ PROOF_EXPECTATIONS = %w[
   Classifier::Bayes#removable_word_count
   Classifier::Bayes#decrement_word_total
   Classifier::Bayes#effective_vocab_size
+  Classifier::Bayes::PackedLayoutMath#positive_row_width
   Classifier::Bayes::PackedLayoutMath#packed_row_width
   Classifier::Bayes::PackedLayoutMath#packed_row_capacity
   Classifier::Bayes::PackedLayoutMath#packed_padding_count
   Classifier::LSI::IndexMath#max_svd_rank
+  Classifier::LSI::IndexMath#positive_cutoff_count
   Classifier::LSI::IndexMath#bounded_cutoff_index
-  Classifier::LSI::IndexMath#nearest_vote_limit
+  Classifier::LSI::IndexMath#effective_vote_window
+  Classifier::LSI::IndexMath#bounded_vote_limit
   Classifier::LSI::IndexMath#truncated_rank
   Classifier::KNN::NeighborMath#neighbor_result_limit
   Classifier::KNN::NeighborMath#release_in_flight_count
+  Classifier::ParallelBatch::PartitionMath#positive_worker_count
   Classifier::ParallelBatch::PartitionMath#clamped_default_workers
   Classifier::ParallelBatch::PartitionMath#bounded_worker_count
   Classifier::ParallelBatch::PartitionMath#slice_end_index

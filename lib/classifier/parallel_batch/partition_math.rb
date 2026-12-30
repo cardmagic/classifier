@@ -12,31 +12,45 @@ module Classifier
 
       private
 
-      # Trustmark's Z3 subset models explicit comparisons and nested if/else expressions.
+      # Trustmark's Z3 subset models explicit comparisons and single-level if/else expressions.
       # rubocop:disable Style/ComparableBetween, Style/MinMaxComparison
 
-      # Clamps detected processor count into [1, MAX_DEFAULT_WORKERS] (1..8).
+      # Ensures detected processor count is at least 1 before capping to MAX_DEFAULT_WORKERS.
       contract do
         inputs processor_count: Integer
         returns Integer
-        ensures { |_processor_count, result| result >= 1 && result <= 8 }
+        ensures { |_processor_count, result| result >= 1 }
         ensures do |processor_count, result|
-          (processor_count < 1 && result == 1) ||
-            (processor_count > 8 && result == 8) ||
-            (processor_count >= 1 && processor_count <= 8 && result == processor_count)
+          (processor_count < 1 && result == 1) || (processor_count >= 1 && result == processor_count)
         end
         pure
       end
       # @rbs (Integer) -> Integer
-      def clamped_default_workers(processor_count)
-        if processor_count >= 1
-          if processor_count <= 8
-            processor_count
-          else
-            8
-          end
-        else
+      def positive_worker_count(processor_count)
+        if processor_count < 1
           1
+        else
+          processor_count
+        end
+      end
+
+      # Caps a positive worker count at MAX_DEFAULT_WORKERS (8).
+      contract do
+        inputs worker_count: Integer
+        returns Integer
+        requires { |worker_count| worker_count >= 1 }
+        ensures { |_worker_count, result| result >= 1 && result <= 8 }
+        ensures do |worker_count, result|
+          (worker_count <= 8 && result == worker_count) || (worker_count > 8 && result == 8)
+        end
+        pure
+      end
+      # @rbs (Integer) -> Integer
+      def clamped_default_workers(worker_count)
+        if worker_count <= 8
+          worker_count
+        else
+          8
         end
       end
 

@@ -48,7 +48,7 @@ module Classifier
 
         vocabulary = after[:vocabulary]
         idf = after[:idf]
-        return false unless vocabulary_and_idf_consistent?(vocabulary, idf, num_docs)
+        return false unless vocabulary_and_idf_consistent?(vocabulary, idf, num_docs, before[:document_frequencies])
 
         df_bounds_respected?(before[:document_frequencies], vocabulary, before[:min_df_bound], before[:max_df_bound])
       end
@@ -68,14 +68,29 @@ module Classifier
 
       private
 
-      # @rbs (untyped, untyped, Integer) -> bool
-      def vocabulary_and_idf_consistent?(vocabulary, idf, num_docs)
-        return false unless vocabulary.is_a?(Hash) && idf.is_a?(Hash)
+      # @rbs (untyped, untyped, Integer, untyped) -> bool
+      def vocabulary_and_idf_consistent?(vocabulary, idf, num_docs, document_frequencies)
+        return false unless vocabulary.is_a?(Hash) && idf.is_a?(Hash) && document_frequencies.is_a?(Hash)
         return false unless vocabulary.keys.all?(Symbol) && vocabulary.keys.sort == idf.keys.sort
         return false unless vocabulary.values.sort == (0...vocabulary.size).to_a
 
-        max_idf = Math.log(num_docs + 1) + 1.0 + 1e-12
-        idf.values.all? { |weight| weight.is_a?(Float) && weight.finite? && weight >= 1.0 && weight <= max_idf }
+        idf_values_valid?(idf, num_docs, document_frequencies)
+      end
+
+      # @rbs (Hash[Symbol, untyped], Integer, Hash[Symbol, untyped]) -> bool
+      def idf_values_valid?(idf, num_docs, document_frequencies)
+        idf.all? do |term, weight|
+          df = document_frequencies[term]
+          valid_idf_weight?(df, weight, num_docs)
+        end
+      end
+
+      # @rbs (untyped, untyped, Integer) -> bool
+      def valid_idf_weight?(doc_freq, weight, num_docs)
+        return false unless doc_freq.is_a?(Integer) && doc_freq.between?(1, num_docs) && weight.is_a?(Float) && weight.finite?
+
+        expected = Math.log((num_docs + 1).to_f / (doc_freq + 1)) + 1.0
+        (weight - expected).abs <= 1e-12
       end
 
       # @rbs (Hash[Symbol, Integer], Hash[Symbol, Integer], Integer, Integer) -> bool
