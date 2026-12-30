@@ -9,8 +9,8 @@
   now rebuild the index once, at the end, also when new documents add too many
   new words for an incremental update. Before, the rebuild ran in the middle of
   the batch, and with `auto_rebuild: false` the index was out of date after it.
-- A `dup` or `clone` of an `LSI` that is made during a batch now rebuilds its
-  index again after `add` and at the end of its own batches. A copy of a `KNN`
+- A `dup` or `clone` of an `LSI` that is made during a batch now follows its
+  `auto_rebuild` setting again. Before, it never rebuilt its index automatically. A copy of a `KNN`
   that is made during an `add` no longer stays `dirty?` after a `save`.
 - A thread that is killed while it waits to start an `LSI` batch no longer makes
   later batches rebuild the index for each document. A thread that is killed
