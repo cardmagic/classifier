@@ -118,7 +118,7 @@ module Classifier
 
       # @rbs (Integer) -> [Integer, Integer]
       def layout(size)
-        width = packed_row_width(size)
+        width = packed_row_width(positive_row_width(size))
         span = [(size + width - 1) / width, 1].max
         raise ArgumentError, "Packed inference supports at most #{ROW_WIDTH * MAX_SPAN} categories" if span > MAX_SPAN
 

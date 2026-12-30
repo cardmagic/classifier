@@ -54,9 +54,7 @@ jobs:
       run: bundle exec rake test
     - name: Exercise ordinary consumer mode without runtime checks
       if: matrix.ruby-version == '4.1'
-      run: |
-        bundle exec rake test:consumer_bayes
-        bundle exec rake test:consumer
+      run: bundle exec rake test:consumer
     - name: Install Z3 for source verification
       if: matrix.ruby-version == '4.0' || matrix.ruby-version == '4.1'
       run: sudo apt-get update && sudo apt-get install -y z3

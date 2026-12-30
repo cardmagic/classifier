@@ -263,10 +263,15 @@ module Classifier
       clean_word_hash = extract_item_word_hash(item, &)
       needs_rebuild = synchronize do
         before = Trustmark.enabled? ? lsi_item_before_snapshot(:add, item) : nil
+        replaced = @items.key?(item)
         node = ContentNode.new(clean_word_hash, *categories)
         @items[item] = node
         @version += 1
         @dirty = true
+        if replaced && @u_matrix
+          @u_matrix = nil
+          @initial_vocab_size = nil
+        end
         check_lsi_item_transition(before, item) if before
         next apply_incremental_update_unlocked?(node, clean_word_hash) if @incremental_mode && @u_matrix
 
@@ -307,6 +312,8 @@ module Classifier
                         @items.delete(item)
                         @version += 1
                         @dirty = true
+                        @u_matrix = nil
+                        @initial_vocab_size = nil
                         true
                       else
                         false
@@ -648,7 +655,7 @@ module Classifier
       data = storage.read
       raise StorageError, 'No saved state found' unless data
 
-      restore_from_json(data)
+      restore_from_json(data, reject_dirty: true)
       self
     end
 
@@ -812,13 +819,15 @@ module Classifier
     end
 
     # Restores LSI state from a JSON string (used by reload)
-    # @rbs (String) -> void
-    def restore_from_json(json)
+    # @rbs (String, ?reject_dirty: bool) -> void
+    def restore_from_json(json, reject_dirty: false)
       data = JSON.parse(json)
       raise ArgumentError, "Invalid classifier type: #{data['type']}" unless data['type'] == 'lsi'
 
       tokenizer = Tokenizer.load(data['tokenizer'])
       synchronize do
+        raise UnsavedChangesError, 'Unsaved changes would be lost. Call save first or use reload!' if reject_dirty && dirty?
+
         @tokenizer = tokenizer
         # Recreate the items
         @items = {}
@@ -973,7 +982,8 @@ module Classifier
       return proximity_array_for_content_unlocked(doc, &) if @items.size == 1
       return [] if needs_rebuild_unlocked?
 
-      limit = nearest_vote_limit((@items.size * cutoff).round, @items.size, @vote_neighbors)
+      window = effective_vote_window((@items.size * cutoff).round, @items.size)
+      limit = bounded_vote_limit(bounded_vote_limit(window, @items.size), @vote_neighbors)
       query = node_for_content_unlocked(doc, &)
       scored = @items.map do |item, node|
         [item, dot_product(query.search_norm, node.search_norm), dot_product(query.search_vector, node.search_vector)]
@@ -1086,7 +1096,8 @@ module Classifier
     def kept_singular_indices(singular_values, cutoff)
       return [] if singular_values.empty?
 
-      threshold = singular_values[bounded_cutoff_index((singular_values.size * cutoff).round, singular_values.size)]
+      kept = positive_cutoff_count((singular_values.size * cutoff).round)
+      threshold = singular_values[bounded_cutoff_index(kept, singular_values.size)]
       singular_values.each_index.select { |index| singular_values[index] >= threshold }
     end
 
@@ -1164,7 +1175,8 @@ module Classifier
       u, v, s = matrix.SV_decomp
 
       all_singular_values = s.sort.reverse
-      s_cutoff_index = s.size.positive? ? bounded_cutoff_index((s.size * cutoff).round, s.size) : 0
+      kept = positive_cutoff_count((s.size * cutoff).round)
+      s_cutoff_index = s.size.positive? ? bounded_cutoff_index(kept, s.size) : 0
       s_cutoff = all_singular_values[s_cutoff_index]
 
       kept_indices = []
@@ -1225,29 +1237,25 @@ module Classifier
       max_rank = @max_rank
       if vocabulary_growth_exceeds_threshold?(word_hash)
         drop_incremental_state
-        check_lsi_incremental_update(before, fell_back: true, max_rank: max_rank) if before
+        check_lsi_incremental_update(before, fell_back: true, max_rank: max_rank)
         return true
       end
 
-      old_rank = @u_matrix.column_size
       extend_vocabulary_for_incremental(word_hash)
       raw_vector = Vector[*node.raw_vector_with(@word_list).to_a]
       @u_matrix, @singular_values = IncrementalSVD.update(@u_matrix, @singular_values, raw_vector, max_rank: max_rank)
-      @u_matrix.column_size == old_rank ? assign_lsi_vector_incremental(node) : reproject_all_documents
+      reproject_all_documents
       @built_at_version = @version
-      check_lsi_incremental_update(before, fell_back: false, max_rank: max_rank) if before
+      check_lsi_incremental_update(before, fell_back: false, max_rank: max_rank)
       false
     end
 
     # @rbs (untyped) ?{ (untyped) -> String } -> Hash[Symbol, Integer]
     def extract_item_word_hash(item, &block)
-      if @tokenizer
-        Tokenizer.term_counts(@tokenizer, block ? block.call(item) : item.to_s)
-      elsif block
-        block.call(item).clean_word_hash(@min_word_length)
-      else
-        item.to_s.clean_word_hash(@min_word_length)
-      end
+      text = block ? block.call(item) : item.to_s
+      return Tokenizer.term_counts(@tokenizer, text) if @tokenizer
+
+      text.clean_word_hash(@min_word_length)
     end
 
     # Checks if vocabulary growth would exceed threshold (20%)
@@ -1423,11 +1431,13 @@ module Classifier
 
     # @rbs () -> Hash[Symbol, untyped]
     def lsi_incremental_before_snapshot
-      { version: @version, vocab_size: @word_list.size, item_count: @items.size }.freeze
+      { version: @version, vocab_size: @word_list.size, item_count: @items.size, u_cols: @u_matrix&.column_size }.freeze
     end
 
-    # @rbs (Hash[Symbol, untyped], fell_back: bool, max_rank: Integer) -> void
+    # @rbs (Hash[Symbol, untyped]?, fell_back: bool, max_rank: Integer) -> void
     def check_lsi_incremental_update(before, fell_back:, max_rank:)
+      return unless before
+
       sizes, finite = fell_back ? [[], true] : lsi_vector_stats
       after = {
         fell_back: fell_back,

@@ -43,14 +43,14 @@ randomized properties and differential suites, and what is not formally proved.
 | Subsystem | Z3-proved integer helpers | Runtime contracts (`CLASSIFIER_TRUSTMARK=1`) | Property & differential tests | Not formally proved |
 | --- | --- | --- | --- | --- |
 | **Bayes** | `increment_document_count`, `decrement_document_count`, `removable_word_count`, `decrement_word_total`, `effective_vocab_size` | Whole-model count conservation, train/batch/untrain/category before-after transitions, cache invalidation, log-probability score bounds (skipping legacy inconsistent models) | Rantly count/reversibility sequences, large counts, Unicode, over-untraining, PackedArena present vs absent parity, JSON/Marshal round-trips | Floating-point log probabilities, tokenization, mutex locks, PackedArena Rust code |
-| **PackedInference** | `packed_row_width`, `packed_row_capacity`, `packed_padding_count` | Finite/nonpositive/-Infinity score contract on packed scoring | Exact score/label parity vs Ruby scorer and fallback on `LoadError` | Native arena layout and FFI memory safety |
+| **PackedInference** | `positive_row_width`, `packed_row_width`, `packed_row_capacity`, `packed_padding_count` | Finite/nonpositive/-Infinity score contract on packed scoring | Exact score/label parity vs Ruby scorer and fallback on `LoadError` | Native arena layout and FFI memory safety |
 | **LogisticRegression** | *(none)* | Train/batch/category/fit before-after transitions, weight and bias dimension/finiteness checks, finite logits, normalized probabilities (sum within `1e-9`), deterministic winner | Rantly properties against independent scaling/logit/softmax oracle (`:log_normalized` and `:counts`), native vs Ruby parity (`1e-9`), JSON/Marshal round-trips | SGD convergence, floating-point arithmetic, C extension loops |
 | **KNN** | `neighbor_result_limit`, `release_in_flight_count` | Positive `k`, bounded neighbor count, non-increasing finite similarities, query exclusion, `NOISE_SIMILARITY` vote filtering, deterministic tie-breaking, confidence bounds | Rantly properties against independent neighbor/vote oracle (weighted & unweighted), invalid `k` non-mutation, native vs Ruby parity (`1e-6`), JSON/Marshal round-trips | Cosine/LSI similarity math, floating-point tie sensitivity |
-| **LSI & IncrementalSVD** | `max_svd_rank`, `bounded_cutoff_index`, `nearest_vote_limit`, `truncated_rank` | Item add/remove version/dirty transitions, post-build finite non-negative descending singular values, rank bounds, matrix/vector dimension consistency, incremental update & >20% vocabulary fallback, descending finite proximity | Rantly lifecycle properties (standard & incremental, including remove-then-add), empty-vocabulary edge cases, native vs Ruby singular-value/proximity/label parity (`1e-6` on unique subspaces), JSON/Marshal round-trips | Jacobi SVD / eigensolver convergence, floating-point orthogonality, rank-preserving basis rotation reprojection at `max_rank`, C extension |
-| **TFIDF** | `ngram_window_count` | Fit transition (document-frequency bounds, vocabulary/IDF key and index consistency, bounded finite IDF >= 1.0), transform L2 normalization (unit norm within `1e-9`, empty vector `{}`) | Rantly properties against independent DF/IDF/L2 oracle (Integer & Float `min_df`/`max_df`, unigrams & n-grams, `sublinear_tf`), invalid input non-mutation, JSON/Marshal round-trips | Floating-point log/sqrt rounding, tokenization |
-| **Shared storage, streaming & ParallelBatch** | `clamped_default_workers`, `bounded_worker_count`, `slice_end_index` | `ParallelBatch` result length/type/mode, `LockedSave` saving-flag release and dirty preservation on failure, `Streaming#save_checkpoint` storage restoration | Atomic `Storage::File` writes (no leftover temp files), failed-save and corrupt-reload non-mutation, checkpoint lifecycle, serial vs hybrid vs full Ractor parity across boundary worker counts | OS rename atomicity, filesystem semantics, Ruby Ractor scheduler |
+| **LSI & IncrementalSVD** | `max_svd_rank`, `positive_cutoff_count`, `bounded_cutoff_index`, `effective_vote_window`, `bounded_vote_limit`, `truncated_rank` | Item add/remove version/dirty transitions, post-build finite non-negative descending singular values, rank bounds, matrix/vector dimension consistency, incremental update & >20% vocabulary fallback, descending finite proximity | Rantly lifecycle properties (standard & incremental, including remove-then-add), empty-vocabulary edge cases, native vs Ruby singular-value/proximity/label parity (`1e-6` on unique subspaces), JSON/Marshal round-trips | Jacobi SVD / eigensolver convergence, floating-point orthogonality, C extension |
+| **TFIDF** | `ngram_window_count` | Fit transition (document-frequency bounds, vocabulary/IDF key and index consistency, exact smoothed IDF formula within `1e-12`), transform L2 normalization (unit norm within `1e-9`, empty vector `{}`) | Rantly properties against independent DF/IDF/L2 oracle (Integer & Float `min_df`/`max_df`, unigrams & n-grams, `sublinear_tf`), invalid input non-mutation, JSON/Marshal round-trips | Floating-point log/sqrt rounding, tokenization |
+| **Shared storage, streaming & ParallelBatch** | `positive_worker_count`, `clamped_default_workers`, `bounded_worker_count`, `slice_end_index` | `ParallelBatch` result length/type/mode, `LockedSave` saving-flag release and dirty preservation on failure, `Streaming#save_checkpoint` storage restoration | Atomic `Storage::File` writes (no leftover temp files), failed-save and corrupt-reload non-mutation, checkpoint lifecycle, serial vs hybrid vs full Ractor parity across boundary worker counts | OS rename atomicity, filesystem semantics, Ruby Ractor scheduler |
 
-## Z3 proof inventory (18 obligations across 6 files)
+## Z3 proof inventory (22 obligations across 6 files)
 
 `bundle exec rake test:proofs` runs `trustmark verify` with an exact
 `--expect OWNER#METHOD` inventory across all six production source files and
@@ -64,18 +64,22 @@ timed-out obligation:
    - `Classifier::Bayes#decrement_word_total`
    - `Classifier::Bayes#effective_vocab_size`
 2. `lib/classifier/bayes/packed_layout_math.rb`:
+   - `Classifier::Bayes::PackedLayoutMath#positive_row_width`
    - `Classifier::Bayes::PackedLayoutMath#packed_row_width`
    - `Classifier::Bayes::PackedLayoutMath#packed_row_capacity`
    - `Classifier::Bayes::PackedLayoutMath#packed_padding_count`
 3. `lib/classifier/lsi/index_math.rb`:
    - `Classifier::LSI::IndexMath#max_svd_rank`
+   - `Classifier::LSI::IndexMath#positive_cutoff_count`
    - `Classifier::LSI::IndexMath#bounded_cutoff_index`
-   - `Classifier::LSI::IndexMath#nearest_vote_limit`
+   - `Classifier::LSI::IndexMath#effective_vote_window`
+   - `Classifier::LSI::IndexMath#bounded_vote_limit`
    - `Classifier::LSI::IndexMath#truncated_rank`
 4. `lib/classifier/knn/neighbor_math.rb`:
    - `Classifier::KNN::NeighborMath#neighbor_result_limit`
    - `Classifier::KNN::NeighborMath#release_in_flight_count`
 5. `lib/classifier/parallel_batch/partition_math.rb`:
+   - `Classifier::ParallelBatch::PartitionMath#positive_worker_count`
    - `Classifier::ParallelBatch::PartitionMath#clamped_default_workers`
    - `Classifier::ParallelBatch::PartitionMath#bounded_worker_count`
    - `Classifier::ParallelBatch::PartitionMath#slice_end_index`
@@ -106,7 +110,7 @@ bundle exec rake test
 # Full suite forced onto the pure Ruby backend
 NATIVE_VECTOR=true bundle exec rake test
 
-# Exact 18-proof Z3 inventory + mutation counterexamples (requires trusted `z3` on PATH)
+# Exact 22-proof Z3 inventory + mutation counterexamples (requires trusted `z3` on PATH)
 bundle exec rake test:proofs
 
 # Ordinary consumer-mode suites with the contract DSL completely inert
@@ -120,8 +124,9 @@ CONTRACT_PROPERTY_CASES=200 CONTRACT_PROPERTY_SEED=20261229 \
 
 CI runs the full test suite on Ruby 3.3, 3.4, 4.0, and 4.1, native C extension
 tests on macOS, native stemmer tests on Ruby 3.3/4.0/4.1, Rails 7.2 and 8.1
-generator tests, RuboCop, RBS/Steep typechecking on Ruby 3.4, `test:consumer_bayes`
-and `test:consumer` on Ruby 4.1, and `test:proofs` with Z3 on Ruby 4.0 and 4.1.
+generator tests, RuboCop, RBS/Steep typechecking on Ruby 3.4, `test:consumer`
+on Ruby 4.1 (covering all classifiers, including Bayes), and `test:proofs` with
+Z3 on Ruby 4.0 and 4.1.
 
 ## Measured consumer cost and isolated packaging check
 

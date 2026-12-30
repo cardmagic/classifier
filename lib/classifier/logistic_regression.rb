@@ -135,7 +135,7 @@ module Classifier
       synchronize do
         before = Trustmark.enabled? ? lr_fit_before_snapshot : nil
         if @training_data.empty?
-          check_lr_fit_transition(before) if before
+          check_lr_fit_transition(before)
           return self
         end
         raise ArgumentError, 'At least two categories required for fitting' if @categories.size < 2
@@ -143,7 +143,7 @@ module Classifier
         optimize_weights
         @fitted = true
         @dirty = true
-        check_lr_fit_transition(before) if before
+        check_lr_fit_transition(before)
       end
       self
     end
@@ -475,7 +475,7 @@ module Classifier
       data = storage.read
       raise StorageError, 'No saved state found' unless data
 
-      restore_from_json(data)
+      restore_from_json(data, reject_dirty: true)
       self
     end
 
@@ -719,8 +719,10 @@ module Classifier
       }.freeze
     end
 
-    # @rbs (Hash[Symbol, untyped]) -> void
+    # @rbs (Hash[Symbol, untyped]?) -> void
     def check_lr_fit_transition(before)
+      return unless before
+
       after = {
         categories: @categories.dup.freeze,
         weights: @weights,
@@ -856,12 +858,14 @@ module Classifier
     end
 
     # Restores classifier state from JSON string.
-    # @rbs (String) -> void
-    def restore_from_json(json)
+    # @rbs (String, ?reject_dirty: bool) -> void
+    def restore_from_json(json, reject_dirty: false)
       data = JSON.parse(json)
       categories = data['categories'].map(&:to_sym)
       tokenizer = Tokenizer.load(data['tokenizer'])
       synchronize do
+        raise UnsavedChangesError, 'Unsaved changes would be lost. Call save first or use reload!' if reject_dirty && dirty?
+
         restore_state(data, categories, tokenizer: tokenizer)
       end
     end

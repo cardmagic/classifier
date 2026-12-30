@@ -61,9 +61,11 @@ module Classifier
         if respond_to?(:write_snapshot, true)
           __send__(:write_snapshot) { |json| checkpoint_storage.write(json) }
         else
-          checkpoint_storage.write(to_json)
+          self.storage = checkpoint_storage
+          save
         end
       ensure
+        self.storage = original_storage unless storage.equal?(original_storage)
         if before
           after = { restored_storage_id: storage.object_id, storage_preserved: storage.equal?(original_storage) }.freeze
           Contracts::RuntimeChecker.new.check_checkpoint_restore(before, after)

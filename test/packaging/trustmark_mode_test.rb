@@ -8,10 +8,12 @@ class TrustmarkModeTest < Minitest::Test
   PROVED_OWNERS = {
     'Classifier::Bayes' => %i[increment_document_count decrement_document_count removable_word_count
                               decrement_word_total effective_vocab_size],
-    'Classifier::Bayes::PackedLayoutMath' => %i[packed_row_width packed_row_capacity packed_padding_count],
-    'Classifier::LSI::IndexMath' => %i[max_svd_rank bounded_cutoff_index nearest_vote_limit truncated_rank],
+    'Classifier::Bayes::PackedLayoutMath' => %i[positive_row_width packed_row_width packed_row_capacity packed_padding_count],
+    'Classifier::LSI::IndexMath' => %i[max_svd_rank positive_cutoff_count bounded_cutoff_index
+                                       effective_vote_window bounded_vote_limit truncated_rank],
     'Classifier::KNN::NeighborMath' => %i[neighbor_result_limit release_in_flight_count],
-    'Classifier::ParallelBatch::PartitionMath' => %i[clamped_default_workers bounded_worker_count slice_end_index],
+    'Classifier::ParallelBatch::PartitionMath' => %i[positive_worker_count clamped_default_workers
+                                                     bounded_worker_count slice_end_index],
     'Classifier::TFIDF::TermMath' => %i[ngram_window_count]
   }.freeze
 

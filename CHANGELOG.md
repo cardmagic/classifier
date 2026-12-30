@@ -2,23 +2,28 @@
 
 ## Unreleased
 
-- `LSI` incremental updates now reproject all indexed documents whenever the
-  incremental SVD rank changes (including when truncated down to `max_rank`),
-  not only when rank grows. Before, setting `max_rank` smaller than the initial
-  `build_index` rank left existing documents with higher-dimension vectors than
-  newly added documents and queries.
+- `LSI` incremental updates now reproject all indexed documents after every
+  incremental SVD update (including capped-rank updates that rotate the U
+  basis without changing rank), and invalidate the incremental basis when an
+  item is removed or overwritten so the next rebuild computes a clean SVD.
 - `LSI.new(max_rank: ...)` and `LSI#enable_incremental_mode!(max_rank: ...)`
   now raise `ArgumentError` for non-positive or non-integral values (such as
   `0`, `-1`, or `1.5`), instead of failing later with a matrix dimension error
   during incremental updates. Positive whole-number floats such as `2.0`
   continue to work as integers.
-- Fix concurrency races in `#reload`/`#reload!` (clearing `@dirty` only inside
-  the restore lock, preserving `@storage` on reload for `Bayes` and
-  `LogisticRegression`, and locking `LogisticRegression#restore_from_json`
-  without replacing its mutex), `KNN#k=`/`#weighted=`,
+- `KNN#classify_with_neighbors` now clamps weighted confidence to `0.0..1.0`
+  when all neighbors fall below `NOISE_SIMILARITY` and carry mixed-sign
+  similarities.
+- Fix concurrency races in `#reload`/`#reload!` (atomically re-checking
+  `dirty?` inside the restore lock before clearing `@dirty`, preserving
+  `@storage` on reload for `Bayes` and `LogisticRegression`, and locking
+  `LogisticRegression#restore_from_json` without replacing its mutex),
+  `TFIDF#fit`/`#transform` (snapshotting full extraction and weighting
+  configuration together under the lock), `KNN#k=`/`#weighted=`,
   `LSI#enable_incremental_mode!`, and `Streaming#save_checkpoint` (which now
-  writes directly to checkpoint storage without temporarily overwriting
-  `self.storage`).
+  writes directly via `write_snapshot` for `LockedSave` classifiers without
+  mutating `self.storage`, while preserving the `storage`/`save` fallback for
+  custom classifiers).
 - `KNN` neighbors with a similarity of `Classifier::KNN::NOISE_SIMILARITY` (1e-9)
   or less no longer vote when another neighbor is similar to the text. Before,
   each of them had a full vote without `weighted: true`, so a text with one close

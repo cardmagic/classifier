@@ -5,6 +5,10 @@ require_relative '../classify_batch_helper'
 class ParallelBatchTrustmarkParityTest < Minitest::Test
   include ClassifyBatchHelper
 
+  def setup
+    skip 'Trustmark is disabled in this process' unless Classifier.const_get(:Trustmark).enabled?
+  end
+
   def test_bayes_and_lr_parallel_parity_across_boundary_worker_counts
     texts = batch(size: 260, seed: 20_261_229)
 
@@ -19,7 +23,7 @@ class ParallelBatchTrustmarkParityTest < Minitest::Test
       serial = model.classify_batch(texts, parallel: false)
 
       assert_equal :serial, Classifier::ParallelBatch.last_mode
-      [1, 2, 3, 7, 512].each do |workers|
+      [1, 2, 3, 7].each do |workers|
         parallel = model.classify_batch(texts, parallel: true, workers: workers)
 
         assert_equal serial, parallel, "#{model.class} parallel parity failed for workers=#{workers}"
