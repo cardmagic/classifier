@@ -33,12 +33,11 @@ A release is a pull request that only bumps `lib/classifier/version.rb` and `Gem
 heading, leaving `## Unreleased` empty. Do not push a release commit directly
 to the default branch.
 
-The pull request needs a Neon 5/5 score on the current head SHA, green
-checks, and the maintainer's merge. Implementers fix Neon and CI feedback
-themselves by pushing to the pull request's own branch until that bar is met.
-Do not present a pull request for final review until Neon gives 5/5 on that
-head SHA and the required checks are green. Merging the release pull request
-is the approval to push only tag `vX.Y.Z` on the merge commit:
+The pull request needs a Google Gemini Neon review as described in
+[Pull request review](#pull-request-review), green checks, and the
+maintainer's merge. Implementers fix review and CI feedback themselves by
+pushing to the pull request's own branch. Merging the release pull request is
+the approval to push only tag `vX.Y.Z` on the merge commit:
 
     git fetch origin
     git tag -a vX.Y.Z -m "Version X.Y.Z" <merge-commit-sha>
@@ -52,16 +51,24 @@ merges the release PR.
 ## Pull request review
 
 Every pull request, including a release PR, needs a review by Google Gemini
-Neon, run headless, until its score on the current head SHA is 5/5 and checks
-are green, before it is reported ready for final review and merge.
+Neon of the current head SHA. Report a pull request as ready for final review
+only when its checks are green and one of these conditions is true:
+
+- Neon gives 5/5.
+- Neon gives less, and you told the maintainer why each open finding is not a
+  defect of this pull request. The maintainer then decides.
+
+Run Neon headless, in its sandbox, and without a permission bypass:
+
+    agy --model gemini-4-neon-high --mode plan --sandbox --print-timeout 9m -p "$(cat prompt.txt)" < /dev/null
 
 - Put the diff, the full changed files, and the verified facts in the prompt.
-  Ask for real defects with a failure scenario, and a score out of 5.
-- Run Neon in its sandbox, without tools and without permission bypasses.
+  Tell Neon not to call tools. Ask for real defects with a failure scenario,
+  and for a score out of 5.
 - Neon can be wrong. Reproduce each finding before you change code for it.
-- Implementers fix review feedback themselves. If a finding is not a defect of
-  the pull request, tell the maintainer the reason. The maintainer decides if a
-  lower score is enough.
+- Implementers fix review feedback themselves. Review the new head SHA after
+  each push.
+- Write the score and the reviewed head SHA in the pull request description.
 
 Dependabot pull requests are the exception: they need green checks only.
 
