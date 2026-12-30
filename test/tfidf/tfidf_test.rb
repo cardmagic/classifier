@@ -533,6 +533,58 @@ class TFIDFTest < Minitest::Test
     Classifier.config.min_word_length = original if original
   end
 
+  def test_wrong_fit_arguments_do_not_end_another_fit
+    started = Queue.new
+    continue = Queue.new
+    document = document_with_a_hook do
+      started << true
+      continue.pop
+    end
+    tfidf = saved_vectorizer
+    fitter = Thread.new { tfidf.fit([document]) }
+
+    assert started.pop(timeout: 5), 'the fit did not start'
+    assert_raises(ArgumentError) { tfidf.fit([]) }
+    assert_raises(ArgumentError) { tfidf.fit(nil) }
+    assert_predicate tfidf, :dirty?
+    assert_raises(Classifier::UnsavedChangesError) { tfidf.reload }
+  ensure
+    continue << true
+    fitter&.join(5)
+  end
+
+  def test_wrong_fit_arguments_on_a_frozen_vectorizer_raise_argument_error
+    tfidf = Classifier::TFIDF.new.fit(@corpus).freeze
+
+    assert_raises(ArgumentError) { tfidf.fit([]) }
+    assert_raises(ArgumentError) { tfidf.fit(nil) }
+    assert_raises(FrozenError) { tfidf.fit(@corpus) }
+  end
+
+  def test_fit_that_raises_is_not_in_progress_afterwards
+    tfidf = saved_vectorizer
+
+    assert_raises(IOError) { tfidf.fit([document_with_a_hook { raise IOError }]) }
+    refute_predicate tfidf, :dirty?
+  end
+
+  def saved_vectorizer
+    tfidf = Classifier::TFIDF.new
+    tfidf.storage = Classifier::Storage::Memory.new
+    tfidf.fit(@corpus)
+    tfidf.save
+    tfidf
+  end
+
+  def document_with_a_hook(&hook)
+    document = +'dogs and cats'
+    document.define_singleton_method(:clean_word_hash) do |*arguments|
+      hook.call
+      super(*arguments)
+    end
+    document
+  end
+
   def test_reload_without_min_word_length_uses_config_default
     tfidf = Classifier::TFIDF.new(min_word_length: 1)
     tfidf.fit(short_word_tfidf_corpus)

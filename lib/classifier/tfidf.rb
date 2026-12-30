@@ -89,11 +89,8 @@ module Classifier
       raise ArgumentError, 'documents must be an array' unless documents.is_a?(Array)
       raise ArgumentError, 'documents cannot be empty' if documents.empty?
 
-      synchronize { @fits_in_flight = @fits_in_flight.to_i + 1 }
-      fit_until_consistent(documents)
+      track_fit { fit_until_consistent(documents) }
       self
-    ensure
-      synchronize { @fits_in_flight = [@fits_in_flight.to_i - 1, 0].max }
     end
 
     # Transforms a document into a normalized TF-IDF vector.
@@ -384,6 +381,18 @@ module Classifier
         @fitted = data['fitted']
         @reload_generation = @reload_generation.to_i + 1
         @dirty = false
+      end
+    end
+
+    # Counts a fit as in progress while the block runs, so #dirty? is true and
+    # #reload refuses.
+    # @rbs () { () -> void } -> void
+    def track_fit
+      synchronize { @fits_in_flight = @fits_in_flight.to_i + 1 }
+      begin
+        yield
+      ensure
+        synchronize { @fits_in_flight = @fits_in_flight.to_i - 1 }
       end
     end
 
