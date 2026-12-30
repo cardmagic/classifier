@@ -4,8 +4,10 @@
 
 - `LSI` incremental updates now reproject all indexed documents after every
   incremental SVD update (including capped-rank updates that rotate the U
-  basis without changing rank), and invalidate the incremental basis when an
-  item is removed or overwritten so the next rebuild computes a clean SVD.
+  basis without changing rank). Removing an indexed item expands remaining
+  vectors back to term space before dropping the incremental basis, overwriting
+  an existing item rebuilds the incremental basis, and `#reload`/`#reload!`
+  clears any stale incremental basis inside the restore lock.
 - `LSI.new(max_rank: ...)` and `LSI#enable_incremental_mode!(max_rank: ...)`
   now raise `ArgumentError` for non-positive or non-integral values (such as
   `0`, `-1`, or `1.5`), instead of failing later with a matrix dimension error

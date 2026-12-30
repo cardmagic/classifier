@@ -219,6 +219,7 @@ class AdversarialContractsTest < Minitest::Test
     lsi.add_item('alpha spam drive', 'X')
 
     assert_equal 'X', lsi.classify('alpha spam')
+    assert_lsi_incremental_remove_overwrite_and_reload_edge_cases
   end
 
   def test_concurrent_knn_k_and_lsi_max_rank_updates_do_not_trigger_false_violations
@@ -310,6 +311,8 @@ class AdversarialContractsTest < Minitest::Test
 
       assert_same storage, custom.storage
       assert_equal 'custom-payload', File.read(File.join(dir, 'custom_checkpoint_legacy.dat'))
+
+      assert_checkpoint_preserves_concurrent_storage_reassignment(dir)
     end
   end
 
@@ -975,5 +978,53 @@ class AdversarialContractsTest < Minitest::Test
     assert_raises(Classifier::UnsavedChangesError) { model.reload }
     assert_predicate model, :dirty?
     assert still_present.call(model)
+  end
+
+  def assert_lsi_incremental_remove_overwrite_and_reload_edge_cases
+    # 1) Removing down to 1 item expands vectors back to term space so search/stems still work.
+    single = Classifier::LSI.new(incremental: true)
+    single.add_item('dogs are loyal puppies', 'Dog')
+    single.add_item('cats are independent kittens', 'Cat')
+    single.remove_item('cats are independent kittens')
+
+    assert_equal ['dogs are loyal puppies'], single.search('dog puppy')
+    assert_includes single.highest_ranked_stems('dogs are loyal puppies'), :loyal
+
+    # 2) Overwriting an existing item with incremental: true, auto_rebuild: false rebuilds cleanly.
+    overwrite = Classifier::LSI.new(incremental: true, auto_rebuild: false)
+    overwrite.add_item('dogs are loyal', 'Dog')
+    overwrite.add_item('cats are quiet', 'Cat')
+    overwrite.build_index
+    overwrite.add_item('dogs are loyal', 'Canine')
+
+    assert_equal 'Canine', overwrite.classify('loyal dog')
+    assert_predicate overwrite, :incremental_enabled?
+
+    # 3) Reloading an empty saved model clears the old incremental basis before subsequent adds.
+    storage = Classifier::Storage::Memory.new
+    empty = Classifier::LSI.new(incremental: true)
+    empty.storage = storage
+    empty.save
+    empty.add_item('alpha beta gamma delta', 'A')
+    empty.add_item('epsilon zeta eta theta', 'B')
+    empty.reload!
+    empty.add_item('fresh term', 'A')
+
+    assert_equal ['fresh term'], empty.items
+  end
+
+  def assert_checkpoint_preserves_concurrent_storage_reassignment(dir)
+    original = Classifier::Storage::File.new(path: File.join(dir, 'model.json'))
+    replacement = Classifier::Storage::File.new(path: File.join(dir, 'other.json'))
+    bayes = Classifier::Bayes.new('Spam', 'Ham')
+    bayes.storage = original
+    bayes.train(spam: 'buy cheap offer', ham: 'project meeting')
+    bayes.define_singleton_method(:as_json_unlocked) do
+      self.storage = replacement
+      super()
+    end
+    bayes.save_checkpoint('reassigned')
+
+    assert_same replacement, bayes.storage
   end
 end

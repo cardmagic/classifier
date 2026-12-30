@@ -53,24 +53,10 @@ module Classifier
     def save_checkpoint(checkpoint_id)
       raise ArgumentError, 'No storage configured' unless respond_to?(:storage) && storage
 
-      original_storage = storage
       checkpoint_storage = checkpoint_storage_for(checkpoint_id)
-      before = Trustmark.enabled? ? { checkpoint_id: checkpoint_id, original_storage_id: original_storage.object_id }.freeze : nil
+      return __send__(:write_snapshot) { |json| checkpoint_storage.write(json) } if respond_to?(:write_snapshot, true)
 
-      begin
-        if respond_to?(:write_snapshot, true)
-          __send__(:write_snapshot) { |json| checkpoint_storage.write(json) }
-        else
-          self.storage = checkpoint_storage
-          save
-        end
-      ensure
-        self.storage = original_storage unless storage.equal?(original_storage)
-        if before
-          after = { restored_storage_id: storage.object_id, storage_preserved: storage.equal?(original_storage) }.freeze
-          Contracts::RuntimeChecker.new.check_checkpoint_restore(before, after)
-        end
-      end
+      save_checkpoint_via_storage_swap(checkpoint_id, checkpoint_storage)
     end
 
     # Lists available checkpoints.
@@ -107,6 +93,28 @@ module Classifier
     end
 
     private
+
+    # @rbs (String, Storage::Base) -> void
+    def save_checkpoint_via_storage_swap(checkpoint_id, checkpoint_storage)
+      original_storage = storage
+      before = Trustmark.enabled? ? { checkpoint_id: checkpoint_id, original_storage_id: original_storage.object_id }.freeze : nil
+
+      begin
+        self.storage = checkpoint_storage
+        save
+      ensure
+        self.storage = original_storage
+        check_checkpoint_restore(before, original_storage)
+      end
+    end
+
+    # @rbs (Hash[Symbol, untyped]?, untyped) -> void
+    def check_checkpoint_restore(before, original_storage)
+      return unless before
+
+      after = { restored_storage_id: storage.object_id, storage_preserved: storage.equal?(original_storage) }.freeze
+      Contracts::RuntimeChecker.new.check_checkpoint_restore(before, after)
+    end
 
     # @rbs (String) -> String
     def checkpoint_path_for(checkpoint_id)

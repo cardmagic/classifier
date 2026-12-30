@@ -268,11 +268,8 @@ module Classifier
         @items[item] = node
         @version += 1
         @dirty = true
-        if replaced && @u_matrix
-          @u_matrix = nil
-          @initial_vocab_size = nil
-        end
         check_lsi_item_transition(before, item) if before
+        next rebuild_for_replaced_incremental_item? if replaced && @u_matrix
         next apply_incremental_update_unlocked?(node, clean_word_hash) if @incremental_mode && @u_matrix
 
         @auto_rebuild && !@batch_depth.to_i.positive?
@@ -312,8 +309,7 @@ module Classifier
                         @items.delete(item)
                         @version += 1
                         @dirty = true
-                        @u_matrix = nil
-                        @initial_vocab_size = nil
+                        invalidate_incremental_basis_unlocked
                         true
                       else
                         false
@@ -845,6 +841,8 @@ module Classifier
         @version += 1
         @built_at_version = -1
         @word_list = WordList.new
+        @u_matrix = nil
+        @initial_vocab_size = nil
         @dirty = false
       end
 
@@ -1382,6 +1380,23 @@ module Classifier
       @incremental_mode = false
       @u_matrix = nil
       @initial_vocab_size = nil
+    end
+
+    # Expands existing document vectors back to term space before clearing the
+    # incremental U basis, keeping @incremental_mode enabled for the next build.
+    # @rbs () -> void
+    def invalidate_incremental_basis_unlocked
+      return unless @u_matrix
+
+      expand_to_term_space(@items.values)
+      @u_matrix = nil
+      @initial_vocab_size = nil
+    end
+
+    # @rbs () -> bool
+    def rebuild_for_replaced_incremental_item?
+      invalidate_incremental_basis_unlocked
+      true
     end
 
     # @rbs (Symbol, untyped) -> Hash[Symbol, untyped]
