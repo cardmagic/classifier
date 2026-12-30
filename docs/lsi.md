@@ -210,6 +210,10 @@ lsi.enable_incremental_mode!(max_rank: 100)
 lsi.build_index(force: true)
 ```
 
+An `add` for a document that is already in the index also rebuilds in full,
+because the old text is part of the stored matrix. Incremental mode stays on.
+Use `add_batch` to replace many documents: it rebuilds once, at the end.
+
 `current_rank` reports the count of positive singular values.
 `disable_incremental_mode!` turns the mode off by hand.
 

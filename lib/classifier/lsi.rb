@@ -89,6 +89,8 @@ module Classifier
     # @rbs @vote: Symbol
     # @rbs @vote_neighbors: Integer
     # @rbs @tokenizer: untyped
+    # @rbs @batch_depth: Integer?
+    # @rbs @build_after_batch: bool?
 
     attr_reader :word_list, :singular_values
 
@@ -790,8 +792,21 @@ module Classifier
       synchronize { @batch_depth = @batch_depth.to_i + 1 }
       yield
     ensure
-      last = synchronize { (@batch_depth = @batch_depth.to_i - 1).zero? }
-      build_index if last && @auto_rebuild
+      needs_build = synchronize { finish_batch_unlocked? }
+      build_index if needs_build
+    end
+
+    # Returns true when the last overlapping batch ended and the index must be built.
+    # @rbs () -> bool
+    def finish_batch_unlocked?
+      @batch_depth = @batch_depth.to_i - 1
+      return false unless @batch_depth.zero?
+
+      requested = @build_after_batch == true
+      @build_after_batch = false
+      return true if @auto_rebuild
+
+      requested
     end
 
     # @rbs () -> bool
@@ -1393,10 +1408,14 @@ module Classifier
       @initial_vocab_size = nil
     end
 
+    # Returns true when the index must be built now. A batch builds it once, at its end.
     # @rbs () -> bool
     def rebuild_for_replaced_incremental_item?
       invalidate_incremental_basis_unlocked
-      true
+      return true unless @batch_depth.to_i.positive?
+
+      @build_after_batch = true
+      false
     end
 
     # @rbs (Symbol, untyped) -> Hash[Symbol, untyped]

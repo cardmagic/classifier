@@ -1,5 +1,6 @@
 # rbs_inline: enabled
 
+require_relative 'contracts'
 require_relative 'streaming/progress'
 require_relative 'streaming/line_reader'
 require_relative 'streaming/multi_io'

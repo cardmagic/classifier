@@ -94,6 +94,22 @@ class SaveRaceTest < Minitest::Test
       assert_includes reader.value, 'document'
     end
 
+    define_method("test_#{name}_copy_made_during_a_save_is_unsaved_until_it_reloads") do
+      classifier = build.call
+      train(classifier, 'first document')
+      storage = MidWriteStorage.new
+      classifier.storage = storage
+      copy = nil
+      storage.during_write = -> { copy = classifier.dup }
+
+      classifier.save
+
+      assert_predicate copy, :dirty?, 'a copy made before the write finished was marked saved'
+      copy.reload!
+
+      refute_predicate copy, :dirty?, 'the copy still counts the save of the original'
+    end
+
     define_method("test_#{name}_reload_during_a_save_is_refused") do
       classifier = build.call
       train(classifier, 'first document')

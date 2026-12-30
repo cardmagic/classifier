@@ -2,6 +2,8 @@ require_relative '../test_helper'
 
 # Two batch adds that overlap must not leave auto_rebuild switched off.
 class LSIBatchOverlapTest < Minitest::Test
+  INDEXED_DOCUMENTS = ['dogs are loyal friends', 'cats nap in the sun', 'horses run in the field'].freeze
+
   def test_overlapping_add_batch_calls_keep_auto_rebuild_on
     lsi = Classifier::LSI.new(auto_rebuild: true)
     in_second_batch = Queue.new
@@ -73,5 +75,62 @@ class LSIBatchOverlapTest < Minitest::Test
 
     assert_equal 1, rebuilds, 'a removal during the batch rebuilt the index before the batch ended'
     refute_predicate lsi, :needs_rebuild?
+  end
+
+  [true, false].each do |auto_rebuild|
+    define_method("test_replacing_items_in_an_incremental_batch_builds_once_with_auto_rebuild_#{auto_rebuild}") do
+      lsi = incremental_index(auto_rebuild: auto_rebuild)
+      builds = count_builds(lsi)
+
+      lsi.add_batch(Pet: INDEXED_DOCUMENTS)
+
+      assert_equal 1, builds.size
+      refute_predicate lsi, :needs_rebuild?
+      assert_predicate lsi, :incremental_enabled?
+      assert_equal 'Pet', lsi.classify('dogs loyal friends')
+    end
+  end
+
+  def test_replacing_an_item_outside_a_batch_keeps_the_incremental_index_current
+    lsi = incremental_index(auto_rebuild: false)
+    builds = count_builds(lsi)
+
+    lsi.add_item(INDEXED_DOCUMENTS.first, 'Pet')
+
+    assert_equal 1, builds.size
+    refute_predicate lsi, :needs_rebuild?
+  end
+
+  def test_a_batch_without_replaced_items_leaves_the_build_to_the_caller
+    lsi = incremental_index(auto_rebuild: false)
+    lsi.add_batch(Pet: INDEXED_DOCUMENTS)
+    lsi.remove_item(INDEXED_DOCUMENTS.first)
+    builds = count_builds(lsi)
+
+    lsi.add_batch(Bird: ['birds sing at dawn'])
+
+    assert_empty builds
+    assert_predicate lsi, :needs_rebuild?
+  end
+
+  private
+
+  def incremental_index(auto_rebuild:)
+    lsi = Classifier::LSI.new(incremental: true, auto_rebuild: false)
+    lsi.add(Animal: INDEXED_DOCUMENTS)
+    lsi.build_index
+    lsi.auto_rebuild = auto_rebuild
+    lsi
+  end
+
+  def count_builds(lsi)
+    builds = []
+    lsi.singleton_class.prepend(Module.new do
+      define_method(:build_dense_index) do |*arguments|
+        builds << true
+        super(*arguments)
+      end
+    end)
+    builds
   end
 end
