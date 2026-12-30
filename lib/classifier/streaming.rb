@@ -114,9 +114,9 @@ module Classifier
       before = Trustmark.enabled? ? { checkpoint_id: checkpoint_id, original_storage_id: original_storage.object_id }.freeze : nil
 
       begin
-        copy = dup #: untyped
-        copy.storage = checkpoint_storage
-        copy.save
+        copy = clone(freeze: false) #: untyped
+        copy.__send__(:storage=, checkpoint_storage)
+        copy.__send__(:save)
       ensure
         check_checkpoint_restore(before, original_storage)
       end
