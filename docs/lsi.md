@@ -259,8 +259,9 @@ lsi << "bird sparrow robin fly nest feather"
 
 ## Add in batches
 
-`add_batch` adds everything with no rebuild for each document. With `auto_rebuild`
-on, it then builds once. It reports progress like the streaming API:
+`add_batch` adds everything, then builds once if `auto_rebuild` is on. An
+incremental index that replaced a document in the batch also builds once with
+`auto_rebuild` off. `add_batch` reports progress like the streaming API:
 
 ```ruby
 lsi.add_batch(

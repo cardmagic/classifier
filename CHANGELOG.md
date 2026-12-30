@@ -8,7 +8,7 @@
 - A `dup` or `clone` of a `TFIDF` that another thread makes during a `fit` no
   longer stays `dirty?` after a `save`. A copy of any classifier that is made
   during a `save` no longer stays `dirty?` after `reload!`, and its own `save`
-  no longer waits for the `save` of the original.
+  no longer waits until storage has the data of the original.
 - `require 'classifier/streaming'` and `require 'classifier/locked_save'` work
   again without `require 'classifier'`. In 3.4.0 `save_checkpoint` in a custom
   classifier then raised `NameError`.
