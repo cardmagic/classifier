@@ -1,5 +1,6 @@
 require_relative '../test_helper'
-require 'rbconfig/sizeof'
+require 'open3'
+require 'rbconfig'
 
 class LinalgMemoryReleaseTest < Minitest::Test
   PROC_STATUS = '/proc/self/status'.freeze
@@ -7,14 +8,10 @@ class LinalgMemoryReleaseTest < Minitest::Test
   NUMBERS_THEN_STRING = (NUMBERS + ['x']).freeze
   FLOAT_TYPE_MESSAGE = /\Ano implicit conversion (to float from string|of String into Float)\z/
   BATCH_SIZE_MESSAGE = 'Vector 20 size (199) must match matrix rows (200)'.freeze
-  WARM_UP_CALLS = 2_000
-  MEASURED_CALLS = 20_000
-  SETTLING_ROUNDS = 2
-  MEASURED_ROUNDS = 3
+  MEMORY_GROWTH = File.expand_path('memory_growth.rb', __dir__)
+  LIBRARY = File.expand_path('../../lib', __dir__)
   GROWTH_LIMIT_KILOBYTES = 10 * 1024
   STRUCT_GROWTH_LIMIT_KILOBYTES = 1024
-  SIZE_T_BITS = RbConfig::SIZEOF['size_t'] * 8
-  OVERFLOWING_SIZE = 2**(SIZE_T_BITS - 2)
 
   def setup
     skip 'native extension not loaded' unless Classifier::LSI.backend == :native
@@ -66,37 +63,31 @@ class LinalgMemoryReleaseTest < Minitest::Test
   end
 
   def test_vector_alloc_with_a_string_releases_memory
-    assert_memory_released { rescue_error(TypeError) { vector.alloc(NUMBERS_THEN_STRING) } }
+    assert_memory_released 'vector_alloc_with_a_string'
   end
 
   def test_matrix_alloc_with_a_string_releases_memory
-    assert_memory_released { rescue_error(TypeError) { matrix.alloc([NUMBERS_THEN_STRING]) } }
+    assert_memory_released 'matrix_alloc_with_a_string'
   end
 
   def test_matrix_diag_with_a_string_releases_memory
-    assert_memory_released { rescue_error(TypeError) { matrix.diag(NUMBERS_THEN_STRING) } }
+    assert_memory_released 'matrix_diag_with_a_string'
   end
 
   def test_collect_with_break_releases_memory
-    numbers = vector.alloc(NUMBERS)
-
-    assert_memory_released { numbers.collect { |value| break if value.positive? } }
+    assert_memory_released 'collect_with_break'
   end
 
   def test_collect_with_a_string_result_releases_memory
-    numbers = vector.alloc(NUMBERS)
-
-    assert_memory_released { rescue_error(TypeError) { numbers.collect { 'x' } } }
+    assert_memory_released 'collect_with_a_string_result'
   end
 
   def test_batch_project_with_a_wrong_size_vector_releases_memory
-    assert_memory_released { rescue_error(ArgumentError) { batch_project_with_wrong_size_last } }
+    assert_memory_released 'batch_project_with_a_wrong_size_vector'
   end
 
   def test_vector_alloc_with_an_overflowing_size_releases_memory
-    assert_memory_released(calls: 200_000, limit_kilobytes: STRUCT_GROWTH_LIMIT_KILOBYTES) do
-      rescue_error(ArgumentError) { vector.alloc(OVERFLOWING_SIZE) }
-    end
+    assert_memory_released 'vector_alloc_with_an_overflowing_size', limit_kilobytes: STRUCT_GROWTH_LIMIT_KILOBYTES
   end
 
   private
@@ -126,31 +117,12 @@ class LinalgMemoryReleaseTest < Minitest::Test
     assert_operator message, :===, error.message
   end
 
-  def rescue_error(error_class)
-    yield
-  rescue error_class
-    nil
-  end
-
-  # The allocator and the garbage collector keep some freed memory, so the
-  # first rounds can grow or shrink without a leak. Only the rounds after them
-  # count, and the limit applies to their average growth.
-  def assert_memory_released(calls: MEASURED_CALLS, limit_kilobytes: GROWTH_LIMIT_KILOBYTES, &call)
-    skip_unless_resident_memory_readable
-    (WARM_UP_CALLS + (SETTLING_ROUNDS * calls)).times(&call)
-    before = resident_kilobytes
-    (MEASURED_ROUNDS * calls).times(&call)
-    growth = (resident_kilobytes - before) / MEASURED_ROUNDS
-
-    assert_operator growth, :<, limit_kilobytes, "resident memory grew by #{growth} KB for each #{calls} calls"
-  end
-
-  def skip_unless_resident_memory_readable
+  def assert_memory_released(operation, limit_kilobytes: GROWTH_LIMIT_KILOBYTES)
     skip "#{PROC_STATUS} is not available" unless File.exist?(PROC_STATUS)
-  end
 
-  def resident_kilobytes
-    GC.start
-    File.read(PROC_STATUS)[/^VmRSS:\s+(\d+)/, 1].to_i
+    output, errors, status = Open3.capture3(RbConfig.ruby, '-I', LIBRARY, MEMORY_GROWTH, operation)
+
+    assert_predicate status, :success?, errors
+    assert_operator Integer(output), :<, limit_kilobytes, "resident memory grew by #{output.strip} KB in each round"
   end
 end
