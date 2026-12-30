@@ -307,19 +307,37 @@ module Classifier
 
     private
 
+    # A copy made during a change does not take part in that change. It stays
+    # unsaved, because it shares the index that the change updates.
+    # @rbs (untyped) -> void
+    def initialize_copy(_other)
+      super
+      @dirty = true if @changes_in_flight.to_i.positive?
+      @changes_in_flight = 0
+    end
+
     # Runs a change to the inner LSI index. The model counts as unsaved for
     # the whole change, so #reload cannot swap the index out from under it,
     # and is marked dirty when it ends, so a save that ran in the middle
     # cannot mark the change as saved.
     # @rbs [T] () { () -> T } -> T
     def changing
-      synchronize { @changes_in_flight = @changes_in_flight.to_i + 1 }
-      yield
-    ensure
-      synchronize do
-        @changes_in_flight = release_in_flight_count(@changes_in_flight.to_i)
-        @dirty = true
+      counted = false
+      begin
+        synchronize do
+          @changes_in_flight = @changes_in_flight.to_i + 1
+          counted = true
+        end
+        yield
+      ensure
+        synchronize_until_done { finish_change_unlocked } if counted
       end
+    end
+
+    # @rbs () -> void
+    def finish_change_unlocked
+      @dirty = true
+      @changes_in_flight = release_in_flight_count(@changes_in_flight.to_i)
     end
 
     # @rbs (String, ?Integer) -> [Array[Hash[Symbol, untyped]], Integer]

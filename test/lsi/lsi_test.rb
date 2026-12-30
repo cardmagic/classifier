@@ -471,6 +471,25 @@ class LSITest < Minitest::Test
     refute_predicate lsi, :needs_rebuild?, 'Empty index should not need rebuild'
   end
 
+  def test_search_in_an_index_with_one_document_returns_it
+    default = Classifier::LSI.new
+    default.add(Dog: @str1)
+    replaced = Classifier::LSI.new(incremental: true, auto_rebuild: false)
+    replaced.add(Dog: @str1)
+    replaced.build_index(force: true)
+    replaced.add(Cat: @str1)
+
+    [default, replaced].each do |lsi|
+      assert_equal [@str1], lsi.search('dogs')
+      assert_equal [[@str1, 1.0]], lsi.proximity_norms_for_content('dogs')
+      assert_equal lsi.proximity_array_for_content('dogs'), lsi.proximity_norms_for_content('dogs')
+    end
+  end
+
+  def test_search_in_an_empty_index_returns_nothing
+    assert_empty Classifier::LSI.new.search('dogs')
+  end
+
   def test_single_item_needs_rebuild
     lsi = Classifier::LSI.new auto_rebuild: false
     lsi.add_item 'Single document', 'Category'

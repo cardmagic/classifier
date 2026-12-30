@@ -205,6 +205,71 @@ class SaveRaceTest < Minitest::Test
     assert_predicate knn, :dirty?, 'a removal that finished after the save was marked saved'
   end
 
+  %i[dup clone].each do |copy_method|
+    define_method("test_knn_#{copy_method}_in_the_middle_of_an_add_can_be_saved") do
+      knn = Classifier::KNN.new
+      knn.add(spam: 'first document')
+      knn.storage = Classifier::Storage::Memory.new
+      knn.save
+      copy = nil
+      knn.instance_variable_get(:@lsi).singleton_class.prepend(Module.new do
+        define_method(:add) do |**items|
+          copy = knn.public_send(copy_method)
+          super(**items)
+        end
+      end)
+
+      knn.add(ham: 'second document')
+
+      assert_predicate copy, :dirty?, 'the copy shares the index that the add changed'
+      copy.save
+
+      refute_predicate copy, :dirty?, 'the copy still counts the add of the original'
+    end
+  end
+
+  def test_knn_add_killed_before_it_starts_is_not_a_change
+    knn = Classifier::KNN.new
+    knn.storage = Classifier::Storage::Memory.new
+    knn.add(spam: 'first document')
+    knn.save
+    waiting = nil
+    knn.synchronize do
+      waiting = Thread.new { knn.add(ham: 'second document') }
+      Thread.pass until waiting.stop?
+      waiting.kill
+    end
+    waiting.join
+
+    refute_predicate knn, :dirty?
+    assert_equal ['first document'], knn.items
+  end
+
+  def test_knn_add_killed_at_its_end_can_be_saved
+    knn = Classifier::KNN.new
+    knn.storage = Classifier::Storage::Memory.new
+    at_the_end = Queue.new
+    locked = Queue.new
+    change = Thread.new do
+      knn.send(:changing) do
+        at_the_end << true
+        locked.pop
+      end
+    end
+    at_the_end.pop
+    knn.synchronize do
+      locked << true
+      Thread.pass until change.stop? && locked.empty? && locked.num_waiting.zero?
+      change.kill
+    end
+    change.join
+
+    assert_predicate knn, :dirty?
+    knn.save
+
+    refute_predicate knn, :dirty?, 'the model still counts the add of the killed thread'
+  end
+
   def test_knn_reload_in_the_middle_of_an_add_is_refused
     knn = Classifier::KNN.new
     knn.add(spam: 'first document')

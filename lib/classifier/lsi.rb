@@ -272,7 +272,7 @@ module Classifier
         @dirty = true
         check_lsi_item_transition(before, item) if before
         next rebuild_for_replaced_incremental_item? if replaced && @u_matrix
-        next apply_incremental_update_unlocked?(node, clean_word_hash) if @incremental_mode && @u_matrix
+        next apply_incremental_update_unlocked?(node, clean_word_hash) && build_before_batch_end? if @incremental_mode && @u_matrix
 
         @auto_rebuild && !@batch_depth.to_i.positive?
       end
@@ -783,17 +783,31 @@ module Classifier
 
     private
 
+    # A copy made during a batch is not part of that batch.
+    # @rbs (untyped) -> void
+    def initialize_copy(_other)
+      super
+      @batch_depth = 0
+      @build_after_batch = false
+    end
+
     # Runs a batch add with per-item rebuilds held off, then rebuilds once
     # when the last overlapping batch ends. A count, not a flip of
     # auto_rebuild, so batches running at the same time in other threads
     # cannot leave auto_rebuild switched off.
     # @rbs [T] () { () -> T } -> T
     def batching
-      synchronize { @batch_depth = @batch_depth.to_i + 1 }
-      yield
-    ensure
-      needs_build = synchronize { finish_batch_unlocked? }
-      build_index if needs_build
+      counted = false
+      begin
+        synchronize do
+          @batch_depth = @batch_depth.to_i + 1
+          counted = true
+        end
+        yield
+      ensure
+        needs_build = counted && synchronize_until_done { finish_batch_unlocked? }
+        build_index if needs_build
+      end
     end
 
     # Returns true when the last overlapping batch ended and the index must be built.
@@ -951,6 +965,7 @@ module Classifier
     # @rbs (String) ?{ (String) -> String } -> Array[[String, Float]]
     def proximity_norms_for_content_unlocked(doc, &)
       return [] if needs_rebuild_unlocked?
+      return @items.keys.map { |item| [item, 1.0] } if @items.size == 1
 
       content_node = node_for_content_unlocked(doc, &)
       result =
@@ -1249,6 +1264,7 @@ module Classifier
       before = Trustmark.enabled? ? lsi_incremental_before_snapshot : nil
       max_rank = @max_rank
       if vocabulary_growth_exceeds_threshold?(word_hash)
+        expand_to_term_space(@items.values)
         drop_incremental_state
         check_lsi_incremental_update(before, fell_back: true, max_rank: max_rank)
         return true
@@ -1408,10 +1424,16 @@ module Classifier
       @initial_vocab_size = nil
     end
 
-    # Returns true when the index must be built now. A batch builds it once, at its end.
+    # Returns true when the index must be built now.
     # @rbs () -> bool
     def rebuild_for_replaced_incremental_item?
       invalidate_incremental_basis_unlocked
+      build_before_batch_end?
+    end
+
+    # Returns true outside a batch. A batch builds the index once, at its end.
+    # @rbs () -> bool
+    def build_before_batch_end?
       return true unless @batch_depth.to_i.positive?
 
       @build_after_batch = true

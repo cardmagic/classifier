@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- `LSI#search` now returns the document when the index has only one. Before, it
+  raised `TypeError`. `LSI#proximity_norms_for_content` had the same defect, and
+  now gives that document the score `1.0`.
+- `add_batch`, `train_batch`, and `train_from_stream` on an incremental `LSI`
+  now rebuild the index once, at the end, also when new documents add too many
+  new words for an incremental update. Before, the rebuild ran in the middle of
+  the batch, and with `auto_rebuild: false` the index was out of date after it.
+- A `dup` or `clone` of an `LSI` that is made during a batch now follows its
+  `auto_rebuild` setting again. Before, it never rebuilt its index
+  automatically. A copy of a `KNN` that is made during an `add` no longer stays
+  `dirty?` after a `save`.
+- A thread that is killed while it waits for the lock at the start or the end of
+  an `LSI` batch no longer breaks the automatic rebuild of later batches. A
+  thread that is killed in the same way in `KNN#add` no longer leaves the `KNN`
+  `dirty?` when nothing changed, or after a `save`.
 - `LSI` with the C extension can no longer raise `symmetric eigendecomposition did
   not converge` for an index with many equal or almost equal documents. This
   happened only with some compilers and compiler options.

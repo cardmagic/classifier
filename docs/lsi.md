@@ -260,8 +260,8 @@ lsi << "bird sparrow robin fly nest feather"
 ## Add in batches
 
 `add_batch` adds everything, then builds once if `auto_rebuild` is on. An
-incremental index that replaced a document in the batch also builds once with
-`auto_rebuild` off. `add_batch` reports progress like the streaming API:
+incremental index also builds once with `auto_rebuild` off, if the batch replaced
+a document or caused [the fallback](#the-fallback). `add_batch` reports progress like the streaming API:
 
 ```ruby
 lsi.add_batch(
