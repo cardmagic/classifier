@@ -142,7 +142,8 @@ jobs:
 
   # Builds the C extensions with AddressSanitizer and UndefinedBehaviorSanitizer
   # and runs the tests on them. Ruby itself is not a sanitizer build, so the
-  # sanitizer library is loaded first and leak detection is off.
+  # sanitizer library is loaded first and leak detection is off. Checks of stack
+  # memory are off too: a Ruby exception that leaves a C function confuses them.
   sanitizers:
     runs-on: ubuntu-latest
     env:
@@ -167,9 +168,9 @@ jobs:
       run: |
         for extension in classifier_ext stemmer_ext; do
           file="$PWD/lib/classifier/$extension.so"
-          nm -D "$file" > symbols.txt
-          grep -q __asan_ symbols.txt
-          grep -q __ubsan_ symbols.txt
+          nm -D "$file" > "$RUNNER_TEMP/symbols.txt"
+          grep -q __asan_ "$RUNNER_TEMP/symbols.txt"
+          grep -q __ubsan_ "$RUNNER_TEMP/symbols.txt"
           LD_PRELOAD="$SANITIZER_LIBRARY" bundle exec ruby -Ilib -e 'require "classifier"; abort "#{ARGV[0]} is not loaded" unless $LOADED_FEATURES.include?(ARGV[0])' "$file"
         done
     - name: Run tests with the sanitizers
