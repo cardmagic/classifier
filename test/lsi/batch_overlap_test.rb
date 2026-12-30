@@ -113,6 +113,57 @@ class LSIBatchOverlapTest < Minitest::Test
     assert_predicate lsi, :needs_rebuild?
   end
 
+  def test_new_words_in_an_incremental_batch_build_once_at_its_end
+    [true, false].each do |auto_rebuild|
+      lsi = incremental_index(auto_rebuild: auto_rebuild)
+      builds = count_builds(lsi)
+      builds_during_the_batch = nil
+
+      lsi.add_batch(Science: ['quantum particles carry energy', 'planets orbit distant stars']) do
+        builds_during_the_batch = builds.size
+      end
+
+      assert_equal 0, builds_during_the_batch
+      assert_equal 1, builds.size
+      refute_predicate lsi, :needs_rebuild?
+      assert_equal 'Science', lsi.classify('distant planets')
+    end
+  end
+
+  %i[dup clone].each do |copy_method|
+    define_method("test_#{copy_method}_during_a_batch_is_not_in_the_batch") do
+      lsi = Classifier::LSI.new
+      copy = nil
+      lsi.add_batch(Animal: INDEXED_DOCUMENTS) { copy = lsi.public_send(copy_method) }
+
+      copy.add(Bird: 'birds sing at dawn')
+
+      refute_predicate copy, :needs_rebuild?
+      builds = count_builds(copy)
+      copy.add_batch(Fish: ['fish swim in the sea', 'sharks hunt at night'])
+
+      assert_equal 1, builds.size
+      refute_predicate copy, :needs_rebuild?
+    end
+  end
+
+  def test_a_batch_killed_before_it_starts_does_not_change_later_batches
+    lsi = Classifier::LSI.new
+    waiting = nil
+    lsi.synchronize do
+      waiting = Thread.new { lsi.add_batch(Animal: ['dogs are loyal friends']) }
+      Thread.pass until waiting.stop?
+      waiting.kill
+    end
+    waiting.join
+    builds = count_builds(lsi)
+
+    lsi.add_batch(Animal: INDEXED_DOCUMENTS)
+
+    assert_equal 1, builds.size
+    refute_predicate lsi, :needs_rebuild?
+  end
+
   private
 
   def incremental_index(auto_rebuild:)
@@ -126,9 +177,9 @@ class LSIBatchOverlapTest < Minitest::Test
   def count_builds(lsi)
     builds = []
     lsi.singleton_class.prepend(Module.new do
-      define_method(:build_dense_index) do |*arguments|
+      define_method(:make_word_list) do
         builds << true
-        super(*arguments)
+        super()
       end
     end)
     builds
