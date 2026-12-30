@@ -57,7 +57,7 @@ module Classifier
       return __send__(:write_snapshot) { |json| checkpoint_storage.write(json) } if respond_to?(:write_snapshot, true)
       return checkpoint_storage.write(to_json) if custom_to_json?
 
-      save_checkpoint_via_storage_swap(checkpoint_id, checkpoint_storage)
+      save_checkpoint_on_copy(checkpoint_id, checkpoint_storage)
     end
 
     # Lists available checkpoints.
@@ -105,18 +105,19 @@ module Classifier
       owner != Object && owner != Kernel && !owner.name.to_s.start_with?('JSON::')
     end
 
-    # Legacy fallback for custom classifiers that implement #storage= and #save
-    # without LockedSave or a custom #to_json.
+    # Fallback for custom classifiers that implement #storage= and #save
+    # without LockedSave or a custom #to_json. Saves through a shallow copy so
+    # this instance's public storage is never mutated.
     # @rbs (String, Storage::Base) -> void
-    def save_checkpoint_via_storage_swap(checkpoint_id, checkpoint_storage)
+    def save_checkpoint_on_copy(checkpoint_id, checkpoint_storage)
       original_storage = storage
       before = Trustmark.enabled? ? { checkpoint_id: checkpoint_id, original_storage_id: original_storage.object_id }.freeze : nil
 
       begin
-        self.storage = checkpoint_storage
-        save
+        copy = dup #: untyped
+        copy.storage = checkpoint_storage
+        copy.save
       ensure
-        self.storage = original_storage if storage.equal?(checkpoint_storage)
         check_checkpoint_restore(before, original_storage)
       end
     end
