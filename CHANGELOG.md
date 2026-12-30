@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- `LSI#search` and `LSI#proximity_norms_for_content` now work when the index has
-  one document, and return that document. Before, they raised `TypeError`.
+- `LSI#search` now returns the document when the index has only one. Before, it
+  raised `TypeError`. `LSI#proximity_norms_for_content` had the same defect, and
+  now gives that document the score `1.0`.
 - `add_batch`, `train_batch`, and `train_from_stream` on an incremental `LSI`
   now rebuild the index once, at the end, also when new documents add too many
   new words for an incremental update. Before, the rebuild ran in the middle of

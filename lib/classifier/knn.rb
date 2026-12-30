@@ -336,8 +336,8 @@ module Classifier
 
     # @rbs () -> void
     def finish_change_unlocked
-      @changes_in_flight = release_in_flight_count(@changes_in_flight.to_i)
       @dirty = true
+      @changes_in_flight = release_in_flight_count(@changes_in_flight.to_i)
     end
 
     # @rbs (String, ?Integer) -> [Array[Hash[Symbol, untyped]], Integer]
