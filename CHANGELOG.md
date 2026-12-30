@@ -3,8 +3,8 @@
 ## Unreleased
 
 - `LICENSE` now contains the complete GNU LGPL 2.1 text, also in the gem. Before,
-  it ended in the middle of section 14, and section 15 (NO WARRANTY) was missing.
-  The license itself did not change.
+  it ended in the middle of section 14, and sections 15 and 16 (NO WARRANTY) were
+  missing. The license itself did not change.
 
 ## 3.4.2 - 2026-12-30
 
