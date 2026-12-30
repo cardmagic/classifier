@@ -38,6 +38,42 @@ class LSITest < Minitest::Test
     assert_equal 'Category 19', lsi.classify('unknown', 0.99)
   end
 
+  def test_classify_with_confidence_keeps_a_fixed_order_for_ties
+    categories = Array.new(20) { |i| "Category #{i}" }
+    leaders = categories.each_slice(3).map(&:first)
+    lsi = Classifier::LSI.new(auto_rebuild: false, vote_neighbors: 2)
+    lsi.add_item('dogs bark', *categories)
+    lsi.add_item('dogs bark loudly', *leaders)
+    lsi.add_item('cats purr', 'Other')
+    lsi.build_index
+    votes = lsi.vote('dogs', 0.99)
+
+    assert_equal leaders, votes.select { |_, weight| weight == votes.values.max }.keys
+    assert_equal leaders.last, lsi.classify_with_confidence('dogs', 0.99).first
+  end
+
+  def test_highest_ranked_stems_keep_a_fixed_order_for_ties
+    words = Array.new(20) { |i| "word#{'z' * (i + 1)}" }
+    repeated = words.each_slice(3).map(&:first)
+    text = (words + repeated).join(' ')
+    lsi = Classifier::LSI.new(auto_rebuild: false)
+    lsi.add_item(text, 'Words')
+    lsi.add_item('cats purr', 'Other')
+    lsi.build_index
+
+    assert_equal (repeated + (words - repeated)).map(&:to_sym), lsi.highest_ranked_stems(text, 20)
+  end
+
+  def test_highest_relative_content_keeps_a_fixed_order_for_ties
+    lsi = lsi_with_tied_scores
+    densities = lsi.items.to_h { |item| [item, lsi.proximity_array_for_content(item).sum(&:last)] }
+    positions = lsi.items.each_with_index.to_h
+
+    assert_operator densities.values.tally.values.max, :>, 1
+    assert_equal lsi.items.sort_by { |item| [-densities[item], -positions[item]] },
+                 lsi.highest_relative_content(lsi.items.size)
+  end
+
   # Hash-style add API tests (Issue #100)
 
   def test_add_with_hash_syntax

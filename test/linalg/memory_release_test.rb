@@ -5,11 +5,12 @@ class LinalgMemoryReleaseTest < Minitest::Test
   PROC_STATUS = '/proc/self/status'.freeze
   NUMBERS = Array.new(2000, 1.0).freeze
   NUMBERS_THEN_STRING = (NUMBERS + ['x']).freeze
-  FLOAT_TYPE_MESSAGE = 'no implicit conversion to float from string'.freeze
+  FLOAT_TYPE_MESSAGE = /\Ano implicit conversion (to float from string|of String into Float)\z/
   BATCH_SIZE_MESSAGE = 'Vector 20 size (199) must match matrix rows (200)'.freeze
   WARM_UP_CALLS = 2_000
   MEASURED_CALLS = 20_000
-  ROUNDS = 5
+  SETTLING_ROUNDS = 2
+  MEASURED_ROUNDS = 3
   GROWTH_LIMIT_KILOBYTES = 10 * 1024
   STRUCT_GROWTH_LIMIT_KILOBYTES = 1024
   SIZE_T_BITS = RbConfig::SIZEOF['size_t'] * 8
@@ -122,7 +123,7 @@ class LinalgMemoryReleaseTest < Minitest::Test
   def assert_raises_with_message(error_class, message, &)
     error = assert_raises(error_class, &)
 
-    assert_equal message, error.message
+    assert_operator message, :===, error.message
   end
 
   def rescue_error(error_class)
@@ -131,19 +132,17 @@ class LinalgMemoryReleaseTest < Minitest::Test
     nil
   end
 
-  # A leak grows in every round. The allocator and the garbage collector also
-  # keep some freed memory, but that growth stops after a few rounds.
+  # The allocator and the garbage collector keep some freed memory, so the
+  # first rounds can grow or shrink without a leak. Only the rounds after them
+  # count, and the limit applies to their average growth.
   def assert_memory_released(calls: MEASURED_CALLS, limit_kilobytes: GROWTH_LIMIT_KILOBYTES, &call)
     skip_unless_resident_memory_readable
-    WARM_UP_CALLS.times(&call)
-    samples = [resident_kilobytes]
-    ROUNDS.times do
-      calls.times(&call)
-      samples << resident_kilobytes
-    end
-    growth = samples.each_cons(2).map { |before, after| after - before }
+    (WARM_UP_CALLS + (SETTLING_ROUNDS * calls)).times(&call)
+    before = resident_kilobytes
+    (MEASURED_ROUNDS * calls).times(&call)
+    growth = (resident_kilobytes - before) / MEASURED_ROUNDS
 
-    assert_operator growth.min, :<, limit_kilobytes, "resident memory grew in every round: #{growth.join(', ')} KB"
+    assert_operator growth, :<, limit_kilobytes, "resident memory grew by #{growth} KB for each #{calls} calls"
   end
 
   def skip_unless_resident_memory_readable

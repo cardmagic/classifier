@@ -266,12 +266,12 @@ class SparseIndexTest < Minitest::Test
     [
       [[-1], [1.0], IndexError, /\Arow index out of bounds\z/],
       [[3], [1.0], IndexError, /\Arow index out of bounds\z/],
-      [[nil], [1.0], TypeError, /\Ano implicit conversion from nil to integer\z/],
+      [[nil], [1.0], TypeError, /\Ano implicit conversion (from nil to integer|of nil into Integer)\z/],
       [['1'], [1.0], TypeError, /\Ano implicit conversion of String into Integer\z/],
       [[2**64], [1.0], RangeError, /\Abignum too big to convert into .long'\z/],
       [[0, 1], [1.0], ArgumentError, /\Aindices and scales must have the same length\z/],
-      [[0], ['x'], TypeError, /\Ano implicit conversion to float from string\z/],
-      [[string_index], [1.0], TypeError, /\Acan't convert Object to Integer \(Object#to_int gives String\)\z/],
+      [[0], ['x'], TypeError, /\Ano implicit conversion (to float from string|of String into Float)\z/],
+      [[string_index], [1.0], TypeError, /\Acan't convert Object (to|into) Integer \(Object#to_int gives String\)\z/],
       [[raising_index], [1.0], ScriptedIndexError, /\Ato_int failed\z/]
     ]
   end
