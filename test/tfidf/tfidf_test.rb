@@ -568,6 +568,21 @@ class TFIDFTest < Minitest::Test
     refute_predicate tfidf, :dirty?
   end
 
+  def test_fit_interrupted_after_it_is_counted_is_not_in_progress_afterwards
+    tfidf = saved_vectorizer
+    interrupted = false
+    tfidf.define_singleton_method(:synchronize) do |&block|
+      result = super(&block)
+      next result if interrupted
+
+      interrupted = true
+      raise Interrupt
+    end
+
+    assert_raises(Interrupt) { tfidf.fit(@corpus) }
+    refute_predicate tfidf, :dirty?
+  end
+
   def saved_vectorizer
     tfidf = Classifier::TFIDF.new
     tfidf.storage = Classifier::Storage::Memory.new

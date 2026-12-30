@@ -388,11 +388,15 @@ module Classifier
     # #reload refuses.
     # @rbs () { () -> void } -> void
     def track_fit
-      synchronize { @fits_in_flight = @fits_in_flight.to_i + 1 }
+      counted = false
       begin
+        synchronize do
+          @fits_in_flight = @fits_in_flight.to_i + 1
+          counted = true
+        end
         yield
       ensure
-        synchronize { @fits_in_flight = @fits_in_flight.to_i - 1 }
+        synchronize { @fits_in_flight = @fits_in_flight.to_i - 1 } if counted
       end
     end
 
