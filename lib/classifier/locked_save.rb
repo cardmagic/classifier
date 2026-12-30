@@ -1,5 +1,8 @@
 # rbs_inline: enabled
 
+require 'json'
+require_relative 'contracts'
+
 module Classifier
   # Saving for the classifiers that guard their state with Mutex_m.
   #
@@ -10,7 +13,7 @@ module Classifier
   # refuses. Training that lands during the write, or a write that raises,
   # leaves the classifier dirty afterwards.
   #
-  # @rbs module-self Mutex_m
+  # @rbs module-self Object, Mutex_m
   module LockedSave
     # @rbs @dirty: bool
     # @rbs @saving: bool?
@@ -21,6 +24,16 @@ module Classifier
     #   def as_json_unlocked: () -> untyped
 
     private
+
+    # A copy made during a save is not part of that save. It stays unsaved,
+    # because the write can still fail.
+    # @rbs (untyped) -> void
+    def initialize_copy(_other)
+      super
+      @dirty = true if saving?
+      @saving = false
+      @save_lock = nil
+    end
 
     # Yields the JSON to write and returns what the block returns.
     # @rbs [T] () { (String) -> T } -> T

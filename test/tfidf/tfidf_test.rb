@@ -583,6 +583,42 @@ class TFIDFTest < Minitest::Test
     refute_predicate tfidf, :dirty?
   end
 
+  %i[dup clone].each do |copy_method|
+    define_method("test_#{copy_method}_during_a_fit_has_no_fit_in_progress") do
+      tfidf = saved_vectorizer
+      copy = nil
+
+      tfidf.fit([document_with_a_hook { copy = tfidf.public_send(copy_method) }])
+
+      refute_predicate copy, :dirty?
+      copy.fit(@corpus)
+      copy.save
+
+      refute_predicate copy, :dirty?
+      assert_same copy, copy.reload
+    end
+  end
+
+  def test_freeze_during_a_fit_keeps_the_error_of_the_fit
+    tfidf = saved_vectorizer
+    document = document_with_a_hook do
+      tfidf.freeze
+      raise IOError
+    end
+
+    assert_raises(IOError) { tfidf.fit([document]) }
+    refute_predicate tfidf, :dirty?
+  end
+
+  def test_freeze_during_a_fit_refuses_the_new_vocabulary
+    tfidf = saved_vectorizer
+    expected = tfidf.to_json
+
+    assert_raises(FrozenError) { tfidf.fit([document_with_a_hook { tfidf.freeze }]) }
+    refute_predicate tfidf, :dirty?
+    assert_equal expected, tfidf.to_json
+  end
+
   def saved_vectorizer
     tfidf = Classifier::TFIDF.new
     tfidf.storage = Classifier::Storage::Memory.new

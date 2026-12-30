@@ -197,12 +197,14 @@ module Classifier
     end
 
     # Drops the locks, so Ractor.make_shareable accepts a fitted vectorizer. A
-    # frozen vectorizer cannot change, so reads need no lock.
+    # frozen vectorizer cannot change, so reads need no lock, and a fit that is
+    # in progress cannot store its result.
     # @rbs () -> self
     def freeze
       synchronize do
         next self if frozen?
 
+        @fits_in_flight = 0
         @save_lock = nil
         @_mutex = nil
         super()
@@ -396,7 +398,7 @@ module Classifier
         end
         yield
       ensure
-        synchronize { @fits_in_flight = @fits_in_flight.to_i - 1 } if counted
+        synchronize { @fits_in_flight = @fits_in_flight.to_i - 1 unless frozen? } if counted
       end
     end
 
@@ -457,7 +459,7 @@ module Classifier
     def initialize_copy(_other)
       super
       mu_initialize
-      @save_lock = nil
+      @fits_in_flight = 0
     end
 
     # @rbs (String, ?tokenizer: untyped, ?ngram_range: Array[Integer], ?min_word_length: Integer) -> Hash[Symbol, Integer]
