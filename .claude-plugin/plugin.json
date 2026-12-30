@@ -7,6 +7,6 @@
     "url": "https://github.com/cardmagic"
   },
   "repository": "https://github.com/cardmagic/classifier",
-  "license": "LGPL-2.1",
+  "license": "LGPL-2.1-only",
   "keywords": ["machine-learning", "text-classification", "nlp", "bayesian", "lsi", "cli"]
 }
