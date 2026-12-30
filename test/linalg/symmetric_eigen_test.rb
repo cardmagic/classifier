@@ -21,6 +21,15 @@ class LinalgSymmetricEigenTest < Minitest::Test
     end
   end
 
+  def test_a_small_separate_block_keeps_its_eigenvalues
+    rows = [[1e-32, 1e-32, 0.0], [1e-32, 1e-32, 0.0], [0.0, 0.0, 1.0]]
+    eigenvalues, = matrix.alloc(*rows).symmetric_eigen
+
+    assert_in_delta 1.0, eigenvalues[0], 1e-12
+    assert_in_delta 2e-32, eigenvalues[1], 1e-44
+    assert_in_delta 0.0, eigenvalues[2], 1e-44
+  end
+
   def test_an_index_of_equal_documents_can_be_built
     lsi = Classifier::LSI.new(auto_rebuild: false)
     50.times { |number| lsi.add_item("ruby gem number #{number}", 'Ruby') }
