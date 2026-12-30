@@ -1264,6 +1264,7 @@ module Classifier
       before = Trustmark.enabled? ? lsi_incremental_before_snapshot : nil
       max_rank = @max_rank
       if vocabulary_growth_exceeds_threshold?(word_hash)
+        expand_to_term_space(@items.values)
         drop_incremental_state
         check_lsi_incremental_update(before, fell_back: true, max_rank: max_rank)
         return true

@@ -130,6 +130,20 @@ class LSIBatchOverlapTest < Minitest::Test
     end
   end
 
+  def test_ranked_stems_stay_correct_when_a_batch_ends_incremental_mode
+    lsi = incremental_index(auto_rebuild: false)
+    document = INDEXED_DOCUMENTS.last
+    expected = lsi.highest_ranked_stems(document, 3)
+    during_the_batch = nil
+
+    lsi.add_batch(Science: ['quantum particles carry energy']) do
+      during_the_batch = lsi.highest_ranked_stems(document, 3)
+    end
+
+    assert_equal expected, during_the_batch
+    refute_predicate lsi, :incremental_enabled?
+  end
+
   %i[dup clone].each do |copy_method|
     define_method("test_#{copy_method}_during_a_batch_is_not_in_the_batch") do
       lsi = Classifier::LSI.new
