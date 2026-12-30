@@ -2,12 +2,50 @@
 
 ## Unreleased
 
-- `LSI` incremental updates now reproject all indexed documents after every
-  incremental SVD update (including capped-rank updates that rotate the U
-  basis without changing rank). Removing an indexed item expands remaining
-  vectors back to term space before dropping the incremental basis, overwriting
-  an existing item rebuilds the incremental basis, and `#reload`/`#reload!`
-  clears any stale incremental basis inside the restore lock.
+## 3.4.0 - 2026-12-30
+
+- `KNN` neighbors with a similarity of `Classifier::KNN::NOISE_SIMILARITY` (1e-9)
+  or less no longer vote when another neighbor is similar to the text. Before,
+  each of them had a full vote without `weighted: true`, so a text with one close
+  example and two unrelated ones got the category of the unrelated ones.
+  `classify_with_neighbors` still lists them in `neighbors`, but `votes` and
+  `confidence` leave them out. When no neighbor is similar, all of them vote as
+  before.
+- Incremental `LSI` now works when `max_rank` is smaller than the rank of the
+  built index. Before, after `add_item`, calls such as `classify` and
+  `find_related` could raise `Vector sizes must match for dot product`. Every
+  incremental `add_item` now updates the vectors of all indexed documents, so
+  old and new documents stay comparable. `remove_item`, `reload`, and
+  `add_item` for an item that already exists no longer continue from an
+  outdated incremental state.
+- `Bayes#reload` and `LogisticRegression#reload`, and their `reload!` methods,
+  now keep `storage`. Before, they set it to `nil`, so the next `save` raised
+  `ArgumentError` until you set `storage` again.
+- `LogisticRegression#fit` no longer marks the model as saved. Before, `fit`
+  cleared the dirty flag even though the fitted weights had never been written
+  to storage, so `train`, `fit`, then `reload` could silently discard unsaved
+  training. After `fit`, `dirty?` is true until you `save`, and `reload`
+  raises `UnsavedChangesError` until then, matching `TFIDF#fit` and the other
+  classifiers.
+- `LSI` results with equal scores now have the same order on every platform.
+  Before, the order depended on the sort function of the operating system, so
+  `classify`, `vote`, `search`, and `find_related` could give different results
+  on macOS and Linux, for example for a text without known words.
+- Fix races between threads that share one classifier:
+  - `reload` checks for unsaved changes again under the lock, so it no longer
+    discards training that another thread adds while `reload` reads the storage.
+  - `TFIDF#dirty?` is true while `fit` runs, so `reload` raises
+    `UnsavedChangesError` during a `fit`.
+  - `LogisticRegression#reload` and `#reload!` restore the model under its lock.
+    Before, they replaced the lock, so other threads could use a model that was
+    only partly restored.
+  - `TFIDF#fit`, `TFIDF#transform`, `KNN#k=`, `KNN#weighted=`, and
+    `LSI#enable_incremental_mode!` read or change the settings of the model
+    under its lock.
+- `save_checkpoint` no longer changes `storage` while it writes. A custom
+  classifier that includes `Classifier::Streaming` and has its own `to_json` now
+  gets a checkpoint with that JSON, and `save_checkpoint` does not call its
+  `save` method. For other custom classifiers, it calls `save` on a copy.
 - `LSI.new(max_rank: ...)` and `LSI#enable_incremental_mode!(max_rank: ...)`
   now raise `ArgumentError` for non-positive or non-integral values (such as
   `0`, `-1`, or `1.5`), instead of failing later with a matrix dimension error
@@ -16,45 +54,32 @@
 - `KNN#classify_with_neighbors` now clamps weighted confidence to `0.0..1.0`
   when all neighbors fall below `NOISE_SIMILARITY` and carry mixed-sign
   similarities.
-- Fix concurrency races in `#reload`/`#reload!` (atomically re-checking
-  `dirty?` inside the restore lock before clearing `@dirty`, preserving
-  `@storage` on reload for `Bayes` and `LogisticRegression`, and locking
-  `LogisticRegression#restore_from_json` without replacing its mutex),
-  `TFIDF#fit`/`#transform` (snapshotting full extraction and weighting
-  configuration together under the lock), `KNN#k=`/`#weighted=`,
-  `LSI#enable_incremental_mode!`, and `Streaming#save_checkpoint` (which now
-  writes directly via `write_snapshot` for `LockedSave` classifiers without
-  mutating `self.storage`, while preserving the `storage`/`save` fallback for
-  custom classifiers).
-- `KNN` neighbors with a similarity of `Classifier::KNN::NOISE_SIMILARITY` (1e-9)
-  or less no longer vote when another neighbor is similar to the text. Before,
-  each of them had a full vote without `weighted: true`, so a text with one close
-  example and two unrelated ones got the category of the unrelated ones.
-  `classify_with_neighbors` still lists them in `neighbors`, but `votes` and
-  `confidence` leave them out. When no neighbor is similar, all of them vote as
-  before.
-- The next tagged GitHub release will attach the built `.gem` and a matching
-  SLSA provenance file named `classifier-X.Y.Z.gem.intoto.jsonl`. You can
-  download both assets from the release and check the gem with
-  `gh attestation verify classifier-X.Y.Z.gem --repo cardmagic/classifier --bundle classifier-X.Y.Z.gem.intoto.jsonl`.
-  RubyGems publishing is unchanged.
-- `LogisticRegression#fit` no longer marks the model as saved. Before, `fit`
-  cleared the dirty flag even though the fitted weights had never been written
-  to storage, so `train`, `fit`, then `reload` could silently discard unsaved
-  training. After `fit`, `dirty?` is true until you `save`, and `reload`
-  raises `UnsavedChangesError` until then, matching `TFIDF#fit` and the other
-  classifiers.
+- The native extension now trains `LogisticRegression` models with the same
+  weights as pure Ruby on Apple Silicon. Before, the compiler combined some
+  operations, and the last digits of the weights were different.
 - `Timeout.timeout` and Ctrl-C now stop `Classifier::Linalg::Matrix#symmetric_eigen`
   sooner on large matrices. Before, one phase of the computation did not check
   for interrupts. That phase takes about a fifth of the total time, and other
   Ruby threads also waited until it finished.
-- `LSI` results with equal scores now have the same order on every platform.
-  Before, the order depended on the sort function of the operating system, so
-  `classify`, `vote`, `search`, and `find_related` could give different results
-  on macOS and Linux, for example for a text without known words.
-- The native extension now trains `LogisticRegression` models with the same
-  weights as pure Ruby on Apple Silicon. Before, the compiler combined some
-  operations, and the last digits of the weights were different.
+- The packaged gem now declares its license as the valid SPDX identifier
+  `LGPL-2.1-only` instead of the invalid `LGPL`. Before, every
+  `gem build classifier.gemspec` run printed a license-identifier warning,
+  and the metadata published to RubyGems carried the invalid identifier.
+- Each GitHub release now has an SLSA provenance file for the `.gem`, named
+  `classifier-X.Y.Z.gem.intoto.jsonl`. You can download both files from the
+  release and check the gem with
+  `gh attestation verify classifier-X.Y.Z.gem --repo cardmagic/classifier --bundle classifier-X.Y.Z.gem.intoto.jsonl`.
+  The release notes on GitHub now come from this changelog. RubyGems publishing
+  is unchanged.
+- `SECURITY.md` explains how to report a vulnerability privately through
+  GitHub and that security fixes are provided for the latest 3.x release
+  line.
+- The README opens with what the gem does, when to use it, and when not to
+  use it, followed by install steps and a complete one-file spam-filter
+  example you can save and run.
+- The README has a new section that compares this gem with `classifier-reborn`
+  and a hand-rolled Naive Bayes on the SMS Spam corpus. The gem summary on
+  RubyGems now starts with what you can build with the gem.
 - Fix the README FAQ "Do I need GSL for fast LSI?" so it no longer says
   `classifier-reborn` uses GSL, which you install separately. Its LSI
   backend tries Numo first, falls back to GSL only when it is installed,
@@ -63,20 +88,10 @@
   other forks' LSI is pure Ruby or requires GSL. `classifier-reborn` tries
   Numo first, falls back to GSL only when it is installed, and finally to
   pure Ruby.
-- The README and the packed-inference guide now write measured ranges with
-  plain hyphens, for example `0.26-0.42 ms`, instead of en dashes.
 - The README shows one row of live project-health badges under the title:
   CI status, gem version, total downloads, license, and OpenSSF Scorecard.
-- The README opens with what the gem does, when to use it, and when not to
-  use it, followed by install steps and a complete one-file spam-filter
-  example you can save and run.
-- `SECURITY.md` explains how to report a vulnerability privately through
-  GitHub and that security fixes are provided for the latest 3.x release
-  line.
-- The packaged gem now declares its license as the valid SPDX identifier
-  `LGPL-2.1-only` instead of the invalid `LGPL`. Before, every
-  `gem build classifier.gemspec` run printed a license-identifier warning,
-  and the metadata published to RubyGems carried the invalid identifier.
+- The README and the packed-inference guide now write measured ranges with
+  plain hyphens, for example `0.26-0.42 ms`, instead of en dashes.
 - `benchmarks/compare_naive_bayes.rb` compares three Naive Bayes
   implementations on the SMS Spam corpus: `Classifier::Bayes` from this
   repository's `lib/`, the `classifier-reborn` gem, and a hand-rolled model in
