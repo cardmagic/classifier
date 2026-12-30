@@ -124,6 +124,7 @@ class LinalgMemoryReleaseTest < Minitest::Test
   # overflowing size.
   def assert_memory_released(operation, limit_kilobytes: GROWTH_LIMIT_KILOBYTES)
     skip "#{PROC_STATUS} is not available" unless File.exist?(PROC_STATUS)
+    skip 'AddressSanitizer keeps freed memory' if ENV['CLASSIFIER_SANITIZE']
 
     output, errors, status = Open3.capture3(RbConfig.ruby, '-I', LIBRARY, MEMORY_GROWTH, operation)
 

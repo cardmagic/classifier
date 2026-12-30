@@ -184,6 +184,15 @@ static VALUE rb_cmatrix_s_sparse_gram(VALUE klass, VALUE rb_indices, VALUE rb_va
 
 #define V_AT(v, n, r, c) ((v)[(size_t)(c) * (n) + (r)])
 
+/*
+ * A row below this limit counts as zero. Otherwise, in a matrix of low rank,
+ * rounding noise shrinks in each step until it is denormal, and with
+ * -ffast-math a division by such a number can give NaN. The limit is the square
+ * root of the smallest normal double, so products of two larger values stay
+ * normal.
+ */
+#define EIGEN_NEGLIGIBLE_SCALE 0x1p-511
+
 static void tridiagonalize(double *v, size_t n, double *d, double *e)
 {
     for (size_t j = 0; j < n; j++) d[j] = V_AT(v, n, n - 1, j);
@@ -194,8 +203,8 @@ static void tridiagonalize(double *v, size_t n, double *d, double *e)
         double h = 0.0;
         for (size_t k = 0; k < i; k++) scale += fabs(d[k]);
 
-        if (scale == 0.0) {
-            e[i] = d[i - 1];
+        if (scale < EIGEN_NEGLIGIBLE_SCALE) {
+            e[i] = 0.0;
             for (size_t j = 0; j < i; j++) {
                 d[j] = V_AT(v, n, i - 1, j);
                 V_AT(v, n, i, j) = 0.0;
