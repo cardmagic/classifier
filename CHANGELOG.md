@@ -12,10 +12,12 @@
   during a `save` no longer stays `dirty?` after `reload!`, and its own `save`
   no longer waits until storage has the data of the original.
 - `require 'classifier/streaming'` and `require 'classifier/locked_save'` work
-  again without `require 'classifier'`. In 3.4.0 `save_checkpoint` in a custom
-  classifier then raised `NameError`.
+  again without `require 'classifier'`. In 3.4.0 a custom classifier that used
+  only one of these files raised `NameError` when it saved a checkpoint or its
+  state.
 - `TFIDF#fit` raises its own error again when another thread freezes the
-  vectorizer during the `fit`. In 3.4.0 a `FrozenError` replaced that error.
+  vectorizer during the `fit`. In 3.4.0 a `FrozenError` replaced that error, and
+  the frozen vectorizer stayed `dirty?`.
 
 ## 3.4.0 - 2026-12-30
 
