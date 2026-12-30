@@ -67,6 +67,13 @@ module Classifier
       end
     end
 
+    # Takes the lock for cleanup. Thread#kill waits until the block is done, so
+    # a thread that is killed while it waits for the lock still cleans up.
+    # @rbs [T] () { () -> T } -> T
+    def synchronize_until_done(&)
+      Thread.handle_interrupt(Object => :never) { synchronize(&) }
+    end
+
     # True while a save is writing a snapshot that storage has not taken yet.
     # @rbs () -> bool
     def saving?

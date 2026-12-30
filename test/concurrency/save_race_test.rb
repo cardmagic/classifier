@@ -245,6 +245,31 @@ class SaveRaceTest < Minitest::Test
     assert_equal ['first document'], knn.items
   end
 
+  def test_knn_add_killed_at_its_end_can_be_saved
+    knn = Classifier::KNN.new
+    knn.storage = Classifier::Storage::Memory.new
+    at_the_end = Queue.new
+    locked = Queue.new
+    change = Thread.new do
+      knn.send(:changing) do
+        at_the_end << true
+        locked.pop
+      end
+    end
+    at_the_end.pop
+    knn.synchronize do
+      locked << true
+      Thread.pass until change.stop? && locked.empty? && locked.num_waiting.zero?
+      change.kill
+    end
+    change.join
+
+    assert_predicate knn, :dirty?
+    knn.save
+
+    refute_predicate knn, :dirty?, 'the model still counts the add of the killed thread'
+  end
+
   def test_knn_reload_in_the_middle_of_an_add_is_refused
     knn = Classifier::KNN.new
     knn.add(spam: 'first document')

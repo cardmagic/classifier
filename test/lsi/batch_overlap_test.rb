@@ -189,6 +189,31 @@ class LSIBatchOverlapTest < Minitest::Test
     refute_predicate lsi, :needs_rebuild?
   end
 
+  def test_a_batch_killed_at_its_end_does_not_change_later_batches
+    lsi = Classifier::LSI.new
+    at_the_end = Queue.new
+    locked = Queue.new
+    batch = Thread.new do
+      lsi.send(:batching) do
+        at_the_end << true
+        locked.pop
+      end
+    end
+    at_the_end.pop
+    lsi.synchronize do
+      locked << true
+      Thread.pass until batch.stop? && locked.empty? && locked.num_waiting.zero?
+      batch.kill
+    end
+    batch.join
+    builds = count_builds(lsi)
+
+    lsi.add_batch(Animal: INDEXED_DOCUMENTS)
+
+    assert_equal 1, builds.size
+    refute_predicate lsi, :needs_rebuild?
+  end
+
   private
 
   def incremental_index(auto_rebuild:)

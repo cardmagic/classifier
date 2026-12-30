@@ -805,7 +805,7 @@ module Classifier
         end
         yield
       ensure
-        needs_build = counted && synchronize { finish_batch_unlocked? }
+        needs_build = counted && synchronize_until_done { finish_batch_unlocked? }
         build_index if needs_build
       end
     end

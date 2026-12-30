@@ -10,11 +10,13 @@
   new words for an incremental update. Before, the rebuild ran in the middle of
   the batch, and with `auto_rebuild: false` the index was out of date after it.
 - A `dup` or `clone` of an `LSI` that is made during a batch now follows its
-  `auto_rebuild` setting again. Before, it never rebuilt its index automatically. A copy of a `KNN`
-  that is made during an `add` no longer stays `dirty?` after a `save`.
-- A thread that is killed while it waits to start an `LSI` batch no longer makes
-  later batches rebuild the index for each document. A thread that is killed
-  while it waits to start a `KNN#add` no longer makes the `KNN` `dirty?`.
+  `auto_rebuild` setting again. Before, it never rebuilt its index
+  automatically. A copy of a `KNN` that is made during an `add` no longer stays
+  `dirty?` after a `save`.
+- A thread that is killed while it waits for the lock at the start or the end of
+  an `LSI` batch no longer breaks the automatic rebuild of later batches. A
+  thread that is killed in the same way in `KNN#add` no longer leaves the `KNN`
+  `dirty?` when nothing changed, or after a `save`.
 
 ## 3.4.1 - 2026-12-30
 

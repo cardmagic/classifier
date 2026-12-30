@@ -330,7 +330,7 @@ module Classifier
         end
         yield
       ensure
-        synchronize { finish_change_unlocked } if counted
+        synchronize_until_done { finish_change_unlocked } if counted
       end
     end
 
