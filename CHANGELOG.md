@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 3.4.1 - 2026-12-30
+
 - `add_batch`, `train_batch`, and `train_from_stream` on an incremental `LSI`
   now rebuild the index once, at the end, when they replace documents that are
   already in the index. In 3.4.0 each replaced document caused a full rebuild.
