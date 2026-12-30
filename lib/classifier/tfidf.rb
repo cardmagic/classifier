@@ -36,6 +36,8 @@ module Classifier
     # @rbs @min_word_length: Integer
     # @rbs @tokenizer: untyped
     # @rbs @_mutex: Thread::Mutex?
+    # @rbs @fits_in_flight: Integer?
+    # @rbs @reload_generation: Integer?
 
     attr_reader :vocabulary, :idf, :num_documents, :min_df, :max_df
 
@@ -87,25 +89,11 @@ module Classifier
       raise ArgumentError, 'documents must be an array' unless documents.is_a?(Array)
       raise ArgumentError, 'documents cannot be empty' if documents.empty?
 
-      num_documents = documents.size
-      min_bound, max_bound, tokenizer, ngram_range, min_word_length = synchronize do
-        [*df_bounds(num_documents), @tokenizer, @ngram_range.dup, @min_word_length]
-      end
-      document_frequencies = count_document_frequencies(
-        documents, tokenizer: tokenizer, ngram_range: ngram_range, min_word_length: min_word_length
-      )
-      vocabulary, idf = build_vocabulary_and_idf(document_frequencies, num_documents, min_bound, max_bound)
-
-      synchronize do
-        @num_documents = num_documents
-        @vocabulary = vocabulary
-        @idf = idf
-        @fitted = true
-        @dirty = true
-        check_tfidf_fit(num_documents, document_frequencies, min_bound, max_bound) if Trustmark.enabled?
-      end
-
+      synchronize { @fits_in_flight = @fits_in_flight.to_i + 1 }
+      fit_until_consistent(documents)
       self
+    ensure
+      synchronize { @fits_in_flight = [@fits_in_flight.to_i - 1, 0].max }
     end
 
     # Transforms a document into a normalized TF-IDF vector.
@@ -152,7 +140,7 @@ module Classifier
     # Returns true if there are unsaved changes.
     # @rbs () -> bool
     def dirty?
-      @dirty || saving?
+      @dirty || saving? || @fits_in_flight.to_i.positive?
     end
 
     # Saves the vectorizer to the configured storage.
@@ -394,8 +382,54 @@ module Classifier
         @idf = self.class.send(:symbolize_keys, data['idf'])
         @num_documents = data['num_documents']
         @fitted = data['fitted']
+        @reload_generation = @reload_generation.to_i + 1
         @dirty = false
       end
+    end
+
+    # @rbs (Array[String]) -> void
+    def fit_until_consistent(documents)
+      num_documents = documents.size
+      loop do
+        config = synchronize { fit_config_snapshot(num_documents) }
+        document_frequencies = count_document_frequencies(
+          documents,
+          tokenizer: config[:tokenizer],
+          ngram_range: config[:ngram_range],
+          min_word_length: config[:min_word_length]
+        )
+        vocabulary, idf = build_vocabulary_and_idf(document_frequencies, num_documents, config[:min_bound], config[:max_bound])
+        committed = synchronize do
+          commit_fit_unlocked?(config, num_documents, vocabulary, idf, document_frequencies)
+        end
+        break if committed
+      end
+    end
+
+    # @rbs (Integer) -> Hash[Symbol, untyped]
+    def fit_config_snapshot(num_documents)
+      min_bound, max_bound = df_bounds(num_documents)
+      {
+        generation: @reload_generation.to_i,
+        min_bound: min_bound,
+        max_bound: max_bound,
+        tokenizer: @tokenizer,
+        ngram_range: @ngram_range.dup,
+        min_word_length: @min_word_length
+      }
+    end
+
+    # @rbs (Hash[Symbol, untyped], Integer, Hash[Symbol, Integer], Hash[Symbol, Float], Hash[Symbol, Integer]) -> bool
+    def commit_fit_unlocked?(config, num_documents, vocabulary, idf, document_frequencies)
+      return false unless @reload_generation.to_i == config[:generation]
+
+      @num_documents = num_documents
+      @vocabulary = vocabulary
+      @idf = idf
+      @fitted = true
+      @dirty = true
+      check_tfidf_fit(num_documents, document_frequencies, config[:min_bound], config[:max_bound]) if Trustmark.enabled?
+      true
     end
 
     # @rbs (untyped, ?freeze: bool?) -> void

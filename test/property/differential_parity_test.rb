@@ -140,6 +140,7 @@ class DifferentialParityTest < Minitest::Test
   private
 
   def packed_arena_available?
+    gem 'packed_arena', Classifier::Bayes::PackedInference::PACKED_ARENA_VERSION
     require 'packed_arena'
     true
   rescue LoadError

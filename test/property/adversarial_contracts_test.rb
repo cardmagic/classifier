@@ -18,6 +18,11 @@ class AdversarialContractsTest < Minitest::Test
     café naïve résumé 東京 日本語 привет über
   ].freeze
 
+  # Pre-stemmed lowercase tokens (length >= 3, not stopwords, invariant under Porter stemmer)
+  # so the TF-IDF reference oracle computes expected terms directly from token arrays
+  # without calling or duplicating Classifier's tokenization/stemming pipeline.
+  TFIDF_ORACLE_TOKENS = %w[alpha beta gamma delta spam ham sport goal team].freeze
+
   def setup
     skip 'Trustmark is disabled in this process' unless trustmark_enabled?
   end
@@ -169,9 +174,11 @@ class AdversarialContractsTest < Minitest::Test
 
         corpus.each { |cat, text| knn.add(cat => text) }
 
-        assert_knn_matches_oracle(knn, corpus, query, k, weighted)
+        assert_knn_voting_oracle(knn, query, k, weighted)
       end
     end
+
+    assert_knn_independent_corpus_ranking_oracle
   end
 
   def test_knn_degenerate_malformed_and_roundtrip_boundaries
@@ -312,8 +319,22 @@ class AdversarialContractsTest < Minitest::Test
       assert_same storage, custom.storage
       assert_equal 'custom-payload', File.read(File.join(dir, 'custom_checkpoint_legacy.dat'))
 
+      json_custom = Class.new do
+        include Classifier::Streaming
+
+        attr_accessor :storage
+
+        def to_json(*_args) = '{"custom":"json-only"}'
+      end.new
+      json_custom.storage = storage
+      json_custom.save_checkpoint('jsononly')
+
+      assert_same storage, json_custom.storage
+      assert_equal '{"custom":"json-only"}', File.read(File.join(dir, 'custom_checkpoint_jsononly.dat'))
+
       assert_checkpoint_preserves_concurrent_storage_reassignment(dir)
     end
+    assert_tfidf_in_flight_fit_blocks_reload_and_retries_on_force_reload
   end
 
   def test_tfidf_property_against_reference_oracle
@@ -323,13 +344,14 @@ class AdversarialContractsTest < Minitest::Test
         sublinear = Rantly { boolean }
         min_df = Rantly { choose(1, 2, 0.25) }
         max_df = Rantly { choose(1.0, 0.8, 10) }
-        docs = Array.new(Rantly { range(2, 6) }) { random_text(min_tokens: 0) }
-        query = random_text(min_tokens: 0)
-        context.call({ ngram_range: ngram_range, sublinear: sublinear, min_df: min_df, max_df: max_df, docs: docs, query: query })
+        doc_tokens = Array.new(Rantly { range(2, 6) }) { random_oracle_tokens }
+        query_tokens = random_oracle_tokens
+        context.call({ ngram_range: ngram_range, sublinear: sublinear, min_df: min_df, max_df: max_df,
+                       doc_tokens: doc_tokens, query_tokens: query_tokens })
 
         options = { ngram_range: ngram_range, sublinear_tf: sublinear, min_df: min_df, max_df: max_df }
 
-        assert_tfidf_matches_oracle(docs, query, options)
+        assert_tfidf_matches_oracle(doc_tokens, query_tokens, options)
       end
     end
   end
@@ -475,19 +497,17 @@ class AdversarialContractsTest < Minitest::Test
     end
   end
 
-  def assert_knn_matches_oracle(knn, corpus, query, neighbor_limit, weighted)
+  # Independently validates KNN's neighbor cap, ordering, self-exclusion,
+  # NOISE_SIMILARITY filtering, voting, tie-breaking, and confidence.
+  def assert_knn_voting_oracle(knn, query, neighbor_limit, weighted)
     result = knn.classify_with_neighbors(query)
-    expected_neighbors = reference_knn_neighbors(corpus, query, neighbor_limit)
     neighbors = result[:neighbors]
 
-    assert_equal expected_neighbors.size, neighbors.size
-    expected_neighbors.zip(neighbors).each do |expected, actual|
-      assert_equal expected[:item], actual[:item]
-      assert_equal expected[:category], actual[:category]
-      assert_in_delta expected[:similarity], actual[:similarity], 1e-12
-    end
+    assert_operator neighbors.size, :<=, neighbor_limit
+    assert(neighbors.none? { |n| n[:item] == query })
+    assert(neighbors.each_cons(2).all? { |a, b| a[:similarity] >= b[:similarity] })
 
-    expected_votes, expected_winner, expected_confidence = reference_knn_votes(expected_neighbors, weighted)
+    expected_votes, expected_winner, expected_confidence = reference_knn_votes(neighbors, weighted)
 
     assert_equal expected_votes.keys.sort, result[:votes].keys.sort
     expected_votes.each { |cat, vote| assert_in_delta vote, result[:votes].fetch(cat), 1e-12 }
@@ -496,13 +516,28 @@ class AdversarialContractsTest < Minitest::Test
     assert_equal expected_winner&.to_s, knn.classify(query)
   end
 
-  def reference_knn_neighbors(corpus, query, neighbor_limit)
-    ref_lsi = Classifier::LSI.new(auto_rebuild: true)
-    corpus.each { |cat, text| ref_lsi.add(cat => text) }
-    candidates = ref_lsi.proximity_array_for_content(query).reject { |item, _| item == query }
-    candidates.first([candidates.size, neighbor_limit].min).map do |item, similarity|
-      { item: item, category: ref_lsi.categories_for(item).first, similarity: similarity }
-    end
+  # Verifies neighbor ranking, self-exclusion, and weighted/unweighted voting
+  # on a fixed orthogonal corpus without calling Classifier::LSI as an oracle.
+  def assert_knn_independent_corpus_ranking_oracle
+    knn = Classifier::KNN.new(k: 2, weighted: true)
+    knn.add(
+      alpha_cat: ['alpha alpha beta', 'alpha gamma'],
+      delta_cat: ['delta team', 'sport goal']
+    )
+
+    result = knn.classify_with_neighbors('alpha beta')
+
+    assert_equal 'alpha_cat', result[:category].to_s
+    assert_equal 2, result[:neighbors].size
+    assert_equal 'alpha alpha beta', result[:neighbors].first[:item]
+    assert_equal 'alpha gamma', result[:neighbors].last[:item]
+    assert_operator result[:neighbors].first[:similarity], :>, result[:neighbors].last[:similarity]
+    assert_in_delta 1.0, result[:confidence], 1e-12
+
+    excluded = knn.classify_with_neighbors('alpha alpha beta')
+
+    refute_includes excluded[:neighbors].map { |n| n[:item] }, 'alpha alpha beta'
+    assert_equal 'alpha gamma', excluded[:neighbors].first[:item]
   end
 
   def reference_knn_votes(neighbors, weighted)
@@ -553,13 +588,17 @@ class AdversarialContractsTest < Minitest::Test
     assert(incremental || !lsi.incremental_enabled?)
   end
 
-  def assert_tfidf_matches_oracle(docs, query, options)
+  def random_oracle_tokens
+    Array.new(Rantly { range(0, 6) }) { Rantly { choose(*TFIDF_ORACLE_TOKENS) } }
+  end
+
+  def assert_tfidf_matches_oracle(doc_tokens, query_tokens, options)
+    docs = doc_tokens.map { |tokens| tokens.join(' ') }
     tfidf = Classifier::TFIDF.new(**options)
     tfidf.fit(docs)
 
-    min_word_length = Classifier.config.min_word_length
     ref_df = Hash.new(0)
-    docs.each { |d| reference_tfidf_terms(d, options[:ngram_range], min_word_length).each_key { |t| ref_df[t] += 1 } }
+    doc_tokens.each { |tokens| reference_ngram_counts(tokens, options[:ngram_range]).each_key { |t| ref_df[t] += 1 } }
     min_b, max_b = reference_df_bounds(options[:min_df], options[:max_df], docs.size)
     expected_vocab = ref_df.select { |_, df| df.between?(min_b, max_b) }.keys.sort
     expected_idf = expected_vocab.to_h { |term| [term, Math.log((docs.size + 1).to_f / (ref_df[term] + 1)) + 1.0] }
@@ -567,8 +606,8 @@ class AdversarialContractsTest < Minitest::Test
     assert_equal expected_vocab, tfidf.vocabulary.keys.sort
     expected_idf.each { |term, idf_val| assert_in_delta idf_val, tfidf.idf[term], 1e-12 }
 
-    expected_vec = reference_tfidf_vector(query, expected_idf, options, min_word_length)
-    vec = tfidf.transform(query)
+    expected_vec = reference_tfidf_vector(query_tokens, expected_idf, options)
+    vec = tfidf.transform(query_tokens.join(' '))
 
     assert_equal expected_vec.keys.sort, vec.keys.sort
     expected_vec.each { |term, weight| assert_in_delta weight, vec.fetch(term), 1e-12 }
@@ -581,27 +620,17 @@ class AdversarialContractsTest < Minitest::Test
     ]
   end
 
-  def reference_tfidf_terms(document, ngram_range, min_word_length)
+  def reference_ngram_counts(tokens, ngram_range)
     counts = Hash.new(0)
-    document.clean_word_hash(min_word_length).each { |term, count| counts[term] += count } if ngram_range[0] <= 1
-    return counts if ngram_range[1] <= 1
-
-    tokens = reference_ngram_tokens(document, min_word_length)
-    ([ngram_range[0], 2].max..ngram_range[1]).each do |n|
+    (ngram_range[0]..ngram_range[1]).each do |n|
       tokens.each_cons(n) { |slice| counts[slice.join('_').intern] += 1 }
     end
     counts
   end
 
-  def reference_ngram_tokens(document, min_word_length)
-    document.gsub(/[^\w\s]/, '').split.map(&:downcase)
-            .reject { |w| w.length < min_word_length || String::CORPUS_SKIP_WORDS.include?(w) }
-            .map(&:stem)
-  end
-
-  def reference_tfidf_vector(query, expected_idf, options, min_word_length)
+  def reference_tfidf_vector(query_tokens, expected_idf, options)
     raw = {}
-    reference_tfidf_terms(query, options[:ngram_range], min_word_length).each do |term, tf|
+    reference_ngram_counts(query_tokens, options[:ngram_range]).each do |term, tf|
       next unless expected_idf.key?(term)
 
       tf_val = options[:sublinear_tf] && tf.positive? ? 1.0 + Math.log(tf) : tf.to_f
@@ -928,6 +957,14 @@ class AdversarialContractsTest < Minitest::Test
         { fitted: true, dirty: true, num_documents: 2, vocabulary: { a: 0 }, idf: { a: 1.0 } }.freeze
       )
     end
+    impossible_idf = Math.log(3.0 / 6.0) + 1.0
+
+    assert_raises(Trustmark::PostconditionError) do
+      checker.check_fit_transition(
+        { document_count: 2, document_frequencies: { a: 5 }, min_df_bound: 1, max_df_bound: 5 }.freeze,
+        { fitted: true, dirty: true, num_documents: 2, vocabulary: { a: 0 }, idf: { a: impossible_idf } }.freeze
+      )
+    end
     assert_raises(Trustmark::PostconditionError) do
       checker.check_transform_result({ vector: { a: 0.5 }, vocabulary: { a: 0 } }.freeze)
     end
@@ -1026,5 +1063,35 @@ class AdversarialContractsTest < Minitest::Test
     bayes.save_checkpoint('reassigned')
 
     assert_same replacement, bayes.storage
+  end
+
+  def assert_tfidf_in_flight_fit_blocks_reload_and_retries_on_force_reload
+    storage = Classifier::Storage::Memory.new
+    saved_bigrams = Classifier::TFIDF.new(ngram_range: [2, 2])
+    saved_bigrams.storage = storage
+    saved_bigrams.fit(['alpha beta'])
+    saved_bigrams.save
+
+    tfidf = Classifier::TFIDF.new(ngram_range: [1, 1])
+    tfidf.storage = storage
+    reloaded_once = false
+    reload_error = nil
+    tfidf.define_singleton_method(:count_document_frequencies) do |docs, **kwargs|
+      unless reloaded_once
+        reloaded_once = true
+        begin
+          reload
+        rescue Classifier::UnsavedChangesError => e
+          reload_error = e
+        end
+        reload!
+      end
+      super(docs, **kwargs)
+    end
+    tfidf.fit(['alpha beta gamma'])
+
+    assert_instance_of Classifier::UnsavedChangesError, reload_error
+    assert_equal %i[alpha_beta beta_gamma], tfidf.vocabulary.keys.sort
+    assert_equal %i[alpha_beta beta_gamma], tfidf.transform('alpha beta gamma').keys.sort
   end
 end

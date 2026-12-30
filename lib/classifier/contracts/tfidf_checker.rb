@@ -87,7 +87,7 @@ module Classifier
 
       # @rbs (untyped, untyped, Integer) -> bool
       def valid_idf_weight?(doc_freq, weight, num_docs)
-        return false unless doc_freq.is_a?(Integer) && doc_freq.positive? && weight.is_a?(Float) && weight.finite?
+        return false unless doc_freq.is_a?(Integer) && doc_freq.between?(1, num_docs) && weight.is_a?(Float) && weight.finite?
 
         expected = Math.log((num_docs + 1).to_f / (doc_freq + 1)) + 1.0
         (weight - expected).abs <= 1e-12

@@ -55,6 +55,7 @@ module Classifier
 
       checkpoint_storage = checkpoint_storage_for(checkpoint_id)
       return __send__(:write_snapshot) { |json| checkpoint_storage.write(json) } if respond_to?(:write_snapshot, true)
+      return checkpoint_storage.write(to_json) if custom_to_json?
 
       save_checkpoint_via_storage_swap(checkpoint_id, checkpoint_storage)
     end
@@ -94,6 +95,18 @@ module Classifier
 
     private
 
+    # True when this classifier defines its own #to_json rather than inheriting
+    # JSON's generic Object#to_json fallback.
+    # @rbs () -> bool
+    def custom_to_json?
+      return false unless respond_to?(:to_json)
+
+      owner = method(:to_json).owner
+      owner != Object && owner != Kernel && !owner.name.to_s.start_with?('JSON::')
+    end
+
+    # Legacy fallback for custom classifiers that implement #storage= and #save
+    # without LockedSave or a custom #to_json.
     # @rbs (String, Storage::Base) -> void
     def save_checkpoint_via_storage_swap(checkpoint_id, checkpoint_storage)
       original_storage = storage
@@ -103,7 +116,7 @@ module Classifier
         self.storage = checkpoint_storage
         save
       ensure
-        self.storage = original_storage
+        self.storage = original_storage if storage.equal?(checkpoint_storage)
         check_checkpoint_restore(before, original_storage)
       end
     end
