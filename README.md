@@ -25,7 +25,7 @@ Need a spam filter, a document tagger, or support-ticket and intent routing in R
 
 ## Installation
 
-Requires Ruby 3.3 or newer. The current release is 3.3.0.
+Requires Ruby 3.3 or newer.
 
 ```bash
 gem install classifier
@@ -49,7 +49,7 @@ Save this as `spam_filter.rb` and run it with `ruby spam_filter.rb`:
 
 ```ruby
 # spam_filter.rb
-# Requires: Ruby 3.3 or newer and the classifier gem 3.3.0.
+# Requires: Ruby 3.3 or newer and the classifier gem.
 # Install the gem with: gem install classifier
 # Run with: ruby spam_filter.rb
 
