@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 3.4.2 - 2026-12-30
+
 - `LSI#search` now returns the document when the index has only one. Before, it
   raised `TypeError`. `LSI#proximity_norms_for_content` had the same defect, and
   now gives that document the score `1.0`.
