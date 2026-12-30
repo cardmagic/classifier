@@ -10,7 +10,7 @@ if ENV['COVERAGE']
 else
   $CFLAGS << ' -O2 -Wall'
   if ENV['CLASSIFIER_SANITIZE']
-    $CFLAGS << ' -g -fno-omit-frame-pointer -fsanitize=address,undefined --param asan-stack=0'
+    $CFLAGS << ' -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined --param asan-stack=0'
     $LDFLAGS << ' -fsanitize=address,undefined'
   end
 end

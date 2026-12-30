@@ -161,7 +161,7 @@ jobs:
       run: bundle exec rake clobber compile
     - name: Find the sanitizer library
       run: |
-        library="$(gcc -print-file-name=libasan.so)"
+        library="$($(ruby -rrbconfig -e 'print RbConfig::CONFIG["CC"]') -print-file-name=libasan.so)"
         if [ ! -e "$library" ]; then echo "gcc does not have libasan.so"; exit 1; fi
         echo "SANITIZER_LIBRARY=$library" >> "$GITHUB_ENV"
     - name: Check that the sanitizer builds are loaded
