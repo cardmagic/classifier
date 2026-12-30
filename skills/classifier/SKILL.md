@@ -68,7 +68,7 @@ result[:votes]      # => {"tech" => 2.0}
 result[:confidence] # => 1.0
 ```
 
-`classify_with_neighbors` also returns `:neighbors`, the `k` nearest training items, each with its `:item`, `:category`, and `:similarity`.
+`classify_with_neighbors` also returns `:neighbors`, the `k` nearest training items, each with its `:item`, `:category`, and `:similarity`. A neighbor with a similarity of `Classifier::KNN::NOISE_SIMILARITY` (1e-9) or less does not vote when another neighbor is similar, so this example has 2 votes, not 3.
 
 ### TF-IDF: term weights for keyword extraction
 

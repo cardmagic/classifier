@@ -1,8 +1,14 @@
 require 'minitest/autorun'
+require 'json'
+require 'open3'
+require 'rbconfig'
 require 'tmpdir'
 require_relative '../../benchmarks/lib/g4/peak_memory'
 
 class PeakMemoryTest < Minitest::Test
+  LIBRARY = File.expand_path('../../benchmarks/lib/g4', __dir__)
+  MEASURE_ALLOCATION = "puts JSON.generate(G4::PeakMemory.new.measure { 'x' * 50_000_000 })".freeze
+
   def test_resets_the_peak_and_reports_the_peak_while_the_block_runs
     Dir.mktmpdir do |dir|
       write_status(dir, peak_kilobytes: 9000, current_kilobytes: 1000)
@@ -41,10 +47,15 @@ class PeakMemoryTest < Minitest::Test
     end
   end
 
+  # Runs in a new process. In this one, the string could use memory that other
+  # tests released, and then the peak would not grow.
   def test_measures_an_allocation_on_linux
     skip 'Peak RSS needs Linux /proc' unless File.readable?('/proc/self/status')
 
-    result = G4::PeakMemory.new.measure { 'x' * 50_000_000 }
+    output, errors, status = Open3.capture3(RbConfig.ruby, '-I', LIBRARY, '-rjson', '-rpeak_memory', '-e', MEASURE_ALLOCATION)
+
+    assert_predicate status, :success?, errors
+    result = JSON.parse(output, symbolize_names: true)
 
     # Hosts that forbid writing clear_refs fall back to the process peak,
     # which still covers the allocation.

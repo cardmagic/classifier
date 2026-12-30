@@ -8,8 +8,8 @@ require_relative '../fixtures/default_tokenizer/generate'
 # libraries and compilers round the last digits differently, so on other
 # platforms and with the C extension the scores must agree to 12 decimal places. That noise also picks the order of
 # LSI results with equal scores, so an item may be replaced by one with the same score.
-# Votes and neighbors below that limit are ignored, and so are the KNN results
-# that such neighbors decide.
+# Votes and neighbors below that limit are ignored, and so are the LSI and KNN
+# results that only they decide.
 class DefaultFixturesTest < Minitest::Test
   F = DefaultTokenizerFixtures
   REFERENCE_PLATFORM = RUBY_PLATFORM.match?(/\Ax86_64-linux(-gnu)?\z/)
@@ -69,9 +69,11 @@ class DefaultFixturesTest < Minitest::Test
 
   def without_noise(scores, ties)
     lsi = scores['lsi'].zip(ties).map do |result, tied|
-      result.merge('vote' => result['vote'].select { |_, weight| weight.abs > TOLERANCE },
-                   'search' => result['search'].map { |item| tied[:norms].fetch(item) },
-                   'find_related' => result['find_related'].map { |item| tied[:array].fetch(item) })
+      votes = result['vote'].select { |_, weight| weight.abs > TOLERANCE }
+      decided = votes.empty? ? result.except('classify', 'confidence') : result
+      decided.merge('vote' => votes,
+                    'search' => result['search'].map { |item| tied[:norms].fetch(item) },
+                    'find_related' => result['find_related'].map { |item| tied[:array].fetch(item) })
     end
     knn = scores['knn'].zip(ties).map do |result, tied|
       similar, noise = result['neighbors'].partition { |_, _, score| score.abs > TOLERANCE }
