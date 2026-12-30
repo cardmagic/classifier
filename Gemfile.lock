@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    classifier (3.3.0)
+    classifier (3.4.2)
       matrix
       mutex_m (~> 0.2)
       rake
@@ -122,8 +122,10 @@ GEM
     strscan (3.2.0)
     terminal-table (4.1.0)
       unicode-display_width (>= 1.1.1, < 4)
-    trustmark (0.1.0)
+    trustmark (0.2.0)
       prism (>= 1.8, < 3)
+      trustmark-runtime (= 0.2.0)
+    trustmark-runtime (0.2.0)
     tsort (0.2.0)
     unicode-display_width (3.3.0)
       unicode-emoji (~> 4.3)
@@ -161,7 +163,7 @@ DEPENDENCIES
   rubocop-minitest
   simplecov
   steep
-  trustmark (~> 0.1.0)
+  trustmark (~> 0.2.0)
   webmock
 
 BUNDLED WITH

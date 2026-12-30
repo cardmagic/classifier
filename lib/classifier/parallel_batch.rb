@@ -1,5 +1,7 @@
 # rbs_inline: enabled
 
+require_relative 'parallel_batch/partition_math'
+
 module Classifier
   # Runs Bayes#classify_batch and LogisticRegression#classify_batch.
   #
@@ -42,6 +44,8 @@ module Classifier
 
     THREAD_KEY = :classifier_classify_batch_mode #: Symbol
     private_constant :THREAD_KEY
+
+    extend PartitionMath
 
     class << self
       # The mode the last classify_batch call on the current thread used:
@@ -87,7 +91,7 @@ module Classifier
       # @rbs () -> Integer
       def default_workers
         require 'etc'
-        Etc.nprocessors.clamp(1, MAX_DEFAULT_WORKERS)
+        clamped_default_workers(positive_worker_count(Etc.nprocessors))
       end
 
       # Classifies +texts+ for +model+. The model passes its scoring class
@@ -104,10 +108,17 @@ module Classifier
 
         texts = texts.to_a
         labels = parallel_labels(texts, workers, scorer, tokenizer, snapshot) if parallel
-        return labels if labels
-
-        Thread.current[THREAD_KEY] = :serial
-        texts.map(&serial)
+        unless labels
+          Thread.current[THREAD_KEY] = :serial
+          labels = texts.map(&serial)
+        end
+        if Trustmark.enabled?
+          Contracts::RuntimeChecker.new.check_parallel_batch(
+            { input_size: texts.size, mode: Thread.current[THREAD_KEY] }.freeze,
+            labels
+          )
+        end
+        labels
       end
 
       private
@@ -120,7 +131,7 @@ module Classifier
         state = shareable_snapshot(snapshot, tokenizer)
         return nil unless state
 
-        workers = (workers || default_workers).clamp(1, texts.size)
+        workers = bounded_worker_count(workers || default_workers, texts.size)
         mode = :full
         labels = Workers.run(texts, workers, scorer, state, tokenizer) if full_parallel?(tokenizer, texts)
         unless labels
@@ -197,15 +208,22 @@ module Classifier
 
     # Starts the worker Ractors and collects their labels.
     module Workers
+      extend PartitionMath
+
       class << self
         # Splits +items+ into contiguous slices, one per worker, and returns the
         # labels in input order, or nil if any worker failed.
         # @rbs (Array[untyped], Integer, untyped, Hash[Symbol, untyped], untyped) -> Array[String]?
         def run(items, workers, scorer, state, tokenizer)
           ractors = [] #: Array[untyped]
+          slice_size = (items.size / workers.to_f).ceil
+          offset = 0
           begin
-            items.each_slice((items.size / workers.to_f).ceil) do |slice|
+            while offset < items.size
+              end_index = slice_end_index(offset, slice_size, items.size)
+              slice = items[offset...end_index] or break
               ractors << start_worker(slice, scorer, state, tokenizer)
+              offset = end_index
             end
           rescue StandardError
             # Wait for the workers that did start, so none is left running.

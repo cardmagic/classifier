@@ -25,6 +25,55 @@ class LSITest < Minitest::Test
     assert_equal({ 'Cat' => 0.0 }, lsi_with_tied_scores.vote('unknown'))
   end
 
+  def test_search_and_classify_keep_a_fixed_order_for_ties
+    lsi = lsi_with_tied_scores
+
+    assert_equal lsi.items.reverse, lsi.search('unknown', 0)
+
+    lsi = Classifier::LSI.new(auto_rebuild: false, vote_neighbors: 20)
+    20.times { |i| lsi.add_item("word#{'z' * (i + 1)} text", "Category #{i}") }
+    lsi.build_index
+
+    assert_equal 20, lsi.vote('unknown', 0.99).size
+    assert_equal 'Category 19', lsi.classify('unknown', 0.99)
+  end
+
+  def test_classify_with_confidence_keeps_a_fixed_order_for_ties
+    categories = Array.new(20) { |i| "Category #{i}" }
+    leaders = categories.each_slice(3).map(&:first)
+    lsi = Classifier::LSI.new(auto_rebuild: false, vote_neighbors: 2)
+    lsi.add_item('dogs bark', *categories)
+    lsi.add_item('dogs bark loudly', *leaders)
+    lsi.add_item('cats purr', 'Other')
+    lsi.build_index
+    votes = lsi.vote('dogs', 0.99)
+
+    assert_equal leaders, votes.select { |_, weight| weight == votes.values.max }.keys
+    assert_equal leaders.last, lsi.classify_with_confidence('dogs', 0.99).first
+  end
+
+  def test_highest_ranked_stems_keep_a_fixed_order_for_ties
+    words = Array.new(20) { |i| "word#{'z' * (i + 1)}" }
+    repeated = words.each_slice(3).map(&:first)
+    text = (words + repeated).join(' ')
+    lsi = Classifier::LSI.new(auto_rebuild: false)
+    lsi.add_item(text, 'Words')
+    lsi.add_item('cats purr', 'Other')
+    lsi.build_index
+
+    assert_equal (repeated + (words - repeated)).map(&:to_sym), lsi.highest_ranked_stems(text, 20)
+  end
+
+  def test_highest_relative_content_keeps_a_fixed_order_for_ties
+    lsi = lsi_with_tied_scores
+    densities = lsi.items.to_h { |item| [item, lsi.proximity_array_for_content(item).sum(&:last)] }
+    positions = lsi.items.each_with_index.to_h
+
+    assert_operator densities.values.tally.values.max, :>, 1
+    assert_equal lsi.items.sort_by { |item| [-densities[item], -positions[item]] },
+                 lsi.highest_relative_content(lsi.items.size)
+  end
+
   # Hash-style add API tests (Issue #100)
 
   def test_add_with_hash_syntax
@@ -420,6 +469,25 @@ class LSITest < Minitest::Test
     lsi = Classifier::LSI.new
 
     refute_predicate lsi, :needs_rebuild?, 'Empty index should not need rebuild'
+  end
+
+  def test_search_in_an_index_with_one_document_returns_it
+    default = Classifier::LSI.new
+    default.add(Dog: @str1)
+    replaced = Classifier::LSI.new(incremental: true, auto_rebuild: false)
+    replaced.add(Dog: @str1)
+    replaced.build_index(force: true)
+    replaced.add(Cat: @str1)
+
+    [default, replaced].each do |lsi|
+      assert_equal [@str1], lsi.search('dogs')
+      assert_equal [[@str1, 1.0]], lsi.proximity_norms_for_content('dogs')
+      assert_equal lsi.proximity_array_for_content('dogs'), lsi.proximity_norms_for_content('dogs')
+    end
+  end
+
+  def test_search_in_an_empty_index_returns_nothing
+    assert_empty Classifier::LSI.new.search('dogs')
   end
 
   def test_single_item_needs_rebuild

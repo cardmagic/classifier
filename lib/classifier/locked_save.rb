@@ -1,5 +1,8 @@
 # rbs_inline: enabled
 
+require 'json'
+require_relative 'contracts'
+
 module Classifier
   # Saving for the classifiers that guard their state with Mutex_m.
   #
@@ -10,7 +13,7 @@ module Classifier
   # refuses. Training that lands during the write, or a write that raises,
   # leaves the classifier dirty afterwards.
   #
-  # @rbs module-self Mutex_m
+  # @rbs module-self Object, Mutex_m
   module LockedSave
     # @rbs @dirty: bool
     # @rbs @saving: bool?
@@ -22,11 +25,23 @@ module Classifier
 
     private
 
+    # A copy made during a save is not part of that save. It stays unsaved,
+    # because the write can still fail.
+    # @rbs (untyped) -> void
+    def initialize_copy(_other)
+      super
+      @dirty = true if saving?
+      @saving = false
+      @save_lock = nil
+    end
+
     # Yields the JSON to write and returns what the block returns.
     # @rbs [T] () { (String) -> T } -> T
     def write_snapshot
       save_lock.synchronize do
+        before = nil #: Hash[Symbol, untyped]?
         json = synchronize do
+          before = { dirty: @dirty, saving: saving? }.freeze if Trustmark.enabled?
           snapshot = as_json_unlocked.to_json
           @dirty = false
           @saving = true
@@ -43,9 +58,20 @@ module Classifier
           synchronize do
             @dirty = true unless completed
             @saving = false
+            if before
+              after = { dirty: @dirty, saving: saving?, completed: completed }.freeze
+              Contracts::RuntimeChecker.new.check_locked_save(before, after)
+            end
           end
         end
       end
+    end
+
+    # Takes the lock for cleanup. Thread#kill waits until the block is done, so
+    # a thread that is killed while it waits for the lock still cleans up.
+    # @rbs [T] () { () -> T } -> T
+    def synchronize_until_done(&)
+      Thread.handle_interrupt(Object => :never) { synchronize(&) }
     end
 
     # True while a save is writing a snapshot that storage has not taken yet.

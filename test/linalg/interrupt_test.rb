@@ -136,6 +136,8 @@ class LinalgInterruptTest < Minitest::Test
 
       assert_interrupted_within(elapsed, full_seconds)
     end
+    skip 'AddressSanitizer keeps freed memory' if ENV['CLASSIFIER_SANITIZE']
+
     growth = resident_kilobytes - before
 
     assert_operator growth, :<, MEMORY_GROWTH_LIMIT_KILOBYTES,

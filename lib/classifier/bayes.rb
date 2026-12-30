@@ -102,11 +102,13 @@ module Classifier
         raise NotFittedError, UNTRAINED_MESSAGE if untrained?
 
         packed = packed_scorer
-        if packed
-          packed_scores(packed, words)
-        else
-          ruby_scores(words)
-        end
+        scores = if packed
+                   packed_scores(packed, words)
+                 else
+                   ruby_scores(words)
+                 end
+        check_bayes_scores(scores) if Trustmark.enabled?
+        scores
       end
     end
 
@@ -244,6 +246,7 @@ module Classifier
 
       instance = allocate
       instance.send(:mu_initialize)
+      instance.storage = nil
       instance.send(:restore_state, data)
       instance
     end
@@ -277,8 +280,7 @@ module Classifier
       data = storage.read
       raise StorageError, 'No saved state found' unless data
 
-      restore_from_json(data)
-      @dirty = false
+      restore_from_json(data, reject_dirty: true)
       self
     end
 
@@ -292,7 +294,6 @@ module Classifier
       raise StorageError, 'No saved state found' unless data
 
       restore_from_json(data)
-      @dirty = false
       self
     end
 
@@ -372,15 +373,20 @@ module Classifier
     def add_category(category)
       synchronize do
         name = category.prepare_category_name
+        before = Trustmark.enabled? ? bayes_category_before_snapshot(:add, name) : nil
         # This legacy API returns the actual mutable count hash. External
         # mutations cannot invalidate a precomputed scorer, so use Ruby for
         # this model until its state is replaced.
         @packed_cache.disable
-        return @categories[name] if @categories.key?(name)
-
-        invalidate_caches
-        @dirty = true
-        @categories[name] = {}
+        result = if @categories.key?(name)
+                   @categories[name]
+                 else
+                   invalidate_caches
+                   @dirty = true
+                   @categories[name] = {}
+                 end
+        check_bayes_category_transition(before, nil) if before
+        result
       end
     end
 
@@ -423,13 +429,16 @@ module Classifier
       synchronize do
         raise StandardError, "No such category: #{category}" unless @categories.key?(category)
 
+        before = Trustmark.enabled? ? bayes_category_before_snapshot(:remove, category) : nil
         invalidate_caches
         @dirty = true
         @total_words -= @category_word_count[category].to_i
 
         @categories.delete(category)
         @category_counts.delete(category)
-        @category_word_count.delete(category)
+        deleted_word_count = @category_word_count.delete(category)
+        check_bayes_category_transition(before, deleted_word_count) if before
+        deleted_word_count
       end
     end
 
@@ -543,6 +552,8 @@ module Classifier
         # Checked again under the lock: #remove_category can run between batches.
         raise ArgumentError, "No such category: #{category}" unless @categories.key?(category)
 
+        before = Trustmark.enabled? ? bayes_train_before_snapshot(category, batch.size) : nil
+        words_added = 0
         batch.each_with_index do |text, index|
           word_hash = tokenize(text)
           updated_count = increment_document_count(@category_counts[category])
@@ -551,13 +562,10 @@ module Classifier
             @dirty = true
           end
           @category_counts[category] = updated_count
-          word_hash.each do |word, count|
-            @categories[category][word] ||= 0
-            @categories[category][word] += count
-            @total_words += count
-            @category_word_count[category] += count
-          end
+          words_added += accumulate_word_hash(category, word_hash)
         end
+        check_bayes_train_transition(before, category, words_added) if before
+        batch
       end
     end
 
@@ -569,16 +577,14 @@ module Classifier
       synchronize do
         raise ArgumentError, "No such category: #{category}" unless @categories.key?(category)
 
+        before = Trustmark.enabled? ? bayes_train_before_snapshot(category, 1) : nil
         updated_count = increment_document_count(@category_counts[category])
         invalidate_caches
         @dirty = true
         @category_counts[category] = updated_count
-        word_hash.each do |word, count|
-          @categories[category][word] ||= 0
-          @categories[category][word] += count
-          @total_words += count
-          @category_word_count[category] += count
-        end
+        words_added = accumulate_word_hash(category, word_hash)
+        check_bayes_train_transition(before, category, words_added) if before
+        word_hash
       end
     end
 
@@ -590,6 +596,7 @@ module Classifier
       synchronize do
         raise ArgumentError, "No such category: #{category}" unless @categories.key?(category)
 
+        before = Trustmark.enabled? ? bayes_untrain_before_snapshot(category, word_hash) : nil
         prior_count = @category_counts[category]
         updated_count = decrement_document_count(prior_count)
         category_words = @categories.fetch(category)
@@ -597,8 +604,23 @@ module Classifier
         invalidate_caches
         @dirty = true
         @category_counts[category] = updated_count if updated_count != prior_count
-        apply_word_removals(category, category_words, word_hash)
+        removal_result = apply_word_removals(category, category_words, word_hash)
+        check_bayes_untrain_transition(before, category, word_hash) if before
+        removal_result
       end
+    end
+
+    # @rbs (Symbol, Hash[Symbol, Integer]) -> Integer
+    def accumulate_word_hash(category, word_hash)
+      added = 0
+      word_hash.each do |word, count|
+        @categories[category][word] ||= 0
+        @categories[category][word] += count
+        @total_words += count
+        @category_word_count[category] += count
+        added += count
+      end
+      added
     end
 
     # Apply either the normal requested removals or the development preflight plan.
@@ -615,9 +637,145 @@ module Classifier
         else
           category_words.delete(word)
         end
-        @category_word_count[category] -= removed if @category_word_count[category] >= removed
+        @category_word_count[category] = decrement_word_total(@category_word_count[category], removed)
         @total_words -= removed
       end
+    end
+
+    # Snapshot of the whole-model count fields for runtime checks.
+    # @rbs () -> Hash[Symbol, untyped]
+    def counts_contract_state
+      {
+        categories: @categories,
+        category_counts: @category_counts,
+        category_word_count: @category_word_count,
+        total_words: @total_words
+      }
+    end
+
+    # Snapshot of Bayes log-probability scores and the category counts that the
+    # score contract needs to recognize zero-document categories.
+    # @rbs (Hash[String, Float]) -> Hash[Symbol, untyped]
+    def score_contract_state(scores)
+      {
+        scores: scores,
+        categories: @categories,
+        category_counts: @category_counts
+      }
+    end
+
+    # Whether the current counts satisfy the whole-model count contract before
+    # a transition starts. Legacy inconsistent models skip the new check.
+    # @rbs () -> bool
+    def counts_contract_valid?
+      Contracts::Checker.new.bayes_counts_valid?(counts_contract_state)
+    end
+
+    # @rbs (Symbol, Integer) -> Hash[Symbol, untyped]?
+    def bayes_train_before_snapshot(category, docs_added)
+      return nil unless counts_contract_valid?
+
+      {
+        category: category,
+        docs_added: docs_added,
+        category_docs: @category_counts[category],
+        category_words: @category_word_count[category],
+        total_words: @total_words,
+        dirty: @dirty
+      }
+    end
+
+    # @rbs (Hash[Symbol, untyped], Symbol, Integer) -> void
+    def check_bayes_train_transition(before, category, words_added)
+      before_frozen = before.merge(words_added: words_added).freeze
+      after = {
+        category: category,
+        category_docs: @category_counts[category],
+        category_words: @category_word_count[category],
+        total_words: @total_words,
+        dirty: @dirty,
+        caches_invalidated: caches_invalidated?,
+        counts_state: counts_contract_state
+      }.freeze
+      Contracts::BayesTransitionChecker.new.check_train_transition(before_frozen, after)
+      nil
+    end
+
+    # @rbs (Symbol, Hash[Symbol, Integer]) -> Hash[Symbol, untyped]?
+    def bayes_untrain_before_snapshot(category, word_hash)
+      return nil unless counts_contract_valid?
+
+      {
+        category: category,
+        category_docs: @category_counts[category],
+        category_words: @category_word_count[category],
+        total_words: @total_words,
+        requested_words: word_hash.values.sum
+      }.freeze
+    end
+
+    # @rbs (Hash[Symbol, untyped], Symbol, Hash[Symbol, Integer]) -> void
+    def check_bayes_untrain_transition(before, category, word_hash)
+      words = @categories[category]
+      pruned = word_hash.keys.all? { |word| !words.key?(word) || words[word].positive? }
+      after = {
+        category: category,
+        category_docs: @category_counts[category],
+        category_words: @category_word_count[category],
+        total_words: @total_words,
+        dirty: @dirty,
+        caches_invalidated: caches_invalidated?,
+        zero_words_pruned: pruned,
+        counts_state: counts_contract_state
+      }.freeze
+      Contracts::BayesTransitionChecker.new.check_untrain_transition(before, after)
+      nil
+    end
+
+    # @rbs (Symbol, Symbol) -> Hash[Symbol, untyped]?
+    def bayes_category_before_snapshot(action, category)
+      return nil unless counts_contract_valid?
+
+      {
+        action: action,
+        category: category,
+        existed: @categories.key?(category),
+        categories: @categories.keys.dup.freeze,
+        total_words: @total_words,
+        removed_category_words: @category_word_count[category].to_i,
+        dirty: @dirty
+      }.freeze
+    end
+
+    # @rbs (Hash[Symbol, untyped], Integer?) -> void
+    def check_bayes_category_transition(before, deleted_word_count)
+      after = {
+        categories: @categories.keys.dup.freeze,
+        total_words: @total_words,
+        deleted_word_count: deleted_word_count,
+        dirty: @dirty,
+        caches_invalidated: caches_invalidated?,
+        packed_disabled: @packed_cache.disabled?,
+        counts_state: counts_contract_state
+      }.freeze
+      Contracts::BayesTransitionChecker.new.check_category_transition(before, after)
+      nil
+    end
+
+    # @rbs () -> bool
+    def caches_invalidated?
+      @cached_training_count.nil? && @cached_vocab_size.nil? && @packed_cache.scorer.nil? && !@packed_cache.seen?
+    end
+
+    # Run the Bayes score check after scoring, skipping it for legacy models
+    # whose counts are already inconsistent so old behavior is preserved.
+    # @rbs (Hash[String, Float]) -> void
+    def check_bayes_scores(scores)
+      checker = Contracts::Checker.new
+      return unless checker.bayes_counts_valid?(counts_contract_state)
+
+      checker.check_bayes_scores(score_contract_state(scores))
+      nil
     end
 
     # Tokenization returns a fresh local hash. Check all excess-removal contracts
@@ -636,7 +794,7 @@ module Classifier
       end
     end
 
-    # Trustmark 0.1 models integer comparisons, not predicate-method calls.
+    # Trustmark's Z3 subset models integer comparisons, not predicate-method calls.
     # rubocop:disable Style/NumericPredicate
     # A pure count transition shared by single and batch training under the lock.
     contract do
@@ -671,7 +829,7 @@ module Classifier
       end
     end
 
-    # Trustmark 0.1 does not translate between? or Array#min.
+    # Trustmark's Z3 subset does not translate between?, positive?, or Array#min/max.
     # rubocop:disable Style/ComparableBetween, Style/MinMaxComparison
     # The amount removed from the word, category and global totals must be
     # capped at the stored occurrence count. Negative legacy integers retain
@@ -696,16 +854,61 @@ module Classifier
       end
     end
 
+    # Reduces a category word total by removed when enough count is stored;
+    # preserves valid nonnegative totals without dipping below zero.
+    contract do
+      inputs current: Integer, removed: Integer
+      returns Integer
+      ensures do |current, removed, result|
+        (current >= removed && result == current - removed) || (current < removed && result == current)
+      end
+      ensures do |current, removed, result|
+        current < 0 || removed < 0 || (result >= 0 && result <= current)
+      end
+      pure
+    end
+    # @rbs (Integer, Integer) -> Integer
+    def decrement_word_total(current, removed)
+      if current >= removed
+        current - removed
+      else
+        current
+      end
+    end
+
+    # Guarantees a strictly positive vocabulary size for Laplace smoothing
+    # denominators so smoothing never divides by zero on an empty model.
+    contract do
+      inputs unique_words: Integer
+      returns Integer
+      ensures { |_unique_words, result| result >= 1 }
+      ensures { |unique_words, result| result >= unique_words }
+      ensures do |unique_words, result|
+        (unique_words >= 1 && result == unique_words) || (unique_words < 1 && result == 1)
+      end
+      pure
+    end
+    # @rbs (Integer) -> Integer
+    def effective_vocab_size(unique_words)
+      if unique_words > 0
+        unique_words
+      else
+        1
+      end
+    end
+
     # rubocop:enable Style/ComparableBetween, Style/MinMaxComparison
     # rubocop:enable Style/NumericPredicate
 
     # Restores classifier state from a JSON string (used by reload)
-    # @rbs (String) -> void
-    def restore_from_json(json)
+    # @rbs (String, ?reject_dirty: bool) -> void
+    def restore_from_json(json, reject_dirty: false)
       data = JSON.parse(json)
       raise ArgumentError, "Invalid classifier type: #{data['type']}" unless data['type'] == 'bayes'
 
       synchronize do
+        raise UnsavedChangesError, 'Unsaved changes would be lost. Call save first or use reload!' if reject_dirty && dirty?
+
         restore_state(data)
       end
     end
@@ -743,6 +946,11 @@ module Classifier
         seen = @seen
         @seen = true
         seen
+      end
+
+      # @rbs () -> bool
+      def seen?
+        @seen
       end
 
       # @rbs () -> void
@@ -841,14 +1049,16 @@ module Classifier
 
     # @rbs (?copy: bool) -> Hash[Symbol, untyped]
     def scoring_snapshot(copy: true)
-      {
+      snapshot = {
         categories: copy ? @categories.transform_values(&:dup) : @categories,
         category_word_count: @category_word_count.dup,
         category_counts: @category_counts.dup,
         vocab_size: cached_vocab_size,
         training_count: cached_training_count,
         min_word_length: @min_word_length
-      }
+      } #: Hash[Symbol, untyped]
+      snapshot[:counts_valid] = counts_contract_valid? if Trustmark.enabled?
+      snapshot
     end
 
     # Restores classifier state from a hash (used by from_json)
@@ -863,7 +1073,6 @@ module Classifier
       @cached_training_count = nil
       @cached_vocab_size = nil
       @dirty = false
-      @storage = nil
       @min_word_length = data['min_word_length'] || Classifier.config.min_word_length
 
       data['categories'].each do |cat_name, words|
@@ -899,7 +1108,7 @@ module Classifier
 
     # @rbs () -> Integer
     def cached_vocab_size
-      @cached_vocab_size ||= [@categories.values.flat_map(&:keys).uniq.size, 1].max
+      @cached_vocab_size ||= effective_vocab_size(@categories.values.flat_map(&:keys).uniq.size)
     end
   end
 end

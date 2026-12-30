@@ -9,6 +9,10 @@ else
   # Optimization flags for performance
   $CFLAGS << ' -O3 -ffast-math -Wall'
   $CFLAGS << ' -ffp-contract=on' if have_macro('__clang__')
+  if ENV['CLASSIFIER_SANITIZE']
+    $CFLAGS << ' -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined --param asan-stack=0'
+    $LDFLAGS << ' -fsanitize=address,undefined'
+  end
 end
 
 # Create the Makefile

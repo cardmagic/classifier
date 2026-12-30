@@ -210,6 +210,10 @@ lsi.enable_incremental_mode!(max_rank: 100)
 lsi.build_index(force: true)
 ```
 
+An `add` for a document that is already in the index also rebuilds in full,
+because the old text is part of the stored matrix. Incremental mode stays on.
+Use `add_batch` to replace many documents: it rebuilds once, at the end.
+
 `current_rank` reports the count of positive singular values.
 `disable_incremental_mode!` turns the mode off by hand.
 
@@ -255,8 +259,9 @@ lsi << "bird sparrow robin fly nest feather"
 
 ## Add in batches
 
-`add_batch` turns `auto_rebuild` off for the run, adds everything, then builds
-once. It reports progress like the streaming API:
+`add_batch` adds everything, then builds once if `auto_rebuild` is on. An
+incremental index also builds once with `auto_rebuild` off, if the batch replaced
+a document or caused [the fallback](#the-fallback). `add_batch` reports progress like the streaming API:
 
 ```ruby
 lsi.add_batch(

@@ -1,5 +1,6 @@
 # rbs_inline: enabled
 
+require_relative 'contracts'
 require_relative 'streaming/progress'
 require_relative 'streaming/line_reader'
 require_relative 'streaming/multi_io'
@@ -53,14 +54,11 @@ module Classifier
     def save_checkpoint(checkpoint_id)
       raise ArgumentError, 'No storage configured' unless respond_to?(:storage) && storage
 
-      original_storage = storage
+      checkpoint_storage = checkpoint_storage_for(checkpoint_id)
+      return __send__(:write_snapshot) { |json| checkpoint_storage.write(json) } if respond_to?(:write_snapshot, true)
+      return checkpoint_storage.write(to_json) if custom_to_json?
 
-      begin
-        self.storage = checkpoint_storage_for(checkpoint_id)
-        save
-      ensure
-        self.storage = original_storage
-      end
+      save_checkpoint_on_copy(checkpoint_id, checkpoint_storage)
     end
 
     # Lists available checkpoints.
@@ -97,6 +95,41 @@ module Classifier
     end
 
     private
+
+    # True when this classifier defines its own #to_json rather than inheriting
+    # JSON's generic Object#to_json fallback.
+    # @rbs () -> bool
+    def custom_to_json?
+      return false unless respond_to?(:to_json)
+
+      owner = method(:to_json).owner
+      owner != Object && owner != Kernel && !owner.name.to_s.start_with?('JSON::')
+    end
+
+    # Fallback for custom classifiers that implement #storage= and #save
+    # without LockedSave or a custom #to_json. Saves through a shallow copy so
+    # this instance's public storage is never mutated.
+    # @rbs (String, Storage::Base) -> void
+    def save_checkpoint_on_copy(checkpoint_id, checkpoint_storage)
+      original_storage = storage
+      before = Trustmark.enabled? ? { checkpoint_id: checkpoint_id, original_storage_id: original_storage.object_id }.freeze : nil
+
+      begin
+        copy = clone(freeze: false) #: untyped
+        copy.__send__(:storage=, checkpoint_storage)
+        copy.__send__(:save)
+      ensure
+        check_checkpoint_restore(before, original_storage)
+      end
+    end
+
+    # @rbs (Hash[Symbol, untyped]?, untyped) -> void
+    def check_checkpoint_restore(before, original_storage)
+      return unless before
+
+      after = { restored_storage_id: storage.object_id, storage_preserved: storage.equal?(original_storage) }.freeze
+      Contracts::RuntimeChecker.new.check_checkpoint_restore(before, after)
+    end
 
     # @rbs (String) -> String
     def checkpoint_path_for(checkpoint_id)

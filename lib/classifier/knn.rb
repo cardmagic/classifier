@@ -7,6 +7,7 @@
 require 'json'
 require 'mutex_m'
 require 'classifier/lsi'
+require_relative 'knn/neighbor_math'
 
 module Classifier
   # Instance-based classification: stores examples and classifies by similarity.
@@ -18,6 +19,7 @@ module Classifier
   #   knn.classify("Special discount!") # => "spam"
   #
   class KNN
+    include NeighborMath
     include Mutex_m
     include LockedSave
     include Streaming
@@ -29,14 +31,18 @@ module Classifier
     # @rbs @changes_in_flight: Integer?
     # @rbs @storage: Storage::Base?
 
-    attr_reader :k
+    # Neighbors up to this similarity have nothing in common with the text
+    # except rounding noise.
+    NOISE_SIMILARITY = 1e-9 #: Float
+
+    attr_reader :k, :weighted
 
     # The custom tokenizer of the underlying LSI index, or nil for the default.
     # @rbs () -> untyped
     def tokenizer
       @lsi.tokenizer
     end
-    attr_accessor :weighted, :storage
+    attr_accessor :storage
 
     # Creates a new kNN classifier.
     # +tokenizer:+ is passed to the LSI index that stores the examples
@@ -77,19 +83,11 @@ module Classifier
     # @rbs (String) -> Hash[Symbol, untyped]
     def classify_with_neighbors(text)
       synchronize do
-        return empty_result if @lsi.items.empty?
-
-        neighbors = find_neighbors(text)
-        return empty_result if neighbors.empty?
-
-        votes = tally_votes(neighbors)
-        winner = votes.max_by { |_, v| v }&.first
-        return empty_result unless winner
-
-        total_votes = votes.values.sum
-        confidence = total_votes.positive? ? votes[winner] / total_votes.to_f : 0.0
-
-        { category: winner, neighbors: neighbors, votes: votes, confidence: confidence }
+        neighbor_limit = @k
+        weighted = @weighted
+        result, available_count = compute_classification_unlocked(text, neighbor_limit, weighted)
+        check_knn_classification(text, result, available_count, neighbor_limit, weighted) if Trustmark.enabled?
+        result
       end
     end
 
@@ -119,7 +117,12 @@ module Classifier
     # @rbs (Integer) -> void
     def k=(value)
       validate_k!(value)
-      @k = value
+      synchronize { @k = value }
+    end
+
+    # @rbs (bool) -> bool
+    def weighted=(value)
+      synchronize { @weighted = value }
     end
 
     # Provides dynamic training methods for categories.
@@ -200,8 +203,7 @@ module Classifier
       data = storage.read
       raise StorageError, 'No saved state found' unless data
 
-      restore_from_json(data)
-      @dirty = false
+      restore_from_json(data, reject_dirty: true)
       self
     end
 
@@ -214,7 +216,6 @@ module Classifier
       raise StorageError, 'No saved state found' unless data
 
       restore_from_json(data)
-      @dirty = false
       self
     end
 
@@ -306,46 +307,107 @@ module Classifier
 
     private
 
+    # A copy made during a change does not take part in that change. It stays
+    # unsaved, because it shares the index that the change updates.
+    # @rbs (untyped) -> void
+    def initialize_copy(_other)
+      super
+      @dirty = true if @changes_in_flight.to_i.positive?
+      @changes_in_flight = 0
+    end
+
     # Runs a change to the inner LSI index. The model counts as unsaved for
     # the whole change, so #reload cannot swap the index out from under it,
     # and is marked dirty when it ends, so a save that ran in the middle
     # cannot mark the change as saved.
     # @rbs [T] () { () -> T } -> T
     def changing
-      synchronize { @changes_in_flight = @changes_in_flight.to_i + 1 }
-      yield
-    ensure
-      synchronize do
-        @changes_in_flight = @changes_in_flight.to_i - 1
-        @dirty = true
+      counted = false
+      begin
+        synchronize do
+          @changes_in_flight = @changes_in_flight.to_i + 1
+          counted = true
+        end
+        yield
+      ensure
+        synchronize_until_done { finish_change_unlocked } if counted
       end
     end
 
-    # @rbs (String) -> Array[Hash[Symbol, untyped]]
-    def find_neighbors(text)
-      proximity = @lsi.proximity_array_for_content(text)
-      neighbors = proximity.reject { |item, _| item == text }.first(@k)
+    # @rbs () -> void
+    def finish_change_unlocked
+      @dirty = true
+      @changes_in_flight = release_in_flight_count(@changes_in_flight.to_i)
+    end
 
-      neighbors.map do |item, similarity|
+    # @rbs (String, ?Integer) -> [Array[Hash[Symbol, untyped]], Integer]
+    def find_neighbors_with_count(text, neighbor_limit = @k)
+      proximity = @lsi.proximity_array_for_content(text)
+      candidates = proximity.reject { |item, _| item == text }
+      limit = neighbor_result_limit(candidates.size, neighbor_limit)
+      neighbors = candidates.first(limit)
+
+      mapped = neighbors.map do |item, similarity|
         {
           item: item,
           category: @lsi.categories_for(item).first,
           similarity: similarity
         }
       end
+      [mapped, candidates.size]
     end
 
-    # @rbs (Array[Hash[Symbol, untyped]]) -> Hash[String | Symbol, Float]
-    def tally_votes(neighbors)
-      votes = Hash.new(0.0)
+    # @rbs (String) -> Array[Hash[Symbol, untyped]]
+    def find_neighbors(text)
+      find_neighbors_with_count(text).first
+    end
 
-      neighbors.each do |neighbor|
+    # Only neighbors with a real similarity vote. When there are none, as for a
+    # text without known words, all neighbors vote.
+    # @rbs (Array[Hash[Symbol, untyped]], ?bool) -> Hash[String | Symbol, Float]
+    def tally_votes(neighbors, weighted = @weighted)
+      votes = Hash.new(0.0)
+      similar = neighbors.select { |neighbor| neighbor[:similarity] > NOISE_SIMILARITY }
+      voters = similar.empty? ? neighbors : similar
+
+      voters.each do |neighbor|
         category = neighbor[:category] or next
-        weight = @weighted ? neighbor[:similarity] : 1.0
+        weight = weighted ? neighbor[:similarity] : 1.0
         votes[category] += weight
       end
 
       votes
+    end
+
+    # @rbs (String, Integer, bool) -> [Hash[Symbol, untyped], Integer]
+    def compute_classification_unlocked(text, neighbor_limit, weighted)
+      return [empty_result, 0] if @lsi.items.empty?
+
+      neighbors, available_count = find_neighbors_with_count(text, neighbor_limit)
+      return [empty_result, available_count] if neighbors.empty?
+
+      votes = tally_votes(neighbors, weighted)
+      winner = votes.max_by { |_, v| v }&.first
+      return [empty_result, available_count] unless winner
+
+      total_votes = votes.values.sum
+      confidence = total_votes.positive? ? (votes[winner] / total_votes.to_f).clamp(0.0, 1.0) : 0.0
+
+      [{ category: winner, neighbors: neighbors, votes: votes, confidence: confidence }, available_count]
+    end
+
+    # @rbs (String, Hash[Symbol, untyped], Integer, Integer, bool) -> void
+    def check_knn_classification(query, result, available_count, neighbor_limit, weighted)
+      state = {
+        k: neighbor_limit,
+        item_count: available_count,
+        query: query,
+        noise_similarity: NOISE_SIMILARITY,
+        weighted: weighted,
+        result: result
+      }.freeze
+      Contracts::KNNChecker.new.check_classification(state)
+      nil
     end
 
     # @rbs () -> Hash[Symbol, untyped]
@@ -358,8 +420,8 @@ module Classifier
       raise ArgumentError, "k must be a positive integer, got #{val}" unless val.is_a?(Integer) && val.positive?
     end
 
-    # @rbs (String) -> void
-    def restore_from_json(json)
+    # @rbs (String, ?reject_dirty: bool) -> void
+    def restore_from_json(json, reject_dirty: false)
       data = JSON.parse(json)
       raise ArgumentError, "Invalid classifier type: #{data['type']}" unless data['type'] == 'knn'
 
@@ -368,6 +430,8 @@ module Classifier
       lsi = LSI.from_json(lsi_data)
 
       synchronize do
+        raise UnsavedChangesError, 'Unsaved changes would be lost. Call save first or use reload!' if reject_dirty && dirty?
+
         @k = data['k']
         @weighted = data['weighted']
         @lsi = lsi

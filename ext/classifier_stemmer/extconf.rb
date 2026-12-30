@@ -9,6 +9,10 @@ if ENV['COVERAGE']
   $LDFLAGS << ' --coverage'
 else
   $CFLAGS << ' -O2 -Wall'
+  if ENV['CLASSIFIER_SANITIZE']
+    $CFLAGS << ' -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined --param asan-stack=0'
+    $LDFLAGS << ' -fsanitize=address,undefined'
+  end
 end
 
 # porter.c keeps Martin Porter's layout, such as

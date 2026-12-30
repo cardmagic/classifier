@@ -54,13 +54,62 @@ jobs:
       run: bundle exec rake test
     - name: Exercise ordinary consumer mode without runtime checks
       if: matrix.ruby-version == '4.1'
-      run: bundle exec rake test:consumer_bayes
+      run: bundle exec rake test:consumer
     - name: Install Z3 for source verification
       if: matrix.ruby-version == '4.0' || matrix.ruby-version == '4.1'
       run: sudo apt-get update && sudo apt-get install -y z3
-    - name: Verify the actual Bayes count contracts and reject mutations
+    - name: Verify the exact Z3 proof inventory and reject mutations
       if: matrix.ruby-version == '4.0' || matrix.ruby-version == '4.1'
       run: bundle exec rake test:proofs
+
+  test-native:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby-version: ['3.3', '3.4', '4.0', '4.1']
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+    - name: Enable PackedArena source build on Ruby 4.1
+      if: matrix.ruby-version == '4.1'
+      run: |
+        cargo --version
+        echo 'RB_SYS_STABLE_API_COMPILED_FALLBACK=1' >> "$GITHUB_ENV"
+    - name: Set up Ruby
+      uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b  # v1.353.0
+      with:
+        ruby-version: ${{ matrix.ruby-version }}
+        bundler-cache: true
+    - name: Compile the C extensions
+      run: bundle exec rake compile
+    - name: Check that the C extensions are loaded
+      run: bundle exec ruby -Ilib -e 'require "classifier"; abort "C extensions not loaded" unless [Classifier::LSI.backend, Classifier::Stemmer.backend] == %i[native native]'
+    - name: Run tests with the C extensions
+      run: bundle exec rake test
+
+  test-macos:
+    runs-on: macos-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+    - name: Set up Ruby
+      uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b  # v1.353.0
+      with:
+        ruby-version: '3.4'
+        bundler-cache: true
+    - name: Compile the C extensions
+      run: bundle exec rake compile
+    - name: Check that the C extensions are loaded
+      run: bundle exec ruby -Ilib -e 'require "classifier"; abort "C extensions not loaded" unless [Classifier::LSI.backend, Classifier::Stemmer.backend] == %i[native native]'
+    - name: Run tests with the C extensions
+      run: bundle exec rake test
+    - name: Check that LSI uses pure Ruby
+      run: bundle exec ruby -Ilib -e 'require "classifier"; abort "LSI does not use pure Ruby" unless Classifier::LSI.backend == :ruby'
+      env:
+        NATIVE_VECTOR: 'true'
+    - name: Run tests with the pure Ruby LSI backend
+      run: bundle exec rake test
+      env:
+        NATIVE_VECTOR: 'true'
 
   # The test job runs without compiling, so it tests the pure-Ruby stemmers.
   # This one compiles the stemmer's C extension and runs the stemmer tests on it.
@@ -90,6 +139,42 @@ jobs:
       run: bundle exec ruby -Ilib -e 'require "classifier"; abort "C stemmer not loaded" unless Classifier::Stemmer.backend == :native'
     - name: Run the stemmer and tokenizer tests
       run: bundle exec ruby -Ilib -Itest -e 'ARGV.each { |f| require File.expand_path(f) }' test/stemmer/stemmer_test.rb test/tokenizer/tokenizer_test.rb test/tokenizer/default_fixtures_test.rb
+
+  # Builds the C extensions with AddressSanitizer and UndefinedBehaviorSanitizer
+  # and runs the tests on them. Ruby itself is not a sanitizer build, so the
+  # sanitizer library is loaded first and leak detection is off. Checks of stack
+  # memory are off too: a Ruby exception that leaves a C function confuses them.
+  sanitizers:
+    runs-on: ubuntu-latest
+    env:
+      CLASSIFIER_SANITIZE: '1'
+      ASAN_OPTIONS: detect_leaks=0:use_sigaltstack=0:detect_stack_use_after_return=0
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+    - name: Set up Ruby
+      uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b  # v1.353.0
+      with:
+        ruby-version: '3.4'
+        bundler-cache: true
+    - name: Compile the C extensions with the sanitizers
+      run: bundle exec rake clobber compile
+    - name: Find the sanitizer library
+      run: |
+        library="$($(ruby -rrbconfig -e 'print RbConfig::CONFIG["CC"]') -print-file-name=libasan.so)"
+        if [ ! -e "$library" ]; then echo "gcc does not have libasan.so"; exit 1; fi
+        echo "SANITIZER_LIBRARY=$library" >> "$GITHUB_ENV"
+    - name: Check that the sanitizer builds are loaded
+      run: |
+        for extension in classifier_ext stemmer_ext; do
+          file="$PWD/lib/classifier/$extension.so"
+          nm -D "$file" > "$RUNNER_TEMP/symbols.txt"
+          grep -q __asan_ "$RUNNER_TEMP/symbols.txt"
+          grep -q __ubsan_ "$RUNNER_TEMP/symbols.txt"
+          LD_PRELOAD="$SANITIZER_LIBRARY" bundle exec ruby -Ilib -e 'require "classifier"; abort "#{ARGV[0]} is not loaded" unless $LOADED_FEATURES.include?(ARGV[0])' "$file"
+        done
+    - name: Run tests with the sanitizers
+      run: LD_PRELOAD="$SANITIZER_LIBRARY" bundle exec rake test
 
   rails:
     runs-on: ubuntu-latest

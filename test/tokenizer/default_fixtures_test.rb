@@ -4,12 +4,12 @@ require_relative '../fixtures/default_tokenizer/generate'
 # Proves the default tokenization path is unchanged. The fixtures were made
 # from master cf422d7 (before Classifier::Tokenizer) and the published 2.7.2
 # gem; see test/fixtures/default_tokenizer/generate.rb. On x86-64 Linux, where
-# the fixtures were made, scores are compared with assert_equal. Math libraries
-# and compilers of other platforms round the last digits differently, so there
-# the scores must agree to 12 decimal places. That noise also picks the order of
+# the fixtures were made, pure Ruby scores are compared with assert_equal. Math
+# libraries and compilers round the last digits differently, so on other
+# platforms and with the C extension the scores must agree to 12 decimal places. That noise also picks the order of
 # LSI results with equal scores, so an item may be replaced by one with the same score.
-# Votes and neighbors below that limit are ignored, and so are the KNN results
-# that such neighbors decide.
+# Votes and neighbors below that limit are ignored, and so are the LSI and KNN
+# results that only they decide.
 class DefaultFixturesTest < Minitest::Test
   F = DefaultTokenizerFixtures
   REFERENCE_PLATFORM = RUBY_PLATFORM.match?(/\Ax86_64-linux(-gnu)?\z/)
@@ -39,7 +39,9 @@ class DefaultFixturesTest < Minitest::Test
   end
 
   def assert_same_scores(expected, actual)
-    return assert_equal(expected, actual) if REFERENCE_PLATFORM
+    expected = without_noise_votes(expected)
+    actual = without_noise_votes(actual)
+    return assert_equal(expected, actual) if REFERENCE_PLATFORM && F.backend == 'ruby'
 
     lsi = F.lsi
     ties = F::QUERIES.map do |query|
@@ -47,6 +49,16 @@ class DefaultFixturesTest < Minitest::Test
     end
 
     assert_close without_noise(expected, ties), without_noise(actual, ties)
+  end
+
+  # In cf422d7, KNN neighbors without a real similarity also voted. Where they
+  # voted next to a similar neighbor, only the neighbors are compared.
+  def without_noise_votes(scores)
+    knn = scores['knn'].map do |result|
+      similar, noise = result['neighbors'].partition { |_, _, score| score > Classifier::KNN::NOISE_SIMILARITY }
+      similar.any? && noise.any? ? result.slice('neighbors') : result
+    end
+    scores.merge('knn' => knn)
   end
 
   def tied_items(scores)
@@ -57,13 +69,15 @@ class DefaultFixturesTest < Minitest::Test
 
   def without_noise(scores, ties)
     lsi = scores['lsi'].zip(ties).map do |result, tied|
-      result.merge('vote' => result['vote'].select { |_, weight| weight.abs > TOLERANCE },
-                   'search' => result['search'].map { |item| tied[:norms].fetch(item) },
-                   'find_related' => result['find_related'].map { |item| tied[:array].fetch(item) })
+      votes = result['vote'].select { |_, weight| weight.abs > TOLERANCE }
+      decided = votes.empty? ? result.except('classify', 'confidence') : result
+      decided.merge('vote' => votes,
+                    'search' => result['search'].map { |item| tied[:norms].fetch(item) },
+                    'find_related' => result['find_related'].map { |item| tied[:array].fetch(item) })
     end
     knn = scores['knn'].zip(ties).map do |result, tied|
-      related, noise = result['neighbors'].partition { |_, _, score| score > TOLERANCE }
-      neighbors = related.map { |item, category, score| [tied[:array].fetch(item), category, score] }
+      similar, noise = result['neighbors'].partition { |_, _, score| score.abs > TOLERANCE }
+      neighbors = similar.map { |item, category, score| [tied[:array].fetch(item), category, score] }
       noise.empty? ? result.merge('neighbors' => neighbors) : { 'neighbors' => neighbors }
     end
     scores.merge('lsi' => lsi, 'knn' => knn)
@@ -78,7 +92,7 @@ class DefaultFixturesTest < Minitest::Test
 
       assert_in_delta expected, actual, TOLERANCE, path
     when Hash
-      assert_equal expected.keys, actual.keys, path
+      assert_equal expected.keys.sort, actual.keys.sort, path
       expected.each { |key, value| assert_close(value, actual[key], "#{path}.#{key}") }
     when Array
       assert_equal expected.size, actual.size, path
