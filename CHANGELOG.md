@@ -17,11 +17,10 @@
   an `LSI` batch no longer breaks the automatic rebuild of later batches. A
   thread that is killed in the same way in `KNN#add` no longer leaves the `KNN`
   `dirty?` when nothing changed, or after a `save`.
-
-||||||| b7721e8
 - `LSI` with the C extension can no longer raise `symmetric eigendecomposition did
   not converge` for an index with many equal or almost equal documents. This
   happened only with some compilers and compiler options.
+
 ## 3.4.1 - 2026-12-30
 
 - `add_batch`, `train_batch`, and `train_from_stream` on an incremental `LSI`
