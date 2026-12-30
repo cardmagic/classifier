@@ -36,13 +36,16 @@
     discards training that another thread adds while `reload` reads the storage.
   - `TFIDF#dirty?` is true while `fit` runs, so `reload` raises
     `UnsavedChangesError` during a `fit`.
-  - `TFIDF#fit`, `TFIDF#transform`, `LSI#add_item`, `KNN#k=`, `KNN#weighted=`,
-    and `LSI#enable_incremental_mode!` read or change the settings of the model
+  - `LogisticRegression#reload` and `#reload!` restore the model under its lock.
+    Before, they replaced the lock, so other threads could use a model that was
+    only partly restored.
+  - `TFIDF#fit`, `TFIDF#transform`, `KNN#k=`, `KNN#weighted=`, and
+    `LSI#enable_incremental_mode!` read or change the settings of the model
     under its lock.
 - `save_checkpoint` no longer changes `storage` while it writes. A custom
   classifier that includes `Classifier::Streaming` and has its own `to_json` now
   gets a checkpoint with that JSON, and `save_checkpoint` does not call its
-  `save` method. Other custom classifiers still use `save`.
+  `save` method. For other custom classifiers, it calls `save` on a copy.
 - `LSI.new(max_rank: ...)` and `LSI#enable_incremental_mode!(max_rank: ...)`
   now raise `ArgumentError` for non-positive or non-integral values (such as
   `0`, `-1`, or `1.5`), instead of failing later with a matrix dimension error
