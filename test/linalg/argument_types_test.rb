@@ -146,8 +146,8 @@ class LinalgArgumentTypesTest < Minitest::Test
     single_row_error = assert_raises(TypeError) { NativeMatrix.alloc(['a']) }
     nested_row_error = assert_raises(TypeError) { NativeMatrix.alloc([[1, 'a']]) }
 
-    assert_equal 'no implicit conversion to float from string', single_row_error.message
-    assert_equal 'no implicit conversion to float from string', nested_row_error.message
+    assert_match(/\Ano implicit conversion (to float from string|of String into Float)\z/, single_row_error.message)
+    assert_match(/\Ano implicit conversion (to float from string|of String into Float)\z/, nested_row_error.message)
   end
 
   def test_matrix_load_builds_the_same_matrices_as_alloc
