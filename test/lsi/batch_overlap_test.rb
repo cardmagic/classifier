@@ -147,6 +147,17 @@ class LSIBatchOverlapTest < Minitest::Test
     end
   end
 
+  def test_copy_does_not_take_over_the_build_that_a_batch_requested
+    lsi = incremental_index(auto_rebuild: false)
+    copy = nil
+    lsi.add_batch(Pet: INDEXED_DOCUMENTS) { copy = lsi.dup }
+    builds = count_builds(copy)
+
+    copy.add_batch(Bird: ['birds sing at dawn'])
+
+    assert_empty builds
+  end
+
   def test_a_batch_killed_before_it_starts_does_not_change_later_batches
     lsi = Classifier::LSI.new
     waiting = nil

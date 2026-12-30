@@ -322,13 +322,22 @@ module Classifier
     # cannot mark the change as saved.
     # @rbs [T] () { () -> T } -> T
     def changing
-      synchronize { @changes_in_flight = @changes_in_flight.to_i + 1 }
-      yield
-    ensure
-      synchronize do
-        @changes_in_flight = release_in_flight_count(@changes_in_flight.to_i)
-        @dirty = true
+      counted = false
+      begin
+        synchronize do
+          @changes_in_flight = @changes_in_flight.to_i + 1
+          counted = true
+        end
+        yield
+      ensure
+        synchronize { finish_change_unlocked } if counted
       end
+    end
+
+    # @rbs () -> void
+    def finish_change_unlocked
+      @changes_in_flight = release_in_flight_count(@changes_in_flight.to_i)
+      @dirty = true
     end
 
     # @rbs (String, ?Integer) -> [Array[Hash[Symbol, untyped]], Integer]

@@ -12,7 +12,8 @@
   index again after `add` and at the end of its own batches. A copy of a `KNN`
   that is made during an `add` no longer stays `dirty?` after a `save`.
 - A thread that is killed while it waits to start an `LSI` batch no longer makes
-  later batches rebuild the index for each document.
+  later batches rebuild the index for each document. A thread that is killed
+  while it waits to start a `KNN#add` no longer makes the `KNN` `dirty?`.
 
 ## 3.4.1 - 2026-12-30
 

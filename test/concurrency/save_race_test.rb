@@ -228,6 +228,23 @@ class SaveRaceTest < Minitest::Test
     end
   end
 
+  def test_knn_add_killed_before_it_starts_is_not_a_change
+    knn = Classifier::KNN.new
+    knn.storage = Classifier::Storage::Memory.new
+    knn.add(spam: 'first document')
+    knn.save
+    waiting = nil
+    knn.synchronize do
+      waiting = Thread.new { knn.add(ham: 'second document') }
+      Thread.pass until waiting.stop?
+      waiting.kill
+    end
+    waiting.join
+
+    refute_predicate knn, :dirty?
+    assert_equal ['first document'], knn.items
+  end
+
   def test_knn_reload_in_the_middle_of_an_add_is_refused
     knn = Classifier::KNN.new
     knn.add(spam: 'first document')
