@@ -86,14 +86,13 @@ module Classifier
 
       # @rbs (Hash[untyped, Float], untyped, Float) -> bool
       def confidence_valid?(votes, winner, confidence)
+        return false unless confidence.between?(0.0, 1.0)
+
         total = votes.values.sum
         return confidence == 0.0 unless total.positive?
 
-        expected = votes[winner] / total.to_f
-        return false unless (confidence - expected).abs <= 1e-12
-        return true unless votes.values.all? { |value| value >= 0.0 }
-
-        confidence.between?(0.0, 1.0)
+        expected = (votes[winner] / total.to_f).clamp(0.0, 1.0)
+        (confidence - expected).abs <= 1e-12
       end
 
       # @rbs (untyped) -> bool

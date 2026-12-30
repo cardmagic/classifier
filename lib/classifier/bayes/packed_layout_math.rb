@@ -11,31 +11,45 @@ module Classifier
 
       private
 
-      # Trustmark's Z3 subset models explicit comparisons and nested if/else expressions.
+      # Trustmark's Z3 subset models explicit comparisons and single-level if/else expressions.
       # rubocop:disable Style/ComparableBetween, Style/MinMaxComparison
 
-      # Clamps category_count into [1, ROW_WIDTH] (ROW_WIDTH = 8).
+      # Ensures category_count is at least 1 before capping to ROW_WIDTH.
       contract do
         inputs category_count: Integer
         returns Integer
+        ensures { |_category_count, result| result >= 1 }
+        ensures do |category_count, result|
+          (category_count < 1 && result == 1) || (category_count >= 1 && result == category_count)
+        end
+        pure
+      end
+      # @rbs (Integer) -> Integer
+      def positive_row_width(category_count)
+        if category_count < 1
+          1
+        else
+          category_count
+        end
+      end
+
+      # Caps a positive category count at ROW_WIDTH (ROW_WIDTH = 8).
+      contract do
+        inputs category_count: Integer
+        returns Integer
+        requires { |category_count| category_count >= 1 }
         ensures { |_category_count, result| result >= 1 && result <= 8 }
         ensures do |category_count, result|
-          (category_count < 1 && result == 1) ||
-            (category_count > 8 && result == 8) ||
-            (category_count >= 1 && category_count <= 8 && result == category_count)
+          (category_count <= 8 && result == category_count) || (category_count > 8 && result == 8)
         end
         pure
       end
       # @rbs (Integer) -> Integer
       def packed_row_width(category_count)
-        if category_count >= 1
-          if category_count <= 8
-            category_count
-          else
-            8
-          end
+        if category_count <= 8
+          category_count
         else
-          1
+          8
         end
       end
 

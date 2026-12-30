@@ -280,7 +280,7 @@ module Classifier
       data = storage.read
       raise StorageError, 'No saved state found' unless data
 
-      restore_from_json(data)
+      restore_from_json(data, reject_dirty: true)
       self
     end
 
@@ -901,12 +901,14 @@ module Classifier
     # rubocop:enable Style/NumericPredicate
 
     # Restores classifier state from a JSON string (used by reload)
-    # @rbs (String) -> void
-    def restore_from_json(json)
+    # @rbs (String, ?reject_dirty: bool) -> void
+    def restore_from_json(json, reject_dirty: false)
       data = JSON.parse(json)
       raise ArgumentError, "Invalid classifier type: #{data['type']}" unless data['type'] == 'bayes'
 
       synchronize do
+        raise UnsavedChangesError, 'Unsaved changes would be lost. Call save first or use reload!' if reject_dirty && dirty?
+
         restore_state(data)
       end
     end

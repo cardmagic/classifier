@@ -203,7 +203,7 @@ module Classifier
       data = storage.read
       raise StorageError, 'No saved state found' unless data
 
-      restore_from_json(data)
+      restore_from_json(data, reject_dirty: true)
       self
     end
 
@@ -373,7 +373,7 @@ module Classifier
       return [empty_result, available_count] unless winner
 
       total_votes = votes.values.sum
-      confidence = total_votes.positive? ? votes[winner] / total_votes.to_f : 0.0
+      confidence = total_votes.positive? ? (votes[winner] / total_votes.to_f).clamp(0.0, 1.0) : 0.0
 
       [{ category: winner, neighbors: neighbors, votes: votes, confidence: confidence }, available_count]
     end
@@ -402,8 +402,8 @@ module Classifier
       raise ArgumentError, "k must be a positive integer, got #{val}" unless val.is_a?(Integer) && val.positive?
     end
 
-    # @rbs (String) -> void
-    def restore_from_json(json)
+    # @rbs (String, ?reject_dirty: bool) -> void
+    def restore_from_json(json, reject_dirty: false)
       data = JSON.parse(json)
       raise ArgumentError, "Invalid classifier type: #{data['type']}" unless data['type'] == 'knn'
 
@@ -412,6 +412,8 @@ module Classifier
       lsi = LSI.from_json(lsi_data)
 
       synchronize do
+        raise UnsavedChangesError, 'Unsaved changes would be lost. Call save first or use reload!' if reject_dirty && dirty?
+
         @k = data['k']
         @weighted = data['weighted']
         @lsi = lsi

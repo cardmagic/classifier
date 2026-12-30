@@ -15,14 +15,17 @@ class TrustmarkProofInventoryTest < Minitest::Test
       Classifier::Bayes#effective_vocab_size
     ],
     'lib/classifier/bayes/packed_layout_math.rb' => %w[
+      Classifier::Bayes::PackedLayoutMath#positive_row_width
       Classifier::Bayes::PackedLayoutMath#packed_row_width
       Classifier::Bayes::PackedLayoutMath#packed_row_capacity
       Classifier::Bayes::PackedLayoutMath#packed_padding_count
     ],
     'lib/classifier/lsi/index_math.rb' => %w[
       Classifier::LSI::IndexMath#max_svd_rank
+      Classifier::LSI::IndexMath#positive_cutoff_count
       Classifier::LSI::IndexMath#bounded_cutoff_index
-      Classifier::LSI::IndexMath#nearest_vote_limit
+      Classifier::LSI::IndexMath#effective_vote_window
+      Classifier::LSI::IndexMath#bounded_vote_limit
       Classifier::LSI::IndexMath#truncated_rank
     ],
     'lib/classifier/knn/neighbor_math.rb' => %w[
@@ -30,6 +33,7 @@ class TrustmarkProofInventoryTest < Minitest::Test
       Classifier::KNN::NeighborMath#release_in_flight_count
     ],
     'lib/classifier/parallel_batch/partition_math.rb' => %w[
+      Classifier::ParallelBatch::PartitionMath#positive_worker_count
       Classifier::ParallelBatch::PartitionMath#clamped_default_workers
       Classifier::ParallelBatch::PartitionMath#bounded_worker_count
       Classifier::ParallelBatch::PartitionMath#slice_end_index
@@ -95,6 +99,13 @@ class TrustmarkProofInventoryTest < Minitest::Test
     )
   end
 
+  def test_positive_row_width_mutation_produces_counterexample
+    assert_method_mutation_counterexample(
+      'lib/classifier/bayes/packed_layout_math.rb', 'Classifier::Bayes::PackedLayoutMath#positive_row_width',
+      'positive_row_width', 'category_count'
+    )
+  end
+
   def test_packed_row_width_mutation_produces_counterexample
     assert_method_mutation_counterexample(
       'lib/classifier/bayes/packed_layout_math.rb', 'Classifier::Bayes::PackedLayoutMath#packed_row_width',
@@ -122,24 +133,31 @@ class TrustmarkProofInventoryTest < Minitest::Test
     )
   end
 
+  def test_positive_cutoff_count_mutation_produces_counterexample
+    assert_method_mutation_counterexample(
+      'lib/classifier/lsi/index_math.rb', 'Classifier::LSI::IndexMath#positive_cutoff_count',
+      'positive_cutoff_count', 'rounded_count'
+    )
+  end
+
   def test_bounded_cutoff_index_mutation_produces_counterexample
     assert_method_mutation_counterexample(
       'lib/classifier/lsi/index_math.rb', 'Classifier::LSI::IndexMath#bounded_cutoff_index',
-      'bounded_cutoff_index', 'rounded_count - 1'
+      'bounded_cutoff_index', 'kept_count - 1'
     )
   end
 
-  def test_nearest_vote_limit_mutation_produces_counterexample
+  def test_effective_vote_window_mutation_produces_counterexample
     assert_method_mutation_counterexample(
-      'lib/classifier/lsi/index_math.rb', 'Classifier::LSI::IndexMath#nearest_vote_limit',
-      'nearest_vote_limit', 'rounded_window'
+      'lib/classifier/lsi/index_math.rb', 'Classifier::LSI::IndexMath#effective_vote_window',
+      'effective_vote_window', 'rounded_window'
     )
   end
 
-  def test_nearest_vote_limit_ignoring_window_mutation_produces_counterexample
+  def test_bounded_vote_limit_mutation_produces_counterexample
     assert_method_mutation_counterexample(
-      'lib/classifier/lsi/index_math.rb', 'Classifier::LSI::IndexMath#nearest_vote_limit',
-      'nearest_vote_limit', 'if item_count <= vote_neighbors then item_count else vote_neighbors end'
+      'lib/classifier/lsi/index_math.rb', 'Classifier::LSI::IndexMath#bounded_vote_limit',
+      'bounded_vote_limit', 'candidate'
     )
   end
 
@@ -163,10 +181,17 @@ class TrustmarkProofInventoryTest < Minitest::Test
     )
   end
 
+  def test_positive_worker_count_mutation_produces_counterexample
+    assert_method_mutation_counterexample(
+      'lib/classifier/parallel_batch/partition_math.rb', 'Classifier::ParallelBatch::PartitionMath#positive_worker_count',
+      'positive_worker_count', 'processor_count'
+    )
+  end
+
   def test_clamped_default_workers_mutation_produces_counterexample
     assert_method_mutation_counterexample(
       'lib/classifier/parallel_batch/partition_math.rb', 'Classifier::ParallelBatch::PartitionMath#clamped_default_workers',
-      'clamped_default_workers', 'processor_count'
+      'clamped_default_workers', 'worker_count'
     )
   end
 

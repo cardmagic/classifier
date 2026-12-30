@@ -91,7 +91,7 @@ module Classifier
       # @rbs () -> Integer
       def default_workers
         require 'etc'
-        clamped_default_workers(Etc.nprocessors)
+        clamped_default_workers(positive_worker_count(Etc.nprocessors))
       end
 
       # Classifies +texts+ for +model+. The model passes its scoring class

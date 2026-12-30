@@ -109,7 +109,7 @@ module Classifier
         if before[:existed]
           after[:categories] == before[:categories] && after[:dirty] == before[:dirty]
         else
-          after[:categories].size == before[:categories].size + 1 &&
+          after[:categories] == before[:categories] + [before[:category]] &&
             after[:dirty] == true &&
             after[:caches_invalidated] == true
         end
@@ -117,8 +117,7 @@ module Classifier
 
       # @rbs (Hash[Symbol, untyped], Hash[Symbol, untyped]) -> bool
       def remove_category_valid?(before, after)
-        !after[:categories].include?(before[:category]) &&
-          after[:categories].size == before[:categories].size - 1 &&
+        after[:categories] == before[:categories] - [before[:category]] &&
           after[:total_words] == before[:total_words] - before[:removed_category_words] &&
           after[:deleted_word_count].to_i == before[:removed_category_words] &&
           after[:dirty] == true &&
