@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 3.4.0 - 2026-12-29
+
 - `LSI` incremental updates now reproject all indexed documents whenever the
   incremental SVD rank changes (including when truncated down to `max_rank`),
   not only when rank grows. Before, setting `max_rank` smaller than the initial
@@ -26,7 +28,7 @@
   `classify_with_neighbors` still lists them in `neighbors`, but `votes` and
   `confidence` leave them out. When no neighbor is similar, all of them vote as
   before.
-- The next tagged GitHub release will attach the built `.gem` and a matching
+- Each GitHub release now has the built `.gem` attached, together with a matching
   SLSA provenance file named `classifier-X.Y.Z.gem.intoto.jsonl`. You can
   download both assets from the release and check the gem with
   `gh attestation verify classifier-X.Y.Z.gem --repo cardmagic/classifier --bundle classifier-X.Y.Z.gem.intoto.jsonl`.
