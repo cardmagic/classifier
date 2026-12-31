@@ -19,3 +19,5 @@ jobs:
         with:
           persist-credentials: false
       - uses: lucash-org/lucash-audit-action@85c9e647183d36fc931910e9a448c088de92af0f  # v1.0.0
+        with:
+          shellcheck: "true"
