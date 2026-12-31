@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The bundled `bin/summarize.rb` summary script now reads its input argument
+  only as a local file and does not run commands passed as that argument. It
+  prints a usage message and exits with a nonzero status when the file
+  argument is missing.
+
 ## 3.4.3 - 2026-12-30
 
 - `LICENSE` now contains the complete GNU LGPL 2.1 text, also in the gem. Before,
