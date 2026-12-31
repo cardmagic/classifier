@@ -1,0 +1,23 @@
+name: Shell audit
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+  attestations: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: lucash-org/lucash-audit-action@85c9e647183d36fc931910e9a448c088de92af0f  # v1.0.0
+        with:
+          shellcheck: "true"

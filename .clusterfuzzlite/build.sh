@@ -10,21 +10,29 @@ STEMMER_DIR="$SRC/classifier/ext/classifier_stemmer"
 LINALG_DIR="$SRC/classifier/ext/classifier"
 FUZZ_DIR="$SRC/classifier/.clusterfuzzlite"
 
-$CC $CFLAGS -I"$STEMMER_DIR" -c "$STEMMER_DIR/porter.c" -o "$WORK/porter.o"
-$CC $CFLAGS -I"$STEMMER_DIR" -c "$STEMMER_DIR/porter2.c" -o "$WORK/porter2.o"
-$CC $CFLAGS -I"$STEMMER_DIR" -c "$FUZZ_DIR/stemmer_fuzzer.c" -o "$WORK/stemmer_fuzzer.o"
-$CXX $CXXFLAGS "$WORK/stemmer_fuzzer.o" "$WORK/porter.o" "$WORK/porter2.o" \
-  -o "$OUT/stemmer_fuzzer" $LIB_FUZZING_ENGINE
+# OSS-Fuzz supplies compiler commands and flags as whitespace-delimited
+# arguments. Split them once into arrays without filesystem glob expansion.
+read -r -a cc <<< "${CC//$'\n'/ }"
+read -r -a cxx <<< "${CXX//$'\n'/ }"
+read -r -a c_compile_flags <<< "${CFLAGS//$'\n'/ }"
+read -r -a cxx_compile_flags <<< "${CXXFLAGS//$'\n'/ }"
+read -r -a fuzzing_engine <<< "${LIB_FUZZING_ENGINE//$'\n'/ }"
+
+"${cc[@]}" "${c_compile_flags[@]}" -I"$STEMMER_DIR" -c "$STEMMER_DIR/porter.c" -o "$WORK/porter.o"
+"${cc[@]}" "${c_compile_flags[@]}" -I"$STEMMER_DIR" -c "$STEMMER_DIR/porter2.c" -o "$WORK/porter2.o"
+"${cc[@]}" "${c_compile_flags[@]}" -I"$STEMMER_DIR" -c "$FUZZ_DIR/stemmer_fuzzer.c" -o "$WORK/stemmer_fuzzer.o"
+"${cxx[@]}" "${cxx_compile_flags[@]}" "$WORK/stemmer_fuzzer.o" "$WORK/porter.o" "$WORK/porter2.o" \
+  -o "$OUT/stemmer_fuzzer" "${fuzzing_engine[@]}"
 
 RUBY_HDR="$(ruby -rrbconfig -e 'print RbConfig::CONFIG["rubyhdrdir"]')"
 RUBY_ARCHHDR="$(ruby -rrbconfig -e 'print RbConfig::CONFIG["rubyarchhdrdir"]')"
 RUBY_LIB="$(ruby -rrbconfig -e 'print RbConfig::CONFIG["libdir"]')"
 
-$CC $CFLAGS -fPIC -I"$LINALG_DIR" -I"$RUBY_HDR" -I"$RUBY_ARCHHDR" \
+"${cc[@]}" "${c_compile_flags[@]}" -fPIC -I"$LINALG_DIR" -I"$RUBY_HDR" -I"$RUBY_ARCHHDR" \
   -c "$FUZZ_DIR/linalg_fuzzer.c" -o "$WORK/linalg_fuzzer.o"
 
 for src in classifier_ext.c vector.c matrix.c svd.c incremental_svd.c eigen.c logistic.c; do
-  $CC $CFLAGS -fPIC -I"$LINALG_DIR" -I"$RUBY_HDR" -I"$RUBY_ARCHHDR" \
+  "${cc[@]}" "${c_compile_flags[@]}" -fPIC -I"$LINALG_DIR" -I"$RUBY_HDR" -I"$RUBY_ARCHHDR" \
     -c "$LINALG_DIR/$src" -o "$WORK/${src%.c}.o"
 done
 
@@ -45,7 +53,7 @@ done
 
 if [ -n "$RUBY_LIB_FILE" ]; then
   # Ubuntu names the shared library libruby-X.Y.so, so link the file itself.
-  RUBY_LINK+=("$RUBY_LIB_FILE" -Wl,-rpath,'$ORIGIN')
+  RUBY_LINK+=("$RUBY_LIB_FILE" "-Wl,-rpath,\$ORIGIN")
 elif [ -f "$RUBY_LIB/libruby-static.a" ]; then
   RUBY_LINK+=("$RUBY_LIB/libruby-static.a" -lz -lrt -lgmp -ldl -lcrypt -lpthread)
 else
@@ -54,10 +62,10 @@ else
   exit 1
 fi
 
-$CXX $CXXFLAGS "$WORK/linalg_fuzzer.o" \
+"${cxx[@]}" "${cxx_compile_flags[@]}" "$WORK/linalg_fuzzer.o" \
   "$WORK/classifier_ext.o" "$WORK/vector.o" "$WORK/matrix.o" "$WORK/svd.o" \
   "$WORK/incremental_svd.o" "$WORK/eigen.o" "$WORK/logistic.o" \
-  "${RUBY_LINK[@]}" -o "$OUT/linalg_fuzzer" $LIB_FUZZING_ENGINE
+  "${RUBY_LINK[@]}" -o "$OUT/linalg_fuzzer" "${fuzzing_engine[@]}"
 
 # Copy shared libraries the run image will not have, except the C library.
 copy_libs() {
@@ -79,7 +87,7 @@ copy_libs() {
 copy_libs "$OUT/linalg_fuzzer"
 for lib in "$OUT"/*.so*; do
   [ -e "$lib" ] || continue
-  patchelf --set-rpath '$ORIGIN' "$lib" || true
+  patchelf --set-rpath "\$ORIGIN" "$lib" || true
   copy_libs "$lib"
 done
 
