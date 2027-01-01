@@ -11,7 +11,7 @@ module OracleGuard
     raise "git ls-tree failed for #{ref}" unless status.success?
 
     listing.split("\n").each do |path|
-      next if path.empty? || !oracle_path?(path)
+      next if path.empty? || !loaded_path?(path)
 
       content, show_status = Open3.capture2('git', '-C', repo_root, 'show', "#{ref}:#{path}")
       files[path] = content if show_status.success?

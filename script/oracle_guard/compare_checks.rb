@@ -4,14 +4,26 @@ module OracleGuard
   module_function
 
   def compare_skips(path, base, head)
-    return [] unless head[:skip_calls] > base[:skip_calls]
-
-    [Finding.new(path: path, message: "skip/omit calls increased from #{base[:skip_calls]} to #{head[:skip_calls]}")]
+    findings = []
+    if head[:skip_calls] > base[:skip_calls]
+      findings << Finding.new(path: path, message: "skip/omit calls increased from #{base[:skip_calls]} to #{head[:skip_calls]}")
+    end
+    if head[:unconditional_skips] > base[:unconditional_skips]
+      findings << Finding.new(
+        path: path,
+        message: "unconditional skip/omit calls increased from #{base[:unconditional_skips]} to #{head[:unconditional_skips]}"
+      )
+    end
+    findings
   end
 
   def compare_case_counts(path, base, head)
     findings = CASE_CONSTANTS.flat_map do |name|
       lowered_value_findings(path, name, base[:case_constants][name], head[:case_constants][name])
+    end
+    rewritten = head[:rewritten_case_constants] - base[:rewritten_case_constants]
+    rewritten.each do |name|
+      findings << Finding.new(path: path, message: "#{name} was rewritten")
     end
     base[:env_defaults].each do |env_name, base_value|
       findings.concat(lowered_value_findings(path, "#{env_name} default", base_value, head[:env_defaults][env_name]))
@@ -31,9 +43,15 @@ module OracleGuard
   end
 
   def compare_iteration_counts(path, base, head)
-    base[:times_counts].tally.filter_map do |count, needed|
-      available = head[:times_counts].count { |value| value >= count }
-      Finding.new(path: path, message: "fewer loops run #{count} iterations") if available < needed
+    remaining = head[:times_counts].dup
+    base[:times_counts].sort.reverse.filter_map do |count|
+      index = remaining.index { |value| value >= count }
+      if index
+        remaining.delete_at(index)
+        nil
+      else
+        Finding.new(path: path, message: "fewer loops run #{count} iterations")
+      end
     end
   end
 
@@ -50,13 +68,18 @@ module OracleGuard
   end
 
   def compare_tolerances_and_bounds(path, base, head)
-    base[:comparisons].filter_map do |comparison|
-      match = head[:comparisons].find { |candidate| candidate[:key] == comparison[:key] }
-      if match.nil?
-        Finding.new(path: path, message: "bound or tolerance check #{comparison[:source]} was removed or rewritten")
-      elsif loosened_comparison?(comparison, match)
-        Finding.new(path: path, message: "bound or tolerance loosened: #{comparison[:source]} -> #{match[:source]}")
-      end
+    head_groups = head[:comparisons].group_by { |comparison| comparison[:key] }
+    base[:comparisons].group_by { |comparison| comparison[:key] }.flat_map do |key, comparisons|
+      matches = head_groups[key] || []
+      comparisons.each_with_index.filter_map { |comparison, index| bound_finding(path, comparison, matches[index]) }
+    end
+  end
+
+  def bound_finding(path, comparison, match)
+    if match.nil?
+      Finding.new(path: path, message: "bound or tolerance check #{comparison[:source]} was removed or rewritten")
+    elsif loosened_comparison?(comparison, match)
+      Finding.new(path: path, message: "bound or tolerance loosened: #{comparison[:source]} -> #{match[:source]}")
     end
   end
 

@@ -24,8 +24,11 @@ module OracleGuard
   def oracle_path?(path)
     contract_path?(path) || property_path?(path) || path == RAKEFILE_PATH ||
       path == PROOF_INVENTORY_TEST || path.start_with?('test/verification/') ||
-      path == RESOURCE_BUDGET_PATH || path == ADR_PATH || workflow_path?(path) ||
-      guard_path?(path)
+      path == RESOURCE_BUDGET_PATH || path == ADR_PATH || guard_path?(path)
+  end
+
+  def loaded_path?(path)
+    oracle_path?(path) || workflow_path?(path)
   end
 
   def workflow_path?(path)

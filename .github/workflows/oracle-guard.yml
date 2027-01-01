@@ -36,4 +36,12 @@ jobs:
         ORACLE_GUARD_HEAD: ${{ github.sha }}
         ORACLE_GUARD_PR_NUMBER: ${{ github.event.pull_request.number }}
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: bundle exec ruby script/oracle_guard.rb
+      run: |
+        base="${{ github.event.pull_request.base.sha }}"
+        if git cat-file -e "${base}:script/oracle_guard.rb"; then
+          mkdir -p "$RUNNER_TEMP/oracle-guard-base"
+          git archive "$base" script/oracle_guard.rb script/oracle_guard | tar -x -C "$RUNNER_TEMP/oracle-guard-base"
+          bundle exec ruby "$RUNNER_TEMP/oracle-guard-base/script/oracle_guard.rb"
+        else
+          bundle exec ruby script/oracle_guard.rb
+        fi

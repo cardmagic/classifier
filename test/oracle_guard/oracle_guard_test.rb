@@ -10,12 +10,6 @@ require_relative '../../script/oracle_guard'
 class OracleGuardTest < Minitest::Test
   ROOT = File.expand_path('../..', __dir__)
 
-  def test_identical_oracle_snapshots_pass
-    files = sample_oracle
-
-    assert_empty OracleGuard.compare(files, files)
-  end
-
   def test_current_repository_does_not_weaken_itself
     files = working_tree_oracle
 
@@ -203,6 +197,78 @@ class OracleGuardTest < Minitest::Test
     assert_finding OracleGuard.compare(base, head), '.github/workflows/ruby.yml', /harness CI job test/
   end
 
+  def test_second_matching_delta_loosened_fails
+    base = sample_oracle
+    head = sample_oracle
+    original = base['test/property/property_test.rb']
+    changed = original.sub(
+      "assert_in_delta scores1['B'], scores2['B'], 0.0001,",
+      "assert_in_delta scores1['B'], scores2['B'], 0.01,"
+    )
+    head['test/property/property_test.rb'] = changed
+
+    refute_equal original, changed
+    assert_finding OracleGuard.compare(base, head), 'test/property/property_test.rb', /loosened/
+  end
+
+  def test_one_shortened_twenty_iteration_loop_fails
+    base = sample_oracle
+    head = sample_oracle
+    head['test/property/property_test.rb'] = base['test/property/property_test.rb'].sub('20.times', '10.times')
+
+    assert_finding OracleGuard.compare(base, head), 'test/property/property_test.rb', /20 iterations/
+  end
+
+  def test_unconditional_setup_skip_fails
+    base = sample_oracle
+    head = sample_oracle
+    head['test/property/count_and_score_contracts_test.rb'] =
+      base['test/property/count_and_score_contracts_test.rb'].sub(
+        "skip 'Trustmark is disabled in this process' unless trustmark_enabled?",
+        "skip 'Trustmark is disabled in this process'"
+      )
+
+    assert_finding OracleGuard.compare(base, head), 'test/property/count_and_score_contracts_test.rb', /unconditional skip/
+  end
+
+  def test_removed_assert_operator_fails
+    base = sample_oracle
+    head = sample_oracle
+    original = base['test/property/property_test.rb']
+    changed = original.sub("assert_operator count, :>=, 0, 'Word counts should never be negative'\n", '')
+    head['test/property/property_test.rb'] = changed
+
+    refute_equal original, changed
+    assert_finding OracleGuard.compare(base, head), 'test/property/property_test.rb', /assert_operator|bound or tolerance/
+  end
+
+  def test_divided_iterations_fails
+    base = sample_oracle
+    head = sample_oracle
+    head['test/property/property_test.rb'] = base['test/property/property_test.rb'].sub(
+      "ITERATIONS = Integer(ENV.fetch('RANTLY_COUNT', 50))",
+      "ITERATIONS = Integer(ENV.fetch('RANTLY_COUNT', 50)) / 10"
+    )
+
+    assert_finding OracleGuard.compare(base, head), 'test/property/property_test.rb', /ITERATIONS/
+  end
+
+  def test_removed_unrelated_workflow_passes
+    base = sample_oracle
+    head = sample_oracle
+    head.delete('.github/workflows/context7-refresh.yml')
+
+    assert_empty OracleGuard.compare(base, head)
+  end
+
+  def test_removed_proof_matrix_versions_fails
+    base = sample_oracle
+    head = sample_oracle
+    head['.github/workflows/ruby.yml'] = base['.github/workflows/ruby.yml'].gsub("'4.0', '4.1'", "'3.4'")
+
+    assert_finding OracleGuard.compare(base, head), '.github/workflows/ruby.yml', /proof job no longer runs/
+  end
+
   def test_removed_proof_step_fails
     base = sample_oracle
     head = sample_oracle
@@ -213,7 +279,9 @@ class OracleGuardTest < Minitest::Test
 
   def test_maintainer_override_is_accepted
     assert OracleGuard.override_allowed?(labels: ['oracle-override'], labeled_by: 'cardmagic', permission: 'admin')
-    assert OracleGuard.override_allowed?(labels: ['oracle-override'], labeled_by: 'maintainer', permission: 'maintain')
+    assert OracleGuard.override_allowed?(
+      labels: ['oracle-override'], labeled_by: 'maintainer', permission: 'write', role_name: 'maintain'
+    )
   end
 
   def test_non_maintainer_override_is_rejected

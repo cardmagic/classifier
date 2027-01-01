@@ -9,6 +9,8 @@ module OracleGuard
   SKIP_CALLS = %i[skip omit pending flunk].freeze
   COMPARISON_OPS = %i[<= >= < > ==].freeze
   DELTA_ASSERTIONS = %i[assert_in_delta assert_in_epsilon refute_in_delta refute_in_epsilon].freeze
+  OPERATOR_ASSERTIONS = %i[assert_operator refute_operator].freeze
+  CONDITIONAL_NODES = [Prism::IfNode, Prism::UnlessNode].freeze
 
   module_function
 
@@ -27,10 +29,11 @@ module OracleGuard
   def empty_scan
     {
       error: nil, methods: [], check_methods: [], test_methods: [], contract_calls: 0,
-      skip_calls: 0, case_constants: {}, env_defaults: {}, cases_floor_max: false,
-      times_counts: [], numeric_ranges: [], range_calls: 0, comparisons: [],
+      skip_calls: 0, unconditional_skips: 0, case_constants: {}, rewritten_case_constants: [],
+      env_defaults: {}, cases_floor_max: false, times_counts: [], numeric_ranges: [],
+      range_calls: 0, comparisons: [], assertions: [],
       proof_expectations: [], proof_files: [], inventory_proofs: [], ceilings: nil,
-      current_method: nil
+      current_method: nil, condition_depth: 0
     }
   end
 
@@ -49,8 +52,11 @@ module OracleGuard
       return
     end
 
+    conditional = CONDITIONAL_NODES.any? { |klass| node.is_a?(klass) }
+    scan[:condition_depth] += 1 if conditional
     collect_node(scan, node)
     node.compact_child_nodes.each { |child| walk_scan(scan, child) }
+    scan[:condition_depth] -= 1 if conditional
   end
 
   def collect_node(scan, node)

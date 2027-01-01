@@ -83,10 +83,12 @@ module OracleGuard
   def proof_versions_for_job(job)
     return [] unless job.is_a?(Hash) && harness_commands(job).include?('test:proofs')
 
+    matrix = Array(job.dig('strategy', 'matrix', 'ruby-version')).map(&:to_s)
     step_versions = proof_step_versions(job)
-    return step_versions unless step_versions.empty?
+    return matrix if step_versions.empty?
+    return step_versions if matrix.empty?
 
-    Array(job.dig('strategy', 'matrix', 'ruby-version')).map(&:to_s) + job['if'].to_s.scan(/['"](\d+\.\d+)['"]/).flatten
+    step_versions & matrix
   end
 
   def proof_step_versions(job)

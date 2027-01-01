@@ -5,13 +5,12 @@
 #
 #   bundle exec ruby script/oracle_guard.rb
 #
-# Environment (all optional when run from a git checkout):
+# Environment:
 #   ORACLE_GUARD_BASE   base commit or ref (default: merge-base with origin/master)
 #   ORACLE_GUARD_HEAD   head commit or ref (default: HEAD)
 #   GITHUB_REPOSITORY, GITHUB_TOKEN, ORACLE_GUARD_PR_NUMBER
 #                       used to verify a maintainer oracle-override label
 
-require 'optparse'
 require_relative 'oracle_guard/compare'
 require_relative 'oracle_guard/repository'
 require_relative 'oracle_guard/override'
@@ -20,22 +19,12 @@ require_relative 'oracle_guard/override'
 module OracleGuard
   module_function
 
-  def run(argv = ARGV, env = ENV, repo_root = Dir.pwd)
-    options = parse_options(argv)
-    base = options[:base] || env['ORACLE_GUARD_BASE'] || default_base(repo_root)
-    head = options[:head] || env['ORACLE_GUARD_HEAD'] || 'HEAD'
+  def run(_argv = ARGV, env = ENV, repo_root = Dir.pwd)
+    base = env['ORACLE_GUARD_BASE'] || default_base(repo_root)
+    head = env['ORACLE_GUARD_HEAD'] || 'HEAD'
     merge_base = git_merge_base(base, head, repo_root)
     findings = compare(load_git_tree(merge_base, repo_root), load_git_tree(head, repo_root))
     report_and_exit(findings, env)
-  end
-
-  def parse_options(argv)
-    options = {}
-    OptionParser.new do |parser|
-      parser.on('--base REF') { |value| options[:base] = value }
-      parser.on('--head REF') { |value| options[:head] = value }
-    end.parse(argv)
-    options
   end
 
   def report_and_exit(findings, env)
@@ -46,8 +35,8 @@ module OracleGuard
 
     context = fetch_override_context(
       repository: env['GITHUB_REPOSITORY'],
-      token: env['GITHUB_TOKEN'] || env['ORACLE_GUARD_GITHUB_TOKEN'],
-      pr_number: env['ORACLE_GUARD_PR_NUMBER'] || env['GITHUB_PR_NUMBER']
+      token: env['GITHUB_TOKEN'],
+      pr_number: env['ORACLE_GUARD_PR_NUMBER']
     )
     if override_allowed?(**context)
       puts "oracle-guard: maintainer override #{OVERRIDE_LABEL} is in effect (applied by #{context[:labeled_by]})"

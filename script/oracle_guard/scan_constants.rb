@@ -6,14 +6,45 @@ module OracleGuard
   def collect_constant(scan, node)
     name = node.name.to_s
     value_node = unwrap_freeze(node.value)
-    if CASE_CONSTANTS.include?(name)
-      number = numeric_value(value_node)
-      scan[:case_constants][name] = number if number.is_a?(Integer)
-    end
+    record_case_constant(scan, name, value_node) if CASE_CONSTANTS.include?(name)
     scan[:proof_expectations] = string_array(value_node) if name == 'PROOF_EXPECTATIONS'
     scan[:proof_files] = string_array(value_node) if name == 'PROOF_FILES' && value_node.is_a?(Prism::ArrayNode)
     scan[:inventory_proofs] = inventory_proofs(value_node) if name == 'PROOF_FILES' && value_node.is_a?(Prism::HashNode)
     scan[:ceilings] = ceilings_hash(value_node) if name == 'CEILINGS'
+  end
+
+  def record_case_constant(scan, name, value_node)
+    floor = case_floor(value_node)
+    if floor
+      scan[:case_constants][name] = floor
+    else
+      scan[:rewritten_case_constants] << name
+    end
+  end
+
+  def case_floor(node)
+    node = unwrap_freeze(node)
+    integer = numeric_value(node)
+    return integer if integer.is_a?(Integer)
+    return nil unless node.is_a?(Prism::CallNode)
+
+    env_fetch_floor(node) || max_floor_value(node)
+  end
+
+  def env_fetch_floor(node)
+    return unless node.name == :Integer
+
+    fetch = node.arguments&.arguments&.first
+    return unless fetch.is_a?(Prism::CallNode) && fetch.name == :fetch
+
+    args = fetch.arguments&.arguments || []
+    numeric_value(args[1]) if args.size == 2
+  end
+
+  def max_floor_value(node)
+    return unless node.name == :max && node.receiver.is_a?(Prism::ArrayNode)
+
+    node.receiver.elements.filter_map { |element| case_floor(element) }.max
   end
 
   def unwrap_freeze(node)

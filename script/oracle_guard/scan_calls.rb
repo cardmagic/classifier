@@ -6,13 +6,51 @@ module OracleGuard
   def collect_call(scan, node)
     name = node.name
     scan[:contract_calls] += 1 if name == :contract
-    scan[:skip_calls] += 1 if SKIP_CALLS.include?(name)
+    collect_skip(scan) if SKIP_CALLS.include?(name)
+    collect_assertion(scan, node) if assertion_call?(name)
+    collect_generated_input(scan, node)
+    collect_bound(scan, node)
+  end
+
+  def collect_generated_input(scan, node)
+    name = node.name
     collect_times(scan, node) if name == :times
     collect_range(scan, node) if name == :range
     collect_env_default(scan, node) if name == :fetch
     collect_max_floor(scan, node) if name == :max
+  end
+
+  def collect_bound(scan, node)
+    name = node.name
     collect_comparison(scan, node) if COMPARISON_OPS.include?(name)
     collect_delta_assertion(scan, node) if DELTA_ASSERTIONS.include?(name)
+    collect_operator_assertion(scan, node) if OPERATOR_ASSERTIONS.include?(name)
+  end
+
+  def collect_skip(scan)
+    scan[:skip_calls] += 1
+    scan[:unconditional_skips] += 1 if scan[:condition_depth].to_i.zero?
+  end
+
+  def assertion_call?(name)
+    text = name.to_s
+    text == 'assert' || text == 'refute' || text.start_with?('assert_', 'refute_')
+  end
+
+  def collect_assertion(scan, node)
+    scan[:assertions] << { method: scan[:current_method], name: node.name.to_s, source: node.slice }
+  end
+
+  def collect_operator_assertion(scan, node)
+    args = node.arguments&.arguments || []
+    return unless args.size >= 3 && args[1].is_a?(Prism::SymbolNode)
+
+    operator = args[1].unescaped.to_sym
+    numbers = numeric_literals(args[2])
+    numbers = numeric_literals(node) if numbers.empty?
+    return if numbers.empty?
+
+    scan[:comparisons] << comparison_record(scan, node, numbers, numeric_value(args[2]).is_a?(Numeric), operator)
   end
 
   def collect_times(scan, node)
@@ -65,10 +103,10 @@ module OracleGuard
     scan[:comparisons] << comparison_record(scan, node, [value], true)
   end
 
-  def comparison_record(scan, node, numbers, rhs_numeric)
+  def comparison_record(scan, node, numbers, rhs_numeric, operator = node.name)
     {
-      key: comparison_key(scan[:current_method], node.name, node),
-      op: node.name,
+      key: comparison_key(scan[:current_method], operator, node),
+      op: operator,
       numbers: numbers,
       rhs_numeric: rhs_numeric,
       source: node.slice

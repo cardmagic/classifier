@@ -137,7 +137,10 @@ oracle: runtime contracts in `lib/classifier/contracts.rb` and
 inventory in the Rakefile and `test/verification/test_proof_inventory.rb`,
 the ceilings in `benchmarks/resource_budget.rb`, the harness jobs in CI, or
 `docs/adr/0001-contract-first-verification.md`. Adding contracts, tests, or
-proofs passes. Runtime checks and property tests are not proofs.
+proofs passes. Removing an unrelated workflow does not fail the check.
+Runtime checks and property tests are not proofs. After the guard is on
+`master`, later pull requests are checked with the base branch copy of the
+guard.
 
 A maintainer can accept a weakening change by applying the `oracle-override`
 label. The job treats the label as an override only when the GitHub API shows

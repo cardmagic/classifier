@@ -3,6 +3,7 @@
 require_relative 'paths'
 require_relative 'scan'
 require_relative 'compare_checks'
+require_relative 'compare_assertions'
 require_relative 'compare_inventory'
 require_relative 'compare_ci'
 
@@ -76,13 +77,26 @@ module OracleGuard
     findings.concat(compare_iteration_counts(path, base, head))
     findings.concat(compare_generators(path, base, head))
     findings.concat(compare_tolerances_and_bounds(path, base, head))
+    findings.concat(compare_assertions(path, base, head))
     findings
   end
 
   def compare_guard_self(base_files, head_files)
-    base_files.keys.select { |path| guard_path?(path) && !head_files.key?(path) }.map do |path|
+    findings = base_files.keys.select { |path| guard_path?(path) && !head_files.key?(path) }.map do |path|
       Finding.new(path: path, message: 'oracle-guard file was deleted')
     end
+    findings.concat(compare_guard_workflow(base_files, head_files))
+    findings
+  end
+
+  def compare_guard_workflow(base_files, head_files)
+    base = base_files[GUARD_WORKFLOW]
+    return [] if base.nil? || !base.include?('script/oracle_guard.rb')
+
+    head = head_files[GUARD_WORKFLOW].to_s
+    return [] if head.include?('oracle_guard.rb')
+
+    [Finding.new(path: GUARD_WORKFLOW, message: 'oracle-guard workflow no longer runs the guard')]
   end
 
   def missing_names(path, base_names, head_names, kind)
