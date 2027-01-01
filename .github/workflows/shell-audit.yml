@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: read
-  attestations: read
 
 jobs:
   audit:
@@ -18,6 +17,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - name: Install pinned Lucash checker
+        id: lucash
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/lucash"
+          archive="lucash-x86_64-unknown-linux-gnu.tar.gz"
+          sha256="26b23d6e296370873c6668a499f7fc18cf636156aaf7e4ded7ae52d6c95f3d49"
+          mkdir -p "$dest"
+          curl --fail --retry 5 --location --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 60 --show-error --silent \
+            --output "$dest/$archive" \
+            "https://github.com/lucash-org/lucash/releases/download/v0.11.0/$archive"
+          (cd "$dest" && printf '%s  %s\n' "$sha256" "$archive" | sha256sum --check -)
+          tar -xzf "$dest/$archive" -C "$dest"
+          test -f "$dest/lsc"
+          test -x "$dest/lsc"
+          echo "path=$dest/lsc" >> "$GITHUB_OUTPUT"
       - uses: lucash-org/lucash-audit-action@85c9e647183d36fc931910e9a448c088de92af0f  # v1.0.0
         with:
           shellcheck: "true"
+          lsc-path: ${{ steps.lucash.outputs.path }}
