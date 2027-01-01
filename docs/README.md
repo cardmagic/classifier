@@ -5,6 +5,14 @@ version in this repository.
 
 The [README](../README.md) gives the short tour. These pages give the detail.
 
+## Project
+
+| Page | Contents |
+|:--|:--|
+| [Product](PRODUCT.md) | Who uses the gem, its entry points, and where each feature is documented |
+| [Design](DESIGN.md) | Architecture, components, and key design decisions |
+| [Security](SECURITY.md) | Pointer to the root security policy |
+
 ## Command line
 
 | Page | Contents |
