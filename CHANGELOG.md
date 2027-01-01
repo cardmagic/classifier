@@ -6,6 +6,9 @@
   only as a local file and does not run commands passed as that argument. It
   prints a usage message and exits with a nonzero status when the file
   argument is missing.
+- `benchmarks/resource_budget.rb` uses allocation ceilings calibrated for
+  Ruby 3.4 on Linux when it runs in that environment. The Ruby 4.0.10
+  ceilings are unchanged. Time ceilings stay the same on both.
 
 ## 3.4.3 - 2026-12-30
 
