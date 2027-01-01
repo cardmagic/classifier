@@ -293,10 +293,16 @@ class TokenizerPropertyTest < Minitest::Test
     Kernel.srand(seed)
     context = nil
     yield ->(value) { context = value }
-  rescue Minitest::Assertion, StandardError => e
+  rescue Minitest::Skip
+    raise
+  rescue Minitest::Assertion => e
     details = "#{property} failed: seed=#{seed} case=#{index} input=#{context.inspect}"
     warn details
-    raise Minitest::Assertion, "#{details}: #{e.class}: #{e.message}"
+    raise Minitest::Assertion, "#{details}: #{e.message}", e.backtrace
+  rescue StandardError => e
+    details = "#{property} failed: seed=#{seed} case=#{index} input=#{context.inspect}"
+    warn details
+    raise e, "#{details}: #{e.class}: #{e.message}", e.backtrace
   end
 
   def generated_text(index)
