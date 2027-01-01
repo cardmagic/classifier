@@ -91,6 +91,15 @@ parent shell environment is unchanged. `trap 'exit 130' INT` and
 its default gems. Call the installed binaries by their full paths so an
 older gem already on `PATH` cannot hide a broken gemspec.
 
+Clear `RUBYLIB`, `RUBYOPT`, `BUNDLE_GEMFILE`, and `BUNDLE_BIN_PATH` before
+setting `GEM_HOME`, so a checkout path or Bundler setup cannot load the
+working tree instead of the installed gem. Record the repository Ruby
+before `cd "$WORKDIR"` with
+`RUBY_BIN=$(ruby -rrbconfig -e 'print RbConfig.ruby')`. Put that
+interpreter's directory on `PATH` immediately after `"$GEM_HOME/bin"`,
+and run the installed-backend check with `"$RUBY_BIN"`, so rbenv, asdf,
+or mise cannot switch interpreters outside the repository.
+
 Run this whole block as one shell invocation:
 
 ```bash
@@ -115,12 +124,15 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+unset RUBYLIB RUBYOPT BUNDLE_GEMFILE BUNDLE_BIN_PATH
+RUBY_BIN=$(ruby -rrbconfig -e 'print RbConfig.ruby')
+
 VERIFY_GEM_HOME=$(mktemp -d)
 gem build classifier.gemspec --output "$VERIFY_GEM_HOME/classifier.gem"
 GEM_HOME="$VERIFY_GEM_HOME"
 export GEM_HOME
 export GEM_PATH="$GEM_HOME"
-export PATH="$GEM_HOME/bin:$PATH"
+export PATH="$GEM_HOME/bin:$(dirname "$RUBY_BIN"):$PATH"
 gem install "$VERIFY_GEM_HOME/classifier.gem" --no-document --no-user-install
 hash -r
 
@@ -130,7 +142,7 @@ test "$(command -v keywords)" = "$GEM_HOME/bin/keywords"
 help_out=$("$GEM_HOME/bin/classifier" --help)
 grep -q '^Usage: classifier' <<< "$help_out"
 version_out=$("$GEM_HOME/bin/classifier" --version)
-expected_version=$(ruby -Ilib -e 'require "classifier/version"; print Classifier::VERSION')
+expected_version=$("$RUBY_BIN" -Ilib -e 'require "classifier/version"; print Classifier::VERSION')
 test "$version_out" = "$expected_version"
 
 keywords_help=$("$GEM_HOME/bin/keywords" --help)
@@ -140,7 +152,7 @@ test "$keywords_version" = "$expected_version"
 
 WORKDIR=$(mktemp -d)
 cd "$WORKDIR"
-ruby -e 'require "classifier"; abort "Installed C extensions not loaded" unless [Classifier::LSI.backend, Classifier::Stemmer.backend] == %i[native native]'
+"$RUBY_BIN" -e 'require "classifier"; abort "Installed C extensions not loaded" unless [Classifier::LSI.backend, Classifier::Stemmer.backend] == %i[native native]'
 echo "buy cheap pills" | "$GEM_HOME/bin/classifier" train spam
 echo "meeting notes" | "$GEM_HOME/bin/classifier" train ham
 classify_out=$("$GEM_HOME/bin/classifier" "you won cheap pills")
@@ -153,7 +165,8 @@ grep -Eq '(^| )[^ :]+:[0-9]' <<< "$keywords_out"
 ```
 
 The install compiles the native extensions. From `$WORKDIR`, without
-`-Ilib`, the installed gem must load both native backends:
+`-Ilib`, `"$RUBY_BIN"` must load the installed gem with both native
+backends:
 `[Classifier::LSI.backend, Classifier::Stemmer.backend] == %i[native native]`.
 `--help` must exit 0 and print usage that starts with `Usage: classifier`
 or `Usage: keywords`. `--version` must exit 0 and print
@@ -178,7 +191,7 @@ bundle exec rake test:proofs: proof inventory passed (exit 0)
 NATIVE_VECTOR=true bundle exec rake test: N runs, N assertions, 0 failures, 0 errors (exit 0)
 bundle exec rubocop: no offenses detected (exit 0)
 gem install "$VERIFY_GEM_HOME/classifier.gem" --no-document --no-user-install: installed, extensions compiled (exit 0)
-ruby -e 'require "classifier"; abort "Installed C extensions not loaded" unless [Classifier::LSI.backend, Classifier::Stemmer.backend] == %i[native native]': backends native (exit 0)
+"$RUBY_BIN" -e 'require "classifier"; abort "Installed C extensions not loaded" unless [Classifier::LSI.backend, Classifier::Stemmer.backend] == %i[native native]': backends native (exit 0)
 "$GEM_HOME/bin/classifier" --help: Usage: classifier (exit 0)
 "$GEM_HOME/bin/classifier" --version: X.Y.Z (exit 0)
 "$GEM_HOME/bin/keywords" --help: Usage: keywords (exit 0)
