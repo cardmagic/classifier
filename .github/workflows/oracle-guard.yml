@@ -1,0 +1,59 @@
+# Fail a pull request that adds, modifies, or deletes a protected oracle file.
+# An OWNER or MEMBER can accept such a change with a review of the current
+# head whose body contains a line that is exactly oracle-override.
+# See docs/formal-verification.md.
+#
+# The checker runs from the base commit. When that commit has no
+# script/oracle_guard.rb, the check prints a notice and exits 0.
+#
+# This workflow runs from the pull request head. A change to this file can
+# only be blocked by a repository ruleset, which is maintained separately.
+
+name: Oracle guard
+
+on:
+  pull_request:
+    branches: [ "master" ]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  oracle-guard:
+    name: oracle-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.event.pull_request.base.ref == 'master'
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+        ref: ${{ github.event.pull_request.base.sha }}
+    - name: Fetch the pull request base and head commits
+      run: |
+        git fetch --no-tags origin "${{ github.event.pull_request.base.sha }}"
+        git fetch --no-tags origin "refs/pull/${{ github.event.pull_request.number }}/head"
+    - name: Set up Ruby
+      uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b  # v1.353.0
+      with:
+        ruby-version: '3.4'
+    - name: Reject a changed verification oracle
+      env:
+        ORACLE_GUARD_BASE: ${{ github.event.pull_request.base.sha }}
+        ORACLE_GUARD_HEAD: ${{ github.event.pull_request.head.sha }}
+        ORACLE_GUARD_PR_NUMBER: ${{ github.event.pull_request.number }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        set -o pipefail
+        base="$ORACLE_GUARD_BASE"
+        if git cat-file -e "${base}:script/oracle_guard.rb" 2>/dev/null; then
+          mkdir -p "$RUNNER_TEMP/oracle-guard-base"
+          git archive "$base" script/oracle_guard.rb script/oracle_guard | tar -x -C "$RUNNER_TEMP/oracle-guard-base"
+          ruby "$RUNNER_TEMP/oracle-guard-base/script/oracle_guard.rb"
+        else
+          echo "oracle-guard: base commit has no script/oracle_guard.rb; nothing to enforce yet"
+          exit 0
+        fi
