@@ -178,7 +178,7 @@ module ResourceBudget # rubocop:disable Metrics/ModuleLength
   # Trustmark runtime toggle does not change. Setting the variable after
   # Classifier loaded with contracts enabled would leave them active.
   def contracts_enabled?
-    return false unless classifier_loaded?
+    return false unless classifier_loaded? && Classifier.const_defined?(:Trustmark, false)
 
     Classifier.const_get(:Trustmark).enabled?
   end
