@@ -3,6 +3,7 @@ require 'json'
 require 'minitest/autorun'
 require 'open3'
 require 'rbconfig'
+require 'tmpdir'
 require_relative '../../benchmarks/resource_budget'
 
 class ResourceBudgetTest < Minitest::Test
@@ -358,6 +359,96 @@ class ResourceBudgetTest < Minitest::Test
     end
   end
 
+  def test_measure_flag_sets_the_trustmark_variable_when_it_is_unset
+    out, err, status = Open3.capture3({ 'CLASSIFIER_TRUSTMARK' => nil },
+                                      RbConfig.ruby, '-I', lib_path, script_path, '--measure')
+
+    assert_predicate status, :success?, err
+    payload = JSON.parse(out, symbolize_names: true)
+
+    assert_equal %i[classification environment repetitions training], payload.keys.sort
+    assert_equal ResourceBudget::REPETITIONS, payload[:repetitions]
+  end
+
+  def test_measure_flag_overrides_a_nonzero_trustmark_variable
+    out, err, status = Open3.capture3({ 'CLASSIFIER_TRUSTMARK' => '1' },
+                                      RbConfig.ruby, '-I', lib_path, script_path, '--measure')
+
+    assert_predicate status, :success?, err
+    payload = JSON.parse(out, symbolize_names: true)
+
+    assert_equal %i[classification environment repetitions training], payload.keys.sort
+  end
+
+  def test_measure_flag_sets_the_trustmark_variable_before_classifier_loads
+    probe = <<~RUBY
+      at_exit do
+        loaded = defined?(Classifier)
+        enabled = loaded && Classifier.const_get(:Trustmark).enabled?
+        abort 'contracts were enabled while Classifier loaded' if enabled
+        abort 'classifier was not loaded' unless loaded
+      end
+    RUBY
+    with_preload(probe) do |preload|
+      out, err, status = Open3.capture3({ 'CLASSIFIER_TRUSTMARK' => '1' },
+                                        RbConfig.ruby, '-I', lib_path, '-r', preload, script_path, '--measure')
+
+      assert_predicate status, :success?, err
+      payload = JSON.parse(out, symbolize_names: true)
+
+      assert_equal %i[classification environment repetitions training], payload.keys.sort
+    end
+  end
+
+  def test_measure_flag_allows_an_enabled_trustmark_runtime_the_app_loaded
+    out, err, status = Open3.capture3({ 'CLASSIFIER_TRUSTMARK' => nil },
+                                      RbConfig.ruby, '-I', lib_path, '-rclassifier', '-rtrustmark',
+                                      script_path, '--measure')
+
+    assert_predicate status, :success?, err
+    payload = JSON.parse(out, symbolize_names: true)
+
+    assert_equal %i[classification environment repetitions training], payload.keys.sort
+  end
+
+  def test_measure_flag_aborts_when_contracts_stay_enabled_after_a_global_disable
+    with_preload("require 'classifier'\n::Trustmark.disable!\n") do |preload|
+      out, err, status = Open3.capture3({ 'CLASSIFIER_TRUSTMARK' => '1' },
+                                        RbConfig.ruby, '-I', lib_path, '-r', preload, script_path, '--measure')
+
+      assert_equal 1, status.exitstatus, out
+      assert_includes err, 'CLASSIFIER_TRUSTMARK=0 must be set before loading Classifier'
+    end
+  end
+
+  def test_measure_flag_aborts_when_contracts_were_enabled_even_if_the_variable_is_now_zero
+    with_preload("require 'classifier'\nENV['CLASSIFIER_TRUSTMARK'] = '0'\n") do |preload|
+      out, err, status = Open3.capture3({ 'CLASSIFIER_TRUSTMARK' => '1' },
+                                        RbConfig.ruby, '-I', lib_path, '-r', preload, script_path, '--measure')
+
+      assert_equal 1, status.exitstatus, out
+      assert_includes err, 'CLASSIFIER_TRUSTMARK=0 must be set before loading Classifier'
+    end
+  end
+
+  def test_measure_flag_still_sets_the_trustmark_when_classifier_was_already_loaded_in_consumer_mode
+    out, err, status = Open3.capture3({ 'CLASSIFIER_TRUSTMARK' => nil },
+                                      RbConfig.ruby, '-I', lib_path, '-rclassifier', script_path, '--measure')
+
+    assert_predicate status, :success?, err
+    payload = JSON.parse(out, symbolize_names: true)
+
+    assert_equal %i[classification environment repetitions training], payload.keys.sort
+  end
+
+  def test_measure_flag_aborts_when_classifier_was_preloaded_with_contracts_enabled
+    out, err, status = Open3.capture3({ 'CLASSIFIER_TRUSTMARK' => '1' },
+                                      RbConfig.ruby, '-I', lib_path, '-rclassifier', script_path, '--measure')
+
+    assert_equal 1, status.exitstatus, out
+    assert_includes err, 'CLASSIFIER_TRUSTMARK=0 must be set before loading Classifier'
+  end
+
   def test_script_aborts_with_a_diagnostic_without_the_native_stemmer
     out, err, status = Open3.capture3({ 'CLASSIFIER_PURE_RUBY_STEMMER' => 'true' },
                                       RbConfig.ruby, '-I', lib_path, script_path)
@@ -386,6 +477,14 @@ class ResourceBudgetTest < Minitest::Test
 
   def lib_path
     File.expand_path('../../lib', __dir__)
+  end
+
+  def with_preload(source)
+    Dir.mktmpdir('resource_budget_preload') do |dir|
+      path = File.join(dir, 'preload.rb')
+      File.write(path, source)
+      yield path
+    end
   end
 
   def within_budget_run_results

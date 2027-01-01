@@ -11,13 +11,15 @@
 # allocation ceiling set calibrated on GitHub ubuntu-latest runners. Run
 # `bundle exec rake compile` first.
 # The script prints the measured and ceiling values and exits 1 when any phase
-# exceeds a ceiling. `CLASSIFIER_TRUSTMARK=0 bundle exec ruby -Ilib
-# benchmarks/resource_budget.rb --measure` prints the raw measurements as JSON.
+# exceeds a ceiling. `bundle exec ruby -Ilib benchmarks/resource_budget.rb
+# --measure` prints the raw measurements as JSON. That mode sets
+# CLASSIFIER_TRUSTMARK=0 itself before Classifier loads, overriding any other
+# value, and aborts when Classifier was already loaded with contracts enabled.
 #
-# The measurement runs in a child Ruby process with CLASSIFIER_TRUSTMARK=0 set
-# before Classifier is loaded, so it measures the default consumer path with
-# no test helper and no coverage tool. Loading this file as a library does not
-# run the benchmark.
+# The default budget run measures in a child Ruby process with
+# CLASSIFIER_TRUSTMARK=0 set before Classifier is loaded, so it measures the
+# default consumer path with no test helper and no coverage tool. Loading this
+# file as a library does not run the benchmark.
 
 require 'etc'
 require 'json'
@@ -155,6 +157,34 @@ module ResourceBudget # rubocop:disable Metrics/ModuleLength
 
     abort "resource budget ceilings require the native stemmer; current stemmer backend is #{backend}. " \
           'Run `bundle exec rake compile` first, and unset CLASSIFIER_PURE_RUBY_STEMMER if it is set.'
+  end
+
+  # The budget measures the default consumer path, so `--measure` sets
+  # CLASSIFIER_TRUSTMARK=0 itself before Classifier loads. Setting the variable
+  # after Classifier loaded under another value would not undo the contracts,
+  # so report the documented diagnostic in that case.
+  def measure_cli
+    enable_consumer_mode
+    puts JSON.generate(measure)
+  end
+
+  def enable_consumer_mode
+    abort 'CLASSIFIER_TRUSTMARK=0 must be set before loading Classifier' if contracts_enabled?
+
+    ENV['CLASSIFIER_TRUSTMARK'] = '0'
+  end
+
+  # Classifier records its own load-time trustmark state, which the host app's
+  # Trustmark runtime toggle does not change. Setting the variable after
+  # Classifier loaded with contracts enabled would leave them active.
+  def contracts_enabled?
+    return false unless classifier_loaded?
+
+    Classifier.const_get(:Trustmark).enabled?
+  end
+
+  def classifier_loaded?
+    $LOADED_FEATURES.any? { |path| path.end_with?('/classifier.rb') }
   end
 
   def measure_in_subprocess
@@ -320,7 +350,7 @@ end
 
 if File.expand_path($PROGRAM_NAME) == File.expand_path(__FILE__)
   if ARGV == ['--measure']
-    puts JSON.generate(ResourceBudget.measure)
+    ResourceBudget.measure_cli
   else
     exit ResourceBudget.run
   end

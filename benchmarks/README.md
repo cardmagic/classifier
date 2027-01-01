@@ -223,7 +223,11 @@ uses separate allocation ceilings calibrated from GitHub `ubuntu-latest`
 runners; the time ceilings stay the same. The script aborts with a
 diagnostic when the stemmer backend is not `native`, and exits 1 listing every
 exceeded ceiling. To print the raw measurements as JSON instead, run
-`CLASSIFIER_TRUSTMARK=0 bundle exec ruby -Ilib benchmarks/resource_budget.rb --measure`.
+`bundle exec ruby -Ilib benchmarks/resource_budget.rb --measure`. That mode
+sets `CLASSIFIER_TRUSTMARK=0` itself before Classifier loads, so the caller
+does not need to set it; any other value in the environment is overridden.
+It aborts with a diagnostic when Classifier was already loaded with contracts
+enabled.
 
 ## Data sources and licenses
 
