@@ -19,7 +19,10 @@ bundle install
 
 The documented examples must run, and the static docs checks must pass:
 
+Run each command on its own, or start the block with `set -e`:
+
 ```bash
+set -e
 bundle exec ruby -Ilib -Itest test/docs/documentation_test.rb
 ruby .claude/skills/audit-docs/check_docs.rb
 ```
@@ -35,7 +38,10 @@ The full docs audit lives in `.claude/skills/audit-docs/SKILL.md`.
 does not compile the C extensions, and it does not run `test:consumer` or
 `test:proofs`. Compile first, then confirm both native backends loaded:
 
+Run each command on its own, or start the block with `set -e`:
+
 ```bash
+set -e
 bundle exec rake compile
 bundle exec ruby -Ilib -e 'require "classifier"; abort "C extensions not loaded" unless [Classifier::LSI.backend, Classifier::Stemmer.backend] == %i[native native]'
 bundle exec rake test
@@ -66,10 +72,10 @@ Assign `GEM_HOME` on its own line before any later expansion. A single
 `export GEM_HOME=... GEM_PATH=$GEM_HOME` line expands `$GEM_HOME` before
 the assignment takes effect.
 
-Install a cleanup trap immediately after creating the throwaway
-directories, so a failed check still removes them. The block runs in a
-subshell, so the parent shell environment is unchanged. `trap 'exit 130' INT`
-and `trap 'exit 143' TERM` make an interrupt still run the EXIT cleanup.
+Install a cleanup trap before creating the throwaway directories, so a
+failed check still removes them. The block runs in a subshell, so the
+parent shell environment is unchanged. `trap 'exit 130' INT` and
+`trap 'exit 143' TERM` make an interrupt still run the EXIT cleanup.
 
 `gem install` fetches the gemspec runtime dependencies into the throwaway
 `GEM_HOME`. Isolating `GEM_PATH` to that directory still lets Ruby load
@@ -106,8 +112,8 @@ GEM_HOME="$VERIFY_GEM_HOME"
 export GEM_HOME
 export GEM_PATH="$GEM_HOME"
 export PATH="$GEM_HOME/bin:$PATH"
+gem install "$VERIFY_GEM_HOME/classifier.gem" --no-document --no-user-install
 hash -r
-gem install "$VERIFY_GEM_HOME/classifier.gem" --no-document
 
 test "$(command -v classifier)" = "$GEM_HOME/bin/classifier"
 test "$(command -v keywords)" = "$GEM_HOME/bin/keywords"
@@ -163,7 +169,7 @@ bundle exec rake test:consumer: N runs, N assertions, 0 failures, 0 errors (exit
 bundle exec rake test:proofs: proof inventory passed (exit 0)
 NATIVE_VECTOR=true bundle exec rake test: N runs, N assertions, 0 failures, 0 errors (exit 0)
 bundle exec rubocop: no offenses detected (exit 0)
-gem install "$VERIFY_GEM_HOME/classifier.gem": installed, extensions compiled (exit 0)
+gem install "$VERIFY_GEM_HOME/classifier.gem" --no-document --no-user-install: installed, extensions compiled (exit 0)
 ruby -e 'require "classifier"; abort "Installed C extensions not loaded" unless [Classifier::LSI.backend, Classifier::Stemmer.backend] == %i[native native]': backends native (exit 0)
 "$GEM_HOME/bin/classifier" --help: Usage: classifier (exit 0)
 "$GEM_HOME/bin/classifier" --version: X.Y.Z (exit 0)
