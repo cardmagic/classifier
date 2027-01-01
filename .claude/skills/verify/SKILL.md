@@ -17,30 +17,36 @@ bundle install
 
 ## 1. Docs checks
 
-The documented examples must run, and the static docs checks must pass:
+The static docs checks must pass. The documented examples live in
+`test/docs/documentation_test.rb`, which `rake test` already runs as part
+of `test:main`. Do not run that file here, before the C extensions are
+compiled.
 
-Run each command on its own, or start the block with `set -e`:
+Run this block as one shell invocation:
 
 ```bash
+(
 set -e
-bundle exec ruby -Ilib -Itest test/docs/documentation_test.rb
 ruby .claude/skills/audit-docs/check_docs.rb
+)
 ```
 
-Both must exit 0. A `documentation_test.rb` failure means the docs and the
-code disagree; fix one side, never weaken an assertion. `check_docs.rb`
-failures are static docs problems (dashes, links, anchors); fix the docs.
-The full docs audit lives in `.claude/skills/audit-docs/SKILL.md`.
+`check_docs.rb` must exit 0. Failures are static docs problems (dashes,
+links, anchors); fix the docs. The full docs audit lives in
+`.claude/skills/audit-docs/SKILL.md`.
 
 ## 2. Build, test, lint
 
 `bundle exec rake test` depends on `test:main` and `test:ractor` only. It
 does not compile the C extensions, and it does not run `test:consumer` or
-`test:proofs`. Compile first, then confirm both native backends loaded:
+`test:proofs`. `test:main` includes `test/docs/documentation_test.rb`, so
+compile first and the documented examples then run against the native
+backends.
 
-Run each command on its own, or start the block with `set -e`:
+Run this block as one shell invocation:
 
 ```bash
+(
 set -e
 bundle exec rake compile
 bundle exec ruby -Ilib -e 'require "classifier"; abort "C extensions not loaded" unless [Classifier::LSI.backend, Classifier::Stemmer.backend] == %i[native native]'
@@ -49,10 +55,13 @@ bundle exec rake test:consumer
 bundle exec rake test:proofs
 NATIVE_VECTOR=true bundle exec rake test
 bundle exec rubocop
+)
 ```
 
 `rake compile` builds `classifier_ext` and `stemmer_ext`. The backend check
-must print nothing and exit 0. `rake test` runs the unit and Ractor suites.
+must print nothing and exit 0. `rake test` runs the unit and Ractor suites,
+including the documentation tests. A `documentation_test.rb` failure means
+the docs and the code disagree; fix one side, never weaken an assertion.
 `rake test:consumer` reruns the ordinary consumer paths with the contract
 DSL inert. `rake test:proofs` checks the Z3 proof inventory and needs `z3`
 on `PATH`. `NATIVE_VECTOR=true bundle exec rake test` reruns the suite with
@@ -160,11 +169,10 @@ command you ran and its result, with pass counts and exit status. For
 example:
 
 ```text
-bundle exec ruby -Ilib -Itest test/docs/documentation_test.rb: N runs, N assertions, 0 failures, 0 errors (exit 0)
 ruby .claude/skills/audit-docs/check_docs.rb: PASS (exit 0)
 bundle exec rake compile: classifier_ext and stemmer_ext built (exit 0)
 bundle exec ruby -Ilib -e '... native backends ...': backends native (exit 0)
-bundle exec rake test: N runs, N assertions, 0 failures, 0 errors (exit 0)
+bundle exec rake test: N runs, N assertions, 0 failures, 0 errors (exit 0), including documentation_test.rb
 bundle exec rake test:consumer: N runs, N assertions, 0 failures, 0 errors (exit 0)
 bundle exec rake test:proofs: proof inventory passed (exit 0)
 NATIVE_VECTOR=true bundle exec rake test: N runs, N assertions, 0 failures, 0 errors (exit 0)
