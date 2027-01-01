@@ -50,9 +50,16 @@ The documentation test is part of `rake test`, so a red suite blocks a release.
 The shell examples are not covered by the unit test. Build the gem, install it
 into a throwaway `GEM_HOME`, and run the commands as a new user would.
 
+Assign `GEM_HOME` on its own line before any later expansion. A single
+`export GEM_HOME=... GEM_PATH=$GEM_HOME` line expands `$GEM_HOME` before
+the assignment takes effect.
+
 ```bash
 gem build classifier.gemspec
-export GEM_HOME=$(mktemp -d) GEM_PATH=$GEM_HOME PATH=$GEM_HOME/bin:$PATH
+GEM_HOME=$(mktemp -d)
+export GEM_HOME
+export GEM_PATH="$GEM_HOME"
+export PATH="$GEM_HOME/bin:$PATH"
 gem install classifier-*.gem --no-document
 ```
 

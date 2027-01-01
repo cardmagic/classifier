@@ -116,6 +116,15 @@ bundle exec rake console
 bundle exec rake doc
 ```
 
+## Verification
+
+Before opening or updating a pull request, run the checks in
+[`.claude/skills/verify/SKILL.md`](.claude/skills/verify/SKILL.md).
+
+Every pull request description must include a concise verification evidence
+block: the commands that were run and their results, with pass counts and
+exit status. Prose alone is not evidence.
+
 ## Architecture
 
 ### Core Components
