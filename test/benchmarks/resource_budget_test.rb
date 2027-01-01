@@ -431,6 +431,15 @@ class ResourceBudgetTest < Minitest::Test
     end
   end
 
+  def test_measure_flag_aborts_when_contracts_were_loaded_before_the_classifier
+    out, err, status = Open3.capture3({ 'CLASSIFIER_TRUSTMARK' => '1' },
+                                      RbConfig.ruby, '-I', lib_path, '-rclassifier/contracts',
+                                      script_path, '--measure')
+
+    assert_equal 1, status.exitstatus, out
+    assert_includes err, 'CLASSIFIER_TRUSTMARK=0 must be set before loading Classifier'
+  end
+
   def test_measure_flag_still_sets_the_trustmark_when_classifier_was_already_loaded_in_consumer_mode
     out, err, status = Open3.capture3({ 'CLASSIFIER_TRUSTMARK' => nil },
                                       RbConfig.ruby, '-I', lib_path, '-rclassifier', script_path, '--measure')
