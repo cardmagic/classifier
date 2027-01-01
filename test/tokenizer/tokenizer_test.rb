@@ -547,3 +547,5 @@ class TokenizerTest < Minitest::Test
     assert_equal({ b: 2, a: 1 }, Classifier::Tokenizer.term_counts(tokenizer, 'b||a|b|'))
   end
 end
+
+require_relative 'tokenizer_property_test'
