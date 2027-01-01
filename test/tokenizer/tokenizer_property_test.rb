@@ -238,6 +238,15 @@ class TokenizerPropertyTest < Minitest::Test
     end
   end
 
+  def test_word_and_symbol_passes_split_cafe_with_accent
+    STEM_ALGORITHMS.each do |stemmer|
+      assert_equal %w[caf É], default_tokenizer(1, true, stemmer).tokenize('CAFÉ')
+      assert_equal %w[caf], default_tokenizer(1, false, stemmer).tokenize('CAFÉ')
+    end
+    assert_equal({ caf: 1, É: 1 }, 'CAFÉ'.word_hash(1))
+    assert_equal({ caf: 1 }, 'CAFÉ'.clean_word_hash(1))
+  end
+
   def test_pure_ruby_stemmer_properties
     CASES.times do |index|
       run_property_case('pure Ruby stemmer properties', index) do |context|
