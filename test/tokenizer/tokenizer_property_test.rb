@@ -44,7 +44,7 @@ class TokenizerPropertyTest < Minitest::Test
   ]).freeze
   STEMMER_EDGE_INPUTS = [
     "\0", "\0abc", "abc\0", "abc\0def", "running\0ignored", "café\0ignored",
-    "\xFF\0\xFE".b, "\x00\x00".b, 'a'.b, (0..255).to_a.pack('C*')
+    "\xFF\x00\xFE".b, "\x00\x00".b, 'a'.b, (1..255).to_a.pack('C*')
   ].freeze
   LEADING_NUL_INPUTS = ["\0", "\0abc", "\0\0x"].freeze
   INVALID_UTF8_INPUTS = [
@@ -289,20 +289,27 @@ class TokenizerPropertyTest < Minitest::Test
   private
 
   def run_property_case(property, index)
-    seed = BASE_SEED + index
-    Kernel.srand(seed)
+    case_seed = BASE_SEED + index
+    continuation_seed = Kernel.rand(1 << 64)
+    Kernel.srand(case_seed)
     context = nil
     yield ->(value) { context = value }
   rescue Minitest::Skip
     raise
   rescue Minitest::Assertion => e
-    details = "#{property} failed: seed=#{seed} case=#{index} input=#{context.inspect}"
+    details = property_failure_details(property, index, case_seed, context)
     warn details
     raise Minitest::Assertion, "#{details}: #{e.message}", e.backtrace
   rescue StandardError => e
-    details = "#{property} failed: seed=#{seed} case=#{index} input=#{context.inspect}"
+    details = property_failure_details(property, index, case_seed, context)
     warn details
     raise e, "#{details}: #{e.class}: #{e.message}", e.backtrace
+  ensure
+    Kernel.srand(continuation_seed) if continuation_seed
+  end
+
+  def property_failure_details(property, index, case_seed, context)
+    "#{property} failed: seed=#{BASE_SEED} case=#{index} case_seed=#{case_seed} input=#{context.inspect}"
   end
 
   def generated_text(index)
