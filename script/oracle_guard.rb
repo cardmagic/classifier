@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Compare a pull request with its base and fail when a protected oracle file
-# is modified or deleted. See docs/formal-verification.md for the override.
+# is added, modified, or deleted. See docs/formal-verification.md.
 #
 #   ruby script/oracle_guard.rb
 #
@@ -9,7 +9,7 @@
 #   ORACLE_GUARD_BASE   base commit or ref (default: merge-base with origin/master)
 #   ORACLE_GUARD_HEAD   head commit or ref (default: HEAD)
 #   GITHUB_REPOSITORY, GITHUB_TOKEN, ORACLE_GUARD_PR_NUMBER
-#                       used to verify a maintainer oracle-override label
+#                       used to verify an approving review of the current head
 
 require_relative 'oracle_guard/compare'
 require_relative 'oracle_guard/repository'
@@ -24,21 +24,27 @@ module OracleGuard
     head = env['ORACLE_GUARD_HEAD'] || 'HEAD'
     merge_base = git_merge_base(base, head, repo_root)
     findings = compare(load_git_tree(merge_base, repo_root), load_git_tree(head, repo_root))
-    report_and_exit(findings, env, head)
+    report_and_exit(findings, env, resolve_sha(head, repo_root))
+  end
+
+  def resolve_sha(ref, repo_root)
+    output, status = Open3.capture2('git', '-C', repo_root, 'rev-parse', ref)
+    raise "git rev-parse failed for #{ref}" unless status.success?
+
+    output.strip
   end
 
   def report_and_exit(findings, env, head_sha)
     if findings.empty?
-      puts 'oracle-guard: protected oracle files are unchanged or only tightened'
+      puts 'oracle-guard: protected oracle files are unchanged'
       return 0
     end
 
     begin
-      context = fetch_override_context(
+      reviews = fetch_reviews(
         repository: env['GITHUB_REPOSITORY'],
         token: env['GITHUB_TOKEN'],
-        pr_number: env['ORACLE_GUARD_PR_NUMBER'],
-        head_sha: head_sha
+        pr_number: env['ORACLE_GUARD_PR_NUMBER']
       )
     rescue OverrideError => e
       warn "oracle-guard: override check failed: #{e.message}"
@@ -46,15 +52,15 @@ module OracleGuard
       return 1
     end
 
-    if override_allowed?(context)
-      puts "oracle-guard: maintainer override #{OVERRIDE_LABEL} is in effect for #{head_sha} (applied by #{context[:labeled_by]})"
+    if override_allowed?(reviews, head_sha)
+      puts "oracle-guard: approving review is in effect for #{head_sha}"
       findings.each { |finding| puts "  #{finding}" }
       return 0
     end
 
-    warn 'oracle-guard: a protected oracle file was modified or deleted'
+    warn 'oracle-guard: a protected oracle file was added, modified, or deleted'
     findings.each { |finding| warn "  #{finding}" }
-    warn "Apply the #{OVERRIDE_LABEL} label as a repository maintainer after the latest push to accept this change."
+    warn 'An OWNER or MEMBER must approve this pull request at the current head to accept this change.'
     1
   end
 end

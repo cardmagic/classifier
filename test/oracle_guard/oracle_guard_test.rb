@@ -16,24 +16,15 @@ class OracleGuardTest < Minitest::Test
     assert_empty OracleGuard.compare(files, files)
   end
 
-  def test_live_ceiling_tightening_passes
+  def test_live_resource_budget_edit_fails
     base = working_tree_oracle
     head = working_tree_oracle
     original = base['benchmarks/resource_budget.rb']
-    changed = original.sub('allocations: 27_659', 'allocations: 20_000')
+    value = original[/allocations:\s*([0-9_]+)/, 1]
+    changed = original.sub("allocations: #{value}", "allocations: #{value.delete('_').to_i + 1}")
     head['benchmarks/resource_budget.rb'] = changed
 
-    refute_equal original, changed
-    assert_empty OracleGuard.compare(base, head)
-  end
-
-  def test_live_linux_ceiling_raise_fails
-    base = working_tree_oracle
-    head = working_tree_oracle
-    original = base['benchmarks/resource_budget.rb']
-    changed = original.sub('allocations: 57_635', 'allocations: 80_000')
-    head['benchmarks/resource_budget.rb'] = changed
-
+    refute_nil value
     refute_equal original, changed
     assert_finding OracleGuard.compare(base, head), 'benchmarks/resource_budget.rb', /modified/
   end

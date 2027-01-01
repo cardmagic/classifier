@@ -1,17 +1,18 @@
-# Fail a pull request that modifies or deletes a protected oracle file.
-# A repository maintainer can accept such a change by applying the
-# oracle-override label after the latest push. See docs/formal-verification.md.
+# Fail a pull request that adds, modifies, or deletes a protected oracle file.
+# An OWNER or MEMBER can accept such a change by approving the pull request
+# at the current head. See docs/formal-verification.md.
 #
 # This workflow runs from the pull request head. A change to this file can
-# only be blocked by an out-of-band control such as a path ruleset or a
-# required CODEOWNERS review.
+# only be blocked by a repository ruleset, which is maintained separately.
 
 name: Oracle guard
 
 on:
   pull_request:
     branches: [ "master" ]
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened]
+  pull_request_review:
+    types: [submitted, dismissed]
 
 permissions:
   contents: read
@@ -22,11 +23,13 @@ jobs:
     name: oracle-guard
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    if: github.event.pull_request.base.ref == 'master'
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         fetch-depth: 0
         persist-credentials: false
+        ref: ${{ github.event.pull_request.head.sha }}
     - name: Fetch the pull request base and head commits
       run: |
         git fetch --no-tags origin "${{ github.event.pull_request.base.sha }}"
@@ -35,13 +38,14 @@ jobs:
       uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b  # v1.353.0
       with:
         ruby-version: '3.4'
-    - name: Reject a modified or deleted verification oracle
+    - name: Reject a changed verification oracle
       env:
         ORACLE_GUARD_BASE: ${{ github.event.pull_request.base.sha }}
         ORACLE_GUARD_HEAD: ${{ github.event.pull_request.head.sha }}
         ORACLE_GUARD_PR_NUMBER: ${{ github.event.pull_request.number }}
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
+        set -o pipefail
         base="${{ github.event.pull_request.base.sha }}"
         if git cat-file -e "${base}:script/oracle_guard.rb"; then
           mkdir -p "$RUNNER_TEMP/oracle-guard-base"

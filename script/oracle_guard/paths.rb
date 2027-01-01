@@ -15,6 +15,8 @@ module OracleGuard
   GUARD_WORKFLOW = '.github/workflows/oracle-guard.yml'
   RESOURCE_BUDGET_WORKFLOW = '.github/workflows/resource-budgets.yml'
   RUBY_WORKFLOW = '.github/workflows/ruby.yml'
+  HARNESS_MARKERS = /test:proofs|test:consumer|resource_budget/
+  NAMED_WORKFLOWS = [RUBY_WORKFLOW, RESOURCE_BUDGET_WORKFLOW, GUARD_WORKFLOW].freeze
 
   Finding = Struct.new(:path, :message, keyword_init: true) do
     def to_s
@@ -24,13 +26,14 @@ module OracleGuard
 
   module_function
 
-  def protected_content_path?(path)
+  def protected_path?(path, base = nil, head = nil)
     contract_path?(path) || property_path?(path) || verification_path?(path) ||
-      path == RAKEFILE_PATH || path == ADR_PATH || guard_path?(path)
+      path == RAKEFILE_PATH || path == ADR_PATH || path == RESOURCE_BUDGET_PATH ||
+      guard_path?(path) || harness_workflow?(path, base, head)
   end
 
   def loaded_path?(path)
-    protected_content_path?(path) || path == RESOURCE_BUDGET_PATH || workflow_path?(path)
+    protected_path?(path) || workflow_path?(path)
   end
 
   def workflow_path?(path)
@@ -52,5 +55,12 @@ module OracleGuard
   def guard_path?(path)
     path == GUARD_SCRIPT || path.start_with?(GUARD_DIR_PREFIX) ||
       path.start_with?(GUARD_TEST_DIR_PREFIX) || path == GUARD_WORKFLOW
+  end
+
+  def harness_workflow?(path, base = nil, head = nil)
+    return true if NAMED_WORKFLOWS.include?(path)
+    return false unless workflow_path?(path)
+
+    [base, head].compact.any? { |source| source.match?(HARNESS_MARKERS) }
   end
 end
