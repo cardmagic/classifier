@@ -68,9 +68,12 @@ strings. `Tokenizer::Default` is the built-in pipeline as an object and
 `Tokenizer::NGram` joins adjacent terms with `_`. A lambda is not accepted
 because a model saves its tokenizer's class name and `config`, not the object.
 
-Stemming is separate from tokenization. `Classifier::Stemmer` ships Porter (the
-default, giving the same stems as the old fast-stemmer gem) and Porter2 (the
-Snowball English stemmer, opt-in). The C implementation lives in
+`Classifier::Stemmer` is a separate component from the tokenizer interface. The
+built-in `Tokenizer::Default` pipeline calls it for each term after lowercasing,
+stop-word removal, and the short-word check, and a custom tokenizer owns
+stemming along with the rest of the pipeline. `Classifier::Stemmer` ships Porter
+(the default, giving the same stems as the old fast-stemmer gem) and Porter2
+(the Snowball English stemmer, opt-in). The C implementation lives in
 `ext/classifier_stemmer` and plain Ruby copies live in
 `lib/classifier/stemmer/porter.rb` and `lib/classifier/stemmer/porter2.rb`.
 Models record which stemmer their tokenizer uses and rebuild it on load.
@@ -129,21 +132,25 @@ regardless of corpus size. Each line is one document. `Streaming::LineReader`
 groups lines into batches, `Streaming::MultiIO` reads several files or IO
 objects in sequence while keeping only one file open, and
 `Streaming::Progress` reports completed lines and, when the file size allows,
-an estimate of the total. Bayes, Logistic Regression, and k-Nearest Neighbors
-accept `train_from_stream`; TF-IDF accepts `fit_from_stream`; LSI has its own
-`add_batch` path and incremental mode. See [Streaming](streaming.md).
+an estimate of the total. Bayes, Logistic Regression, k-Nearest Neighbors, and
+LSI accept `train_from_stream`; TF-IDF accepts `fit_from_stream`; LSI also has
+its own `add_batch` path and incremental mode. See [Streaming](streaming.md).
 
 ## Batch classification and Ractors
 
 `Classifier::Bayes#classify_batch` and
 `Classifier::LogisticRegression#classify_batch` return the labels `classify`
-returns, in input order. With `parallel: true` on Ruby 3.3 or newer, the batch
-runs across Ractors in hybrid mode: the calling Ractor tokenizes and the
-workers score, because Regexp use in a non-main Ractor was unsafe on Ruby 3.3
-and 3.4. On Ruby 4.0 and newer, a tokenizer that can be shared with Ractors
-runs fully parallel, with workers tokenizing and scoring. Without a usable
-Ractor, for small batches, or for models that hold native `Classifier::Linalg`
-objects, the batch runs serially. Every mode returns the same output. See
+returns, in input order. With `parallel: true`, the batch runs in one of three
+modes. On Ruby 4.0 and newer, a tokenizer that can be shared with Ractors runs
+fully parallel, with workers tokenizing and scoring. On Ruby 3.3 and 3.4, and
+on Ruby 4.0 and newer with the built-in pipeline or any tokenizer that cannot
+be shared, the batch runs in hybrid mode: the calling Ractor tokenizes and the
+workers score, because Regexp use in a non-main Ractor crashed in the project's
+tests on Ruby 3.3 and 3.4. The batch runs serially on older Rubies or without a
+usable Ractor, for fewer than 256 texts, when an element is not a String, for
+an unfitted logistic regression, for a subclass that overrides `classify`, or
+for a model or tokenizer holding a native `Classifier::Linalg` object. Every
+mode returns the same output. See
 [Batch classification](batch-classification.md).
 
 ## Contract-first verification
@@ -155,14 +162,20 @@ serialization and loading, and tokenization. Reviews check whether a contract,
 schema, or public API boundary changed, whether the contracts still match the
 requirement, and whether the harness and property suites passed.
 
-Contracts live in `lib/classifier/contracts.rb` and
-`lib/classifier/contracts/`, next to the code they check, and run with property
-tests and resource budgets in development and CI. Setting `CLASSIFIER_TRUSTMARK=1`
-before loading Classifier enables the Trustmark runtime contracts in
-development and CI. In the default consumer mode neither Trustmark nor Prism is
-required, the runtime checkers are not loaded, and methods are not wrapped.
-Input validation and safety guards run in every mode, with or without
-Trustmark.
+Contracts are declared where they apply. The Z3 proof inventory covers 22
+obligations across six files, with scalar contracts beside the math helpers
+they check (`lib/classifier/bayes.rb`, `bayes/packed_layout_math.rb`,
+`lsi/index_math.rb`, `knn/neighbor_math.rb`, `tfidf/term_math.rb`, and
+`parallel_batch/partition_math.rb`). Runtime checkers for whole-model counts
+and classifier outputs live in `lib/classifier/contracts.rb` and
+`lib/classifier/contracts/`, outside the proved files because
+`trustmark verify` requires every contract in a verified file to be provable.
+Contracts run with property tests and resource budgets in development and CI.
+Setting `CLASSIFIER_TRUSTMARK=1` before loading Classifier enables the
+Trustmark runtime contracts in development and CI. In the default consumer
+mode neither Trustmark nor Prism is required, the runtime checkers are not
+loaded, and methods are not wrapped. Input validation and safety guards run in
+every mode, with or without Trustmark.
 
 Runtime checks and property tests are not proofs. The Z3 proofs cover the 22
 listed scalar integer helpers in the project's proof inventory, and the
