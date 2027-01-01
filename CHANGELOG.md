@@ -6,6 +6,11 @@
   only as a local file and does not run commands passed as that argument. It
   prints a usage message and exits with a nonzero status when the file
   argument is missing.
+- `benchmarks/resource_budget.rb --measure` no longer requires the caller to
+  set `CLASSIFIER_TRUSTMARK=0`; it sets the variable itself before loading
+  Classifier, overriding other values, and prints the raw measurements as
+  JSON. It aborts with a diagnostic when Classifier was already loaded with
+  contracts enabled.
 - `benchmarks/resource_budget.rb` uses allocation ceilings calibrated for
   Ruby 3.4 on Linux when it runs in that environment. The Ruby 4.0.10
   ceilings are unchanged. Time ceilings stay the same on both.
