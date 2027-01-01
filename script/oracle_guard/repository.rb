@@ -1,0 +1,36 @@
+# frozen_string_literal: true
+
+require 'open3'
+
+module OracleGuard
+  module_function
+
+  def load_git_tree(ref, repo_root)
+    files = {}
+    listing, status = Open3.capture2('git', '-C', repo_root, 'ls-tree', '-r', '--name-only', ref)
+    raise "git ls-tree failed for #{ref}" unless status.success?
+
+    listing.split("\n").each do |path|
+      next if path.empty? || !oracle_path?(path)
+
+      content, show_status = Open3.capture2('git', '-C', repo_root, 'show', "#{ref}:#{path}")
+      files[path] = content if show_status.success?
+    end
+    files
+  end
+
+  def git_merge_base(base, head, repo_root)
+    output, status = Open3.capture2('git', '-C', repo_root, 'merge-base', base, head)
+    raise "git merge-base failed for #{base} and #{head}" unless status.success?
+
+    output.strip
+  end
+
+  def default_base(repo_root)
+    %w[origin/master master].each do |ref|
+      _out, status = Open3.capture2('git', '-C', repo_root, 'rev-parse', '--verify', ref)
+      return git_merge_base(ref, 'HEAD', repo_root) if status.success?
+    end
+    raise 'could not determine a base ref; set ORACLE_GUARD_BASE'
+  end
+end

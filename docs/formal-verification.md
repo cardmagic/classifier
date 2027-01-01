@@ -128,6 +128,23 @@ generator tests, RuboCop, RBS/Steep typechecking on Ruby 3.4, `test:consumer`
 on Ruby 4.1 (covering all classifiers, including Bayes), and `test:proofs` with
 Z3 on Ruby 4.0 and 4.1.
 
+## Oracle guard
+
+Pull requests also run the `oracle-guard` check. The check diffs the pull
+request against its base and fails when the change weakens the verification
+oracle: runtime contracts in `lib/classifier/contracts.rb` and
+`lib/classifier/contracts/`, property tests in `test/property/`, the Z3 proof
+inventory in the Rakefile and `test/verification/test_proof_inventory.rb`,
+the ceilings in `benchmarks/resource_budget.rb`, the harness jobs in CI, or
+`docs/adr/0001-contract-first-verification.md`. Adding contracts, tests, or
+proofs passes. Runtime checks and property tests are not proofs.
+
+A maintainer can accept a weakening change by applying the `oracle-override`
+label. The job treats the label as an override only when the GitHub API shows
+that a user with admin or maintain permission applied it. A label applied by
+anyone else does not pass the check. After the maintainer decides, remove the
+label if later commits should be checked again.
+
 ## Measured consumer cost and isolated packaging check
 
 A repeated paired benchmark (9 alternating repetitions per mode on Ruby 4.1.0

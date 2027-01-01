@@ -1,0 +1,39 @@
+# Fail a pull request that removes or weakens the verification oracle.
+# A repository maintainer can accept such a change by applying the
+# oracle-override label. See docs/formal-verification.md.
+
+name: Oracle guard
+
+on:
+  pull_request:
+    branches: [ "master" ]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  oracle-guard:
+    name: oracle-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Fetch the pull request base commit
+      run: git fetch --no-tags origin "${{ github.event.pull_request.base.sha }}"
+    - name: Set up Ruby
+      uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b  # v1.353.0
+      with:
+        ruby-version: '3.4'
+        bundler-cache: true
+    - name: Reject a weakened verification oracle
+      env:
+        ORACLE_GUARD_BASE: ${{ github.event.pull_request.base.sha }}
+        ORACLE_GUARD_HEAD: ${{ github.sha }}
+        ORACLE_GUARD_PR_NUMBER: ${{ github.event.pull_request.number }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: bundle exec ruby script/oracle_guard.rb

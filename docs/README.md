@@ -41,6 +41,7 @@ The [README](../README.md) gives the short tour. These pages give the detail.
 ## Project decisions
 
 - [Contract-first verification](adr/0001-contract-first-verification.md): review contracts, not code line by line
+- [Formal verification and executable contracts](formal-verification.md): proofs, runtime contracts, and the oracle-guard check
 
 ## Which classifier
 
