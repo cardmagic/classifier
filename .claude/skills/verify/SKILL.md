@@ -1,6 +1,6 @@
 ---
 name: verify
-description: End-to-end pre-PR verification: docs checks, native build, full test suite, lint, and a real gem install with CLI smoke checks. Use before opening or updating a pull request, then paste the evidence block into the PR description.
+description: "End-to-end pre-PR verification: docs checks, native build, full test suite, lint, and a real gem install with CLI smoke checks. Use before opening or updating a pull request, then paste the evidence block into the PR description."
 ---
 
 # Verify before a pull request
@@ -91,9 +91,10 @@ parent shell environment is unchanged. `trap 'exit 130' INT` and
 its default gems. Call the installed binaries by their full paths so an
 older gem already on `PATH` cannot hide a broken gemspec.
 
-Clear `RUBYLIB`, `RUBYOPT`, `BUNDLE_GEMFILE`, and `BUNDLE_BIN_PATH` before
-setting `GEM_HOME`, so a checkout path or Bundler setup cannot load the
-working tree instead of the installed gem. Record the repository Ruby
+Clear `RUBYLIB`, `RUBYOPT`, `BUNDLE_GEMFILE`, `BUNDLE_BIN_PATH`,
+`RUBYGEMS_GEMDEPS`, and `NATIVE_VECTOR` before setting `GEM_HOME`, so a
+checkout path, Bundler setup, or leftover fallback flag cannot load the
+working tree or skip the native backends. Record the repository Ruby
 before `cd "$WORKDIR"` with
 `RUBY_BIN=$(ruby -rrbconfig -e 'print RbConfig.ruby')`. Put that
 interpreter's directory on `PATH` immediately after `"$GEM_HOME/bin"`,
@@ -124,7 +125,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-unset RUBYLIB RUBYOPT BUNDLE_GEMFILE BUNDLE_BIN_PATH
+unset RUBYLIB RUBYOPT BUNDLE_GEMFILE BUNDLE_BIN_PATH RUBYGEMS_GEMDEPS NATIVE_VECTOR
 RUBY_BIN=$(ruby -rrbconfig -e 'print RbConfig.ruby')
 
 VERIFY_GEM_HOME=$(mktemp -d)

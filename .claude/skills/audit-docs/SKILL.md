@@ -55,11 +55,13 @@ Assign `GEM_HOME` on its own line before any later expansion. A single
 the assignment takes effect.
 
 ```bash
+unset RUBYLIB RUBYOPT BUNDLE_GEMFILE BUNDLE_BIN_PATH RUBYGEMS_GEMDEPS NATIVE_VECTOR
+RUBY_BIN=$(ruby -rrbconfig -e 'print RbConfig.ruby')
 GEM_HOME=$(mktemp -d)
+gem build classifier.gemspec --output "$GEM_HOME/classifier.gem"
 export GEM_HOME
 export GEM_PATH="$GEM_HOME"
-export PATH="$GEM_HOME/bin:$PATH"
-gem build classifier.gemspec --output "$GEM_HOME/classifier.gem"
+export PATH="$GEM_HOME/bin:$(dirname "$RUBY_BIN"):$PATH"
 gem install "$GEM_HOME/classifier.gem" --no-document --no-user-install
 hash -r
 ```
