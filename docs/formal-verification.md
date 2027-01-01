@@ -135,7 +135,8 @@ request against its base and fails when the change weakens the verification
 oracle: runtime contracts in `lib/classifier/contracts.rb` and
 `lib/classifier/contracts/`, property tests in `test/property/`, the Z3 proof
 inventory in the Rakefile and `test/verification/test_proof_inventory.rb`,
-the ceilings in `benchmarks/resource_budget.rb`, the harness jobs in CI, or
+the ceilings in `benchmarks/resource_budget.rb`, including `CEILINGS` and
+`RUBY_3_4_LINUX_CEILINGS`, the harness jobs in CI, or
 `docs/adr/0001-contract-first-verification.md`. Adding contracts, tests, or
 proofs passes. Removing an unrelated workflow does not fail the check.
 Runtime checks and property tests are not proofs. After the guard is on

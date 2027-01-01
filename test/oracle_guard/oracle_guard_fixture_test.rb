@@ -121,6 +121,15 @@ class OracleGuardFixtureTest < Minitest::Test
     assert_finding OracleGuard.compare(fixture, head), '.github/workflows/ruby.yml', /Ruby 4\.0, 4\.1|proof job no longer/
   end
 
+  def test_raised_linux_ceiling_fails
+    head = fixture
+    head['benchmarks/resource_budget.rb'] = fixture['benchmarks/resource_budget.rb'].sub(
+      'allocations: 200', 'allocations: 400'
+    )
+
+    assert_finding OracleGuard.compare(fixture, head), 'benchmarks/resource_budget.rb', /RUBY_3_4_LINUX_CEILINGS.*raised/
+  end
+
   def test_maintain_role_override_is_accepted
     assert OracleGuard.override_allowed?(
       labels: ['oracle-override'], labeled_by: 'maintainer', permission: 'write', role_name: 'maintain'
@@ -194,6 +203,9 @@ class OracleGuardFixtureTest < Minitest::Test
       'benchmarks/resource_budget.rb' => <<~RUBY,
         CEILINGS = {
           training: { allocations: 100, seconds: 0.1 }
+        }.freeze
+        RUBY_3_4_LINUX_CEILINGS = {
+          training: { allocations: 200, seconds: 0.1 }
         }.freeze
       RUBY
       'lib/classifier/contracts.rb' => <<~RUBY,

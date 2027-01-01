@@ -45,27 +45,33 @@ module OracleGuard
                                 'resource budget file was deleted')
     return payload unless status == :ok
 
-    compare_ceilings(payload[0][:ceilings], payload[1][:ceilings])
+    compare_ceiling_sets(payload[0][:ceiling_sets], payload[1][:ceiling_sets])
   end
 
-  def compare_ceilings(base_ceilings, head_ceilings)
+  def compare_ceiling_sets(base_sets, head_sets)
+    base_sets.flat_map do |name, base_ceilings|
+      compare_ceilings(name, base_ceilings, head_sets[name])
+    end
+  end
+
+  def compare_ceilings(name, base_ceilings, head_ceilings)
     return [] if base_ceilings.nil?
-    return [Finding.new(path: RESOURCE_BUDGET_PATH, message: 'CEILINGS were removed')] if head_ceilings.nil?
+    return [Finding.new(path: RESOURCE_BUDGET_PATH, message: "#{name} were removed")] if head_ceilings.nil?
 
-    base_ceilings.flat_map { |phase, metrics| compare_phase_ceilings(phase, metrics, head_ceilings[phase]) }
+    base_ceilings.flat_map { |phase, metrics| compare_phase_ceilings(name, phase, metrics, head_ceilings[phase]) }
   end
 
-  def compare_phase_ceilings(phase, metrics, head_metrics)
-    return [Finding.new(path: RESOURCE_BUDGET_PATH, message: "budget phase #{phase} was removed")] if head_metrics.nil?
+  def compare_phase_ceilings(name, phase, metrics, head_metrics)
+    return [Finding.new(path: RESOURCE_BUDGET_PATH, message: "#{name} phase #{phase} was removed")] if head_metrics.nil?
 
-    metrics.filter_map { |metric, value| ceiling_finding(phase, metric, value, head_metrics[metric]) }
+    metrics.filter_map { |metric, value| ceiling_finding(name, phase, metric, value, head_metrics[metric]) }
   end
 
-  def ceiling_finding(phase, metric, value, head_value)
+  def ceiling_finding(name, phase, metric, value, head_value)
     if head_value.nil?
-      Finding.new(path: RESOURCE_BUDGET_PATH, message: "budget #{phase}.#{metric} was removed")
+      Finding.new(path: RESOURCE_BUDGET_PATH, message: "#{name} #{phase}.#{metric} was removed")
     elsif head_value > value
-      Finding.new(path: RESOURCE_BUDGET_PATH, message: "budget #{phase}.#{metric} raised from #{value} to #{head_value}")
+      Finding.new(path: RESOURCE_BUDGET_PATH, message: "#{name} #{phase}.#{metric} raised from #{value} to #{head_value}")
     end
   end
 end

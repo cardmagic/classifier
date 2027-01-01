@@ -10,7 +10,7 @@ module OracleGuard
     scan[:proof_expectations] = string_array(value_node) if name == 'PROOF_EXPECTATIONS'
     scan[:proof_files] = string_array(value_node) if name == 'PROOF_FILES' && value_node.is_a?(Prism::ArrayNode)
     scan[:inventory_proofs] = inventory_proofs(value_node) if name == 'PROOF_FILES' && value_node.is_a?(Prism::HashNode)
-    scan[:ceilings] = ceilings_hash(value_node) if name == 'CEILINGS'
+    record_ceiling_set(scan, name, value_node) if ceiling_constant?(name)
   end
 
   def record_case_constant(scan, name, value_node)
@@ -63,6 +63,16 @@ module OracleGuard
     node.elements.each_with_object([]) do |assoc, proofs|
       proofs.concat(string_array(assoc.value)) if assoc.is_a?(Prism::AssocNode)
     end
+  end
+
+  def ceiling_constant?(name)
+    name == 'CEILINGS' || name.end_with?('_CEILINGS')
+  end
+
+  def record_ceiling_set(scan, name, value_node)
+    ceilings = ceilings_hash(value_node)
+    scan[:ceiling_sets][name] = ceilings
+    scan[:ceilings] = ceilings if name == 'CEILINGS'
   end
 
   def ceilings_hash(node)

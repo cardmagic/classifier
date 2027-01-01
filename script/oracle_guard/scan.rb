@@ -32,7 +32,7 @@ module OracleGuard
       skip_calls: 0, unconditional_skips: 0, case_constants: {}, rewritten_case_constants: [],
       env_defaults: {}, cases_floor_max: false, times_counts: [], numeric_ranges: [],
       range_calls: 0, comparisons: [], assertions: [],
-      proof_expectations: [], proof_files: [], inventory_proofs: [], ceilings: nil,
+      proof_expectations: [], proof_files: [], inventory_proofs: [], ceilings: nil, ceiling_sets: {},
       current_method: nil, condition_depth: 0
     }
   end

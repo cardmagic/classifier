@@ -181,6 +181,35 @@ class OracleGuardTest < Minitest::Test
     assert_finding OracleGuard.compare(base, head), 'benchmarks/resource_budget.rb', /raised/
   end
 
+  def test_raised_linux_resource_budget_fails
+    base = sample_oracle
+    head = sample_oracle
+    original = base['benchmarks/resource_budget.rb']
+    changed = original.sub('allocations: 57_635', 'allocations: 80_000')
+    head['benchmarks/resource_budget.rb'] = changed
+
+    refute_equal original, changed
+    assert_finding OracleGuard.compare(base, head), 'benchmarks/resource_budget.rb', /RUBY_3_4_LINUX_CEILINGS.*raised/
+  end
+
+  def test_removed_linux_resource_budget_fails
+    base = sample_oracle
+    head = sample_oracle
+    head['benchmarks/resource_budget.rb'] = base['benchmarks/resource_budget.rb'].sub(
+      /RUBY_3_4_LINUX_CEILINGS = \{.*?\}\.freeze\n/m, ''
+    )
+
+    assert_finding OracleGuard.compare(base, head), 'benchmarks/resource_budget.rb', /RUBY_3_4_LINUX_CEILINGS were removed/
+  end
+
+  def test_removed_resource_budget_workflow_fails
+    base = sample_oracle
+    head = sample_oracle
+    head.delete('.github/workflows/resource-budgets.yml')
+
+    assert_finding OracleGuard.compare(base, head), '.github/workflows/resource-budgets.yml', /harness CI job resource-budgets/
+  end
+
   def test_edited_adr_fails
     base = sample_oracle
     head = sample_oracle
