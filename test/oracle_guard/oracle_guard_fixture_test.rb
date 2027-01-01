@@ -59,6 +59,7 @@ class OracleGuardFixtureTest < Minitest::Test
 
   def test_added_harness_workflow_with_proof_marker_fails
     source = "jobs:\n  proofs:\n    steps:\n      - run: bundle exec rake test:proofs\n"
+
     assert_changed '.github/workflows/extra-proofs.yml', source, /added/
   end
 
