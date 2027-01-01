@@ -48,45 +48,89 @@ must report no offenses.
 ## 3. Real install and CLI checks
 
 The test suite runs against the working tree; it never installs the gem.
-Build it and install it into a throwaway `GEM_HOME`, exactly as a new
-user would.
+Build it and install it into a throwaway `GEM_HOME`, then run the CLI
+smoke checks in the same shell. Separate shells drop the temporary
+`GEM_HOME`, `GEM_PATH`, and `PATH`, so later commands can miss the gem
+built from this checkout.
 
 Assign `GEM_HOME` on its own line before any later expansion. A single
 `export GEM_HOME=... GEM_PATH=$GEM_HOME` line expands `$GEM_HOME` before
 the assignment takes effect.
 
+Save the original `PATH`, `GEM_HOME`, and `GEM_PATH` first, including
+whether each gem variable was set. Install a cleanup trap immediately
+after that, so a failed check still restores the shell and removes the
+temporary directories. Restore the saved gem variables rather than
+unsetting them, so an active gemset survives.
+
+Run this whole block as one shell invocation:
+
 ```bash
+(
+set -e
+set -o pipefail
+REPO_ROOT=$(pwd)
+ORIG_PATH="$PATH"
+if [ "${GEM_HOME+x}" = x ]; then
+  ORIG_GEM_HOME_SET=1
+  ORIG_GEM_HOME="$GEM_HOME"
+else
+  ORIG_GEM_HOME_SET=
+  ORIG_GEM_HOME=
+fi
+if [ "${GEM_PATH+x}" = x ]; then
+  ORIG_GEM_PATH_SET=1
+  ORIG_GEM_PATH="$GEM_PATH"
+else
+  ORIG_GEM_PATH_SET=
+  ORIG_GEM_PATH=
+fi
+VERIFY_GEM_HOME=
+WORKDIR=
+
+cleanup() {
+  status=$?
+  set +e
+  cd "$REPO_ROOT" || true
+  rm -f "$REPO_ROOT"/classifier-*.gem
+  if [ -n "$VERIFY_GEM_HOME" ]; then
+    rm -rf "$VERIFY_GEM_HOME"
+  fi
+  if [ -n "$WORKDIR" ]; then
+    rm -rf "$WORKDIR"
+  fi
+  if [ -n "$ORIG_GEM_HOME_SET" ]; then
+    export GEM_HOME="$ORIG_GEM_HOME"
+  else
+    unset GEM_HOME
+  fi
+  if [ -n "$ORIG_GEM_PATH_SET" ]; then
+    export GEM_PATH="$ORIG_GEM_PATH"
+  else
+    unset GEM_PATH
+  fi
+  export PATH="$ORIG_PATH"
+  hash -r
+  trap - EXIT
+  exit "$status"
+}
+trap cleanup EXIT
+
 rm -f classifier-*.gem
 gem build classifier.gemspec
-OLD_PATH="$PATH"
-GEM_HOME=$(mktemp -d)
+VERIFY_GEM_HOME=$(mktemp -d)
+GEM_HOME="$VERIFY_GEM_HOME"
 export GEM_HOME
 export GEM_PATH="$GEM_HOME"
 export PATH="$GEM_HOME/bin:$PATH"
 hash -r
 gem install classifier-*.gem --no-document
-```
 
-The install compiles the native extensions, so it also proves the gemspec
-ships a working `ext/`. Then run both executables:
-
-```bash
 classifier --help
 classifier --version
 keywords --help
 keywords --version
-```
 
-Each must exit 0. `--help` prints usage. `--version` prints
-`Classifier::VERSION`.
-
-## 4. End-to-end CLI check
-
-In a throwaway directory, train a small model and score text with both
-executables. Save the repository root first so cleanup can return there:
-
-```bash
-REPO_ROOT=$(pwd)
 WORKDIR=$(mktemp -d)
 cd "$WORKDIR"
 echo "buy cheap pills" | classifier train spam
@@ -95,24 +139,18 @@ classifier "you won cheap pills"
 printf "ruby is elegant\n" > corpus.txt
 keywords fit corpus.txt
 keywords "elegant ruby"
+)
 ```
 
-`classifier` must print the trained category (`spam`), and `keywords` must
-print `term:score` pairs.
+The install compiles the native extensions, so it also proves the gemspec
+ships a working `ext/`. `--help` must exit 0 and print usage.
+`--version` must exit 0 and print `Classifier::VERSION`.
+`classifier "you won cheap pills"` must print the trained category
+(`spam`), and `keywords "elegant ruby"` must print `term:score` pairs.
 
-When finished, clean up: delete the built `.gem` and the throwaway
-`GEM_HOME` and work directories, return to the repository root, then
-`unset GEM_HOME GEM_PATH` and restore `PATH` from `OLD_PATH` so later
-commands run against the normal gem environment.
-
-```bash
-cd "$REPO_ROOT"
-rm -f classifier-*.gem
-rm -rf "$GEM_HOME" "$WORKDIR"
-unset GEM_HOME GEM_PATH
-export PATH="$OLD_PATH"
-hash -r
-```
+The trap returns to the repository root, deletes the built `.gem` and the
+throwaway directories, and restores `PATH`, `GEM_HOME`, and `GEM_PATH` to
+the values saved at the start of the block.
 
 ## Reporting
 
