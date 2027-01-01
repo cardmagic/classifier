@@ -55,12 +55,12 @@ Assign `GEM_HOME` on its own line before any later expansion. A single
 the assignment takes effect.
 
 ```bash
-gem build classifier.gemspec
 GEM_HOME=$(mktemp -d)
 export GEM_HOME
 export GEM_PATH="$GEM_HOME"
 export PATH="$GEM_HOME/bin:$PATH"
-gem install classifier-*.gem --no-document
+gem build classifier.gemspec --output "$GEM_HOME/classifier.gem"
+gem install "$GEM_HOME/classifier.gem" --no-document
 ```
 
 Then walk the examples in `docs/cli.md` and `docs/keywords.md` in order, from an
@@ -74,7 +74,8 @@ Check that:
 - exit codes match the documented table
 - an error path prints the documented message
 
-Delete the temporary `GEM_HOME` and the built `.gem` when finished.
+Delete the temporary `GEM_HOME` when finished. The built `.gem` lives
+inside that directory.
 
 ## 5. Cross-check new public API
 

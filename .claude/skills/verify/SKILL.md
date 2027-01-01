@@ -31,27 +31,34 @@ The full docs audit lives in `.claude/skills/audit-docs/SKILL.md`.
 
 ## 2. Build, test, lint
 
-`bundle exec rake test` does not compile the C extensions. Compile them
-first, then confirm both native backends loaded:
+`bundle exec rake test` depends on `test:main` and `test:ractor` only. It
+does not compile the C extensions, and it does not run `test:consumer` or
+`test:proofs`. Compile first, then confirm both native backends loaded:
 
 ```bash
 bundle exec rake compile
 bundle exec ruby -Ilib -e 'require "classifier"; abort "C extensions not loaded" unless [Classifier::LSI.backend, Classifier::Stemmer.backend] == %i[native native]'
 bundle exec rake test
+bundle exec rake test:consumer
+bundle exec rake test:proofs
+NATIVE_VECTOR=true bundle exec rake test
 bundle exec rubocop
 ```
 
 `rake compile` builds `classifier_ext` and `stemmer_ext`. The backend check
-must print nothing and exit 0. `rake test` runs the full suite. `rubocop`
-must report no offenses.
+must print nothing and exit 0. `rake test` runs the unit and Ractor suites.
+`rake test:consumer` reruns the ordinary consumer paths with the contract
+DSL inert. `rake test:proofs` checks the Z3 proof inventory and needs `z3`
+on `PATH`. `NATIVE_VECTOR=true bundle exec rake test` reruns the suite with
+the LSI backend forced to pure Ruby. `rubocop` must report no offenses.
 
 ## 3. Real install and CLI checks
 
 The test suite runs against the working tree; it never installs the gem.
-Build it and install it into a throwaway `GEM_HOME`, then run the CLI
-smoke checks in the same shell. Separate shells drop the temporary
-`GEM_HOME`, `GEM_PATH`, and `PATH`, so later commands can miss the gem
-built from this checkout.
+Build it into a throwaway directory and install it into a throwaway
+`GEM_HOME`, then run the CLI smoke checks in the same shell. Separate
+shells drop the temporary `GEM_HOME`, `GEM_PATH`, and `PATH`, so later
+commands can miss the gem built from this checkout.
 
 Assign `GEM_HOME` on its own line before any later expansion. A single
 `export GEM_HOME=... GEM_PATH=$GEM_HOME` line expands `$GEM_HOME` before
@@ -59,9 +66,15 @@ the assignment takes effect.
 
 Save the original `PATH`, `GEM_HOME`, and `GEM_PATH` first, including
 whether each gem variable was set. Install a cleanup trap immediately
-after that, so a failed check still restores the shell and removes the
-temporary directories. Restore the saved gem variables rather than
-unsetting them, so an active gemset survives.
+after that, so a failed check still removes the temporary directories.
+The block runs in a subshell, so restoring those variables is defensive:
+the parent shell is unchanged. `trap 'exit 130' INT` and
+`trap 'exit 143' TERM` make an interrupt still run the EXIT cleanup.
+
+`gem install` fetches the gemspec runtime dependencies into the throwaway
+`GEM_HOME`. Isolating `GEM_PATH` to that directory still lets Ruby load
+its default gems. Call the installed binaries by their full paths so an
+older gem already on `PATH` cannot hide a broken gemspec.
 
 Run this whole block as one shell invocation:
 
@@ -92,7 +105,6 @@ cleanup() {
   status=$?
   set +e
   cd "$REPO_ROOT" || true
-  rm -f "$REPO_ROOT"/classifier-*.gem
   if [ -n "$VERIFY_GEM_HOME" ]; then
     rm -rf "$VERIFY_GEM_HOME"
   fi
@@ -111,46 +123,58 @@ cleanup() {
   fi
   export PATH="$ORIG_PATH"
   hash -r
-  trap - EXIT
+  trap - EXIT INT TERM
   exit "$status"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
-rm -f classifier-*.gem
-gem build classifier.gemspec
 VERIFY_GEM_HOME=$(mktemp -d)
+gem build classifier.gemspec --output "$VERIFY_GEM_HOME/classifier.gem"
 GEM_HOME="$VERIFY_GEM_HOME"
 export GEM_HOME
 export GEM_PATH="$GEM_HOME"
 export PATH="$GEM_HOME/bin:$PATH"
 hash -r
-gem install classifier-*.gem --no-document
+gem install "$VERIFY_GEM_HOME/classifier.gem" --no-document
 
-classifier --help
-classifier --version
-keywords --help
-keywords --version
+test "$(command -v classifier)" = "$GEM_HOME/bin/classifier"
+test "$(command -v keywords)" = "$GEM_HOME/bin/keywords"
+
+help_out=$("$GEM_HOME/bin/classifier" --help)
+printf '%s\n' "$help_out" | grep -q '^Usage: classifier'
+version_out=$("$GEM_HOME/bin/classifier" --version)
+expected_version=$(ruby -Ilib -e 'require "classifier/version"; print Classifier::VERSION')
+test "$version_out" = "$expected_version"
+
+keywords_help=$("$GEM_HOME/bin/keywords" --help)
+printf '%s\n' "$keywords_help" | grep -q '^Usage: keywords'
+keywords_version=$("$GEM_HOME/bin/keywords" --version)
+test "$keywords_version" = "$expected_version"
 
 WORKDIR=$(mktemp -d)
 cd "$WORKDIR"
-echo "buy cheap pills" | classifier train spam
-echo "meeting notes" | classifier train ham
-classifier "you won cheap pills"
+echo "buy cheap pills" | "$GEM_HOME/bin/classifier" train spam
+echo "meeting notes" | "$GEM_HOME/bin/classifier" train ham
+classify_out=$("$GEM_HOME/bin/classifier" "you won cheap pills")
+test "$classify_out" = "spam"
 printf "ruby is elegant\n" > corpus.txt
-keywords fit corpus.txt
-keywords "elegant ruby"
+"$GEM_HOME/bin/keywords" fit corpus.txt
+keywords_out=$("$GEM_HOME/bin/keywords" "elegant ruby")
+printf '%s\n' "$keywords_out" | grep -Eq '(^| )[^ :]+:[0-9]'
 )
 ```
 
 The install compiles the native extensions, so it also proves the gemspec
-ships a working `ext/`. `--help` must exit 0 and print usage.
-`--version` must exit 0 and print `Classifier::VERSION`.
-`classifier "you won cheap pills"` must print the trained category
-(`spam`), and `keywords "elegant ruby"` must print `term:score` pairs.
+ships a working `ext/`. `--help` must exit 0 and print usage that starts
+with `Usage: classifier` or `Usage: keywords`. `--version` must exit 0 and
+print `Classifier::VERSION`. `classifier "you won cheap pills"` must print
+`spam`, and `keywords "elegant ruby"` must print `term:score` pairs.
 
-The trap returns to the repository root, deletes the built `.gem` and the
-throwaway directories, and restores `PATH`, `GEM_HOME`, and `GEM_PATH` to
-the values saved at the start of the block.
+The trap returns to the repository root and deletes the throwaway
+directories. Restoring `PATH`, `GEM_HOME`, and `GEM_PATH` is defensive
+inside the subshell.
 
 ## Reporting
 
@@ -162,10 +186,19 @@ example:
 bundle exec ruby -Ilib -Itest test/docs/documentation_test.rb: N runs, N assertions, 0 failures, 0 errors (exit 0)
 ruby .claude/skills/audit-docs/check_docs.rb: PASS (exit 0)
 bundle exec rake compile: classifier_ext and stemmer_ext built (exit 0)
+bundle exec ruby -Ilib -e '... native backends ...': backends native (exit 0)
 bundle exec rake test: N runs, N assertions, 0 failures, 0 errors (exit 0)
+bundle exec rake test:consumer: N runs, N assertions, 0 failures, 0 errors (exit 0)
+bundle exec rake test:proofs: proof inventory passed (exit 0)
+NATIVE_VECTOR=true bundle exec rake test: N runs, N assertions, 0 failures, 0 errors (exit 0)
 bundle exec rubocop: no offenses detected (exit 0)
-gem install classifier-X.Y.Z.gem: installed, extensions compiled (exit 0)
-classifier --version: X.Y.Z (exit 0)
+gem install "$VERIFY_GEM_HOME/classifier.gem": installed, extensions compiled (exit 0)
+"$GEM_HOME/bin/classifier" --help: Usage: classifier (exit 0)
+"$GEM_HOME/bin/classifier" --version: X.Y.Z (exit 0)
+"$GEM_HOME/bin/keywords" --help: Usage: keywords (exit 0)
+"$GEM_HOME/bin/keywords" --version: X.Y.Z (exit 0)
+classifier train and classify: spam (exit 0)
+keywords fit and score: term:score pairs (exit 0)
 ```
 
 Never paste output you did not run. A check you skipped is a check that

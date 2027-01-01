@@ -92,10 +92,10 @@ Ruby gem providing text classification via two algorithms:
 ## Common Commands
 
 ```bash
-# Compile native C extension
+# Compile native C extensions
 bundle exec rake compile
 
-# Run all tests (compiles first)
+# Run unit and Ractor tests. This does not compile the C extensions.
 bundle exec rake test
 
 # Run a single test file
@@ -123,7 +123,8 @@ Before opening or updating a pull request, run the checks in
 
 Every pull request description must include a concise verification evidence
 block: the commands that were run and their results, with pass counts and
-exit status. Prose alone is not evidence.
+exit status. Prose alone is not evidence. Dependabot pull requests are
+exempt: they need green checks only.
 
 ## Architecture
 
