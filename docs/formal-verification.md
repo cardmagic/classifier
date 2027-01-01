@@ -128,6 +128,51 @@ generator tests, RuboCop, RBS/Steep typechecking on Ruby 3.4, `test:consumer`
 on Ruby 4.1 (covering all classifiers, including Bayes), and `test:proofs` with
 Z3 on Ruby 4.0 and 4.1.
 
+## Oracle guard
+
+Pull requests also run the `oracle-guard` check. The check fails when a
+protected path is added, modified, or deleted:
+
+- runtime contracts in `lib/classifier/contracts.rb` and `lib/classifier/contracts/`
+- property tests in `test/property/`
+- verification tests in `test/verification/`
+- every Rakefile name Rake loads: `rakefile`, `Rakefile`, `rakefile.rb`,
+  `Rakefile.rb`, `rakelib`, and every file under `rakelib/`
+- `benchmarks/resource_budget.rb`
+- `docs/adr/0001-contract-first-verification.md`
+- `.github/workflows/ruby.yml`, `.github/workflows/resource-budgets.yml`,
+  `.github/workflows/oracle-guard.yml`, and any other workflow that runs
+  proofs, consumer checks, or resource budgets
+- the guard itself: `script/oracle_guard.rb`, `script/oracle_guard/`, and
+  `test/oracle_guard/`
+
+The check compares each path's git mode and contents. It does not decide whether an edit weakens
+a contract or a test. Runtime checks and property tests are not proofs.
+Unrelated files and workflows can change without the override.
+
+An OWNER or MEMBER can accept a protected change with a pull request review
+in state `APPROVED` or `COMMENTED`. The review counts only when its commit
+id is the current head and its body contains a line that is exactly
+`oracle-override`. A later push needs a new review. An OWNER or MEMBER
+`CHANGES_REQUESTED` review on the same head, submitted after the override
+review, revokes it. If the GitHub API call fails, the check fails.
+
+After posting or removing an override, the maintainer re-runs the pull
+request's `oracle-guard` job. That job rereads the reviews at that time.
+
+The check cannot tell a maintainer from an agent using the maintainer's
+credentials. Agents must never post the override. They ask the maintainer
+instead, and the maintainer alone posts it.
+
+When the base commit has no `script/oracle_guard.rb`, the check prints a
+notice and exits 0, because there is no guard on the base to enforce. After
+that script is on the base, later pull requests are checked by the base
+commit's guard.
+
+The workflow definition comes from the pull request head, so a pull request
+can edit `.github/workflows/oracle-guard.yml` and skip this job. A repository
+ruleset is maintained separately to close that gap.
+
 ## Measured consumer cost and isolated packaging check
 
 A repeated paired benchmark (9 alternating repetitions per mode on Ruby 4.1.0
