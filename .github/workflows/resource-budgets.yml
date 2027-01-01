@@ -1,0 +1,43 @@
+# Runs the Bayes training and classification resource budget check on
+# pull requests and on pushes to master. The ceilings live in
+# benchmarks/resource_budget.rb.
+
+name: Resource budgets
+
+on:
+  push:
+    branches: [ "master" ]
+  pull_request:
+    branches: [ "master" ]
+
+permissions:
+  contents: read
+
+jobs:
+  resource-budgets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+    - name: Set up Ruby
+      uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b  # v1.353.0
+      with:
+        ruby-version: '3.4'
+        bundler-cache: true
+    - name: Compile the C extensions
+      run: bundle exec rake compile
+    - name: Check Bayes resource budgets
+      run: |
+        set +e
+        bundle exec ruby -Ilib benchmarks/resource_budget.rb > resource_budget.txt 2>&1
+        status=$?
+        set -e
+        cat resource_budget.txt
+        {
+          echo '## Resource budgets'
+          echo
+          echo '```'
+          cat resource_budget.txt
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+        exit "$status"
