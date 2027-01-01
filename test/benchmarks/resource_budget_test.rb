@@ -57,6 +57,30 @@ class ResourceBudgetTest < Minitest::Test
     end
   end
 
+  def test_default_ceilings_keep_the_ruby_4_0_10_values
+    assert_equal({ allocations: 27_659, seconds: 0.075 }, ResourceBudget::CEILINGS[:training])
+    assert_equal({ allocations: 14_268, seconds: 0.020 }, ResourceBudget::CEILINGS[:classification])
+  end
+
+  def test_ceilings_for_ruby_3_4_linux_uses_the_linux_allocation_ceilings
+    ceilings = ResourceBudget.ceilings_for(ruby_version: '3.4.13', platform: 'x86_64-linux')
+
+    assert_equal ResourceBudget::RUBY_3_4_LINUX_CEILINGS, ceilings
+    assert_equal 57_635, ceilings[:training][:allocations]
+    assert_equal 26_475, ceilings[:classification][:allocations]
+    assert_equal ResourceBudget::CEILINGS[:training][:seconds], ceilings[:training][:seconds]
+    assert_equal ResourceBudget::CEILINGS[:classification][:seconds], ceilings[:classification][:seconds]
+  end
+
+  def test_ceilings_for_other_environments_keeps_the_default_ceilings
+    assert_equal ResourceBudget::CEILINGS,
+                 ResourceBudget.ceilings_for(ruby_version: '4.0.10', platform: 'arm64-darwin27')
+    assert_equal ResourceBudget::CEILINGS,
+                 ResourceBudget.ceilings_for(ruby_version: '3.4.13', platform: 'arm64-darwin')
+    assert_equal ResourceBudget::CEILINGS,
+                 ResourceBudget.ceilings_for(ruby_version: '3.3.0', platform: 'x86_64-linux')
+  end
+
   def test_check_passes_when_measurements_are_within_ceilings
     result = ResourceBudget.check(passing_measurements, test_ceilings)
 
@@ -122,6 +146,22 @@ class ResourceBudgetTest < Minitest::Test
     assert_includes out, 'PASS'
     refute_includes out, 'FAIL'
     refute_includes out, 'Resource budget exceeded:'
+  end
+
+  def test_run_uses_linux_ruby_3_4_ceilings_for_that_environment
+    results = fixed_run_results(
+      training: { allocations: ResourceBudget::CEILINGS[:training][:allocations] + 1, seconds: 0.001 }
+    )
+    results[:environment][:ruby_version] = '3.4.13'
+    results[:environment][:platform] = 'x86_64-linux'
+    status = nil
+    out, = capture_io do
+      status = with_stubbed_measurement(results) { ResourceBudget.run }
+    end
+
+    assert_equal 0, status
+    assert_includes out, 'PASS'
+    assert_includes out, ResourceBudget::RUBY_3_4_LINUX_CEILINGS[:training][:allocations].to_s
   end
 
   def test_run_returns_one_and_lists_violations_when_over_budget
