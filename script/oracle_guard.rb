@@ -6,7 +6,7 @@
 #   ruby script/oracle_guard.rb
 #
 # Environment:
-#   ORACLE_GUARD_BASE   base commit or ref (default: merge-base with origin/master)
+#   ORACLE_GUARD_BASE   base commit or ref (default: origin/master or master)
 #   ORACLE_GUARD_HEAD   head commit or ref (default: HEAD)
 #   GITHUB_REPOSITORY, GITHUB_TOKEN, ORACLE_GUARD_PR_NUMBER
 #                       used to verify an override review of the current head

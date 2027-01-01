@@ -40,7 +40,7 @@ class OracleGuardTest < Minitest::Test
       git(dir, '-c', 'user.email=dev@example.com', '-c', 'user.name=Dev', 'commit', '-m', 'change')
 
       output, status = Open3.capture2e(
-        { 'ORACLE_GUARD_BASE' => 'HEAD~1', 'ORACLE_GUARD_HEAD' => 'HEAD' },
+        cli_env,
         'ruby', File.join(ROOT, 'script/oracle_guard.rb'),
         chdir: dir
       )
@@ -63,7 +63,7 @@ class OracleGuardTest < Minitest::Test
       git(dir, '-c', 'user.email=dev@example.com', '-c', 'user.name=Dev', 'commit', '-m', 'docs')
 
       output, status = Open3.capture2e(
-        { 'ORACLE_GUARD_BASE' => 'HEAD~1', 'ORACLE_GUARD_HEAD' => 'HEAD' },
+        cli_env,
         'ruby', File.join(ROOT, 'script/oracle_guard.rb'),
         chdir: dir
       )
@@ -73,6 +73,16 @@ class OracleGuardTest < Minitest::Test
   end
 
   private
+
+  def cli_env
+    {
+      'ORACLE_GUARD_BASE' => 'HEAD~1',
+      'ORACLE_GUARD_HEAD' => 'HEAD',
+      'GITHUB_REPOSITORY' => nil,
+      'GITHUB_TOKEN' => nil,
+      'ORACLE_GUARD_PR_NUMBER' => nil
+    }
+  end
 
   def assert_finding(findings, path, pattern)
     match = findings.find { |finding| finding.path == path && finding.message.match?(pattern) }
@@ -85,7 +95,8 @@ class OracleGuardTest < Minitest::Test
     Dir.chdir(ROOT) do
       paths = [
         OracleGuard::ADR_PATH,
-        OracleGuard::RAKEFILE_PATH,
+        *OracleGuard::RAKEFILE_NAMES,
+        *Dir['rakelib/**/*'],
         OracleGuard::RESOURCE_BUDGET_PATH,
         OracleGuard::CONTRACT_ROOT,
         *Dir['lib/classifier/contracts/**/*'],

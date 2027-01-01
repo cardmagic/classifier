@@ -31,7 +31,7 @@ module OracleGuard
   def default_base(repo_root)
     %w[origin/master master].each do |ref|
       _out, status = Open3.capture2('git', '-C', repo_root, 'rev-parse', '--verify', ref)
-      return git_merge_base(ref, 'HEAD', repo_root) if status.success?
+      return ref if status.success?
     end
     raise 'could not determine a base ref; set ORACLE_GUARD_BASE'
   end

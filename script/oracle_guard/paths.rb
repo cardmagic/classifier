@@ -3,6 +3,8 @@
 module OracleGuard
   ADR_PATH = 'docs/adr/0001-contract-first-verification.md'
   RAKEFILE_PATH = 'Rakefile'
+  RAKEFILE_NAMES = %w[rakefile Rakefile rakefile.rb Rakefile.rb].freeze
+  RAKELIB_PREFIX = 'rakelib/'
   RESOURCE_BUDGET_PATH = 'benchmarks/resource_budget.rb'
   CONTRACT_ROOT = 'lib/classifier/contracts.rb'
   CONTRACT_DIR_PREFIX = 'lib/classifier/contracts/'
@@ -28,7 +30,7 @@ module OracleGuard
 
   def protected_path?(path, base = nil, head = nil)
     contract_path?(path) || property_path?(path) || verification_path?(path) ||
-      path == RAKEFILE_PATH || path == ADR_PATH || path == RESOURCE_BUDGET_PATH ||
+      rakefile_path?(path) || path == ADR_PATH || path == RESOURCE_BUDGET_PATH ||
       guard_path?(path) || harness_workflow?(path, base, head)
   end
 
@@ -38,6 +40,10 @@ module OracleGuard
 
   def workflow_path?(path)
     path.start_with?(WORKFLOW_DIR_PREFIX) && path.match?(/\.(ya?ml)\z/)
+  end
+
+  def rakefile_path?(path)
+    RAKEFILE_NAMES.include?(path) || path.start_with?(RAKELIB_PREFIX)
   end
 
   def contract_path?(path)

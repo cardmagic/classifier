@@ -49,6 +49,19 @@ class OracleGuardFixtureTest < Minitest::Test
     assert_changed 'Rakefile', "#{fixture['Rakefile']}# change\n", /modified/
   end
 
+  def test_added_lowercase_rakefile_fails
+    assert_changed 'rakefile', "task :test\n", /added/
+  end
+
+  def test_added_rakelib_file_fails
+    assert_changed 'rakelib/x.rake', "task :x\n", /added/
+  end
+
+  def test_added_harness_workflow_with_proof_marker_fails
+    source = "jobs:\n  proofs:\n    steps:\n      - run: bundle exec rake test:proofs\n"
+    assert_changed '.github/workflows/extra-proofs.yml', source, /added/
+  end
+
   def test_modified_adr_fails
     assert_changed OracleGuard::ADR_PATH, "changed\n", /modified/
   end
@@ -133,10 +146,21 @@ class OracleGuardFixtureTest < Minitest::Test
     refute OracleGuard.override_allowed?(reviews, 'abc123')
   end
 
+  def test_override_rejects_later_changes_requested_on_same_head
+    reviews = [
+      review('COMMENTED', 'abc123', 'OWNER', "oracle-override\n", 'submitted_at' => '2027-01-01T10:00:00Z', 'id' => 1),
+      review('CHANGES_REQUESTED', 'abc123', 'MEMBER', "Please revise.\n", 'submitted_at' => '2027-01-01T11:00:00Z', 'id' => 2)
+    ]
+
+    refute OracleGuard.override_allowed?(reviews, 'abc123')
+  end
+
   def test_override_fetch_fails_closed_on_api_error
-    original = OracleGuard.method(:github_paginated)
-    OracleGuard.define_singleton_method(:github_paginated) do |*|
-      raise OracleGuard::OverrideError, 'GitHub API failed with HTTP 403'
+    original = Net::HTTP.method(:start)
+    Net::HTTP.define_singleton_method(:start) do |*_args, **_kwargs|
+      response = Object.new
+      response.define_singleton_method(:code) { '403' }
+      response
     end
 
     error = assert_raises(OracleGuard::OverrideError) do
@@ -145,7 +169,7 @@ class OracleGuardFixtureTest < Minitest::Test
 
     assert_match(/HTTP 403/, error.message)
   ensure
-    OracleGuard.define_singleton_method(:github_paginated, original)
+    Net::HTTP.define_singleton_method(:start, original)
   end
 
   private
@@ -191,8 +215,13 @@ class OracleGuardFixtureTest < Minitest::Test
     }
   end
 
-  def review(state, commit_id, association, body = '')
-    { 'state' => state, 'commit_id' => commit_id, 'author_association' => association, 'body' => body }
+  def review(state, commit_id, association, body = '', extra = {})
+    {
+      'state' => state,
+      'commit_id' => commit_id,
+      'author_association' => association,
+      'body' => body
+    }.merge(extra.transform_keys(&:to_s))
   end
 
   def assert_changed(path, content, pattern)

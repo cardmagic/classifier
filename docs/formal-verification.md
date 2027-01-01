@@ -136,7 +136,8 @@ protected path is added, modified, or deleted:
 - runtime contracts in `lib/classifier/contracts.rb` and `lib/classifier/contracts/`
 - property tests in `test/property/`
 - verification tests in `test/verification/`
-- the whole Rakefile
+- every Rakefile name Rake loads: `rakefile`, `Rakefile`, `rakefile.rb`,
+  `Rakefile.rb`, and every file under `rakelib/`
 - `benchmarks/resource_budget.rb`
 - `docs/adr/0001-contract-first-verification.md`
 - `.github/workflows/ruby.yml`, `.github/workflows/resource-budgets.yml`,
@@ -152,8 +153,13 @@ Unrelated files and workflows can change without the override.
 An OWNER or MEMBER can accept a protected change with a pull request review
 in state `APPROVED` or `COMMENTED`. The review counts only when its commit
 id is the current head and its body contains a line that is exactly
-`oracle-override`. A later push needs a new review. If the GitHub API call
-fails, the check fails.
+`oracle-override`. A later push needs a new review. An OWNER or MEMBER
+`CHANGES_REQUESTED` review on the same head, submitted after the override
+review, revokes it. If the GitHub API call fails, the check fails.
+
+After posting or removing an override, the maintainer re-runs the pull
+request's failed `oracle-guard` job. That job rereads the reviews at that
+time.
 
 The check cannot tell a maintainer from an agent using the maintainer's
 credentials. Agents must never post the override. They ask the maintainer
