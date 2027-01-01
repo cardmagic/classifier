@@ -142,12 +142,14 @@ its own `add_batch` path and incremental mode. See [Streaming](streaming.md).
 `Classifier::Bayes#classify_batch` and
 `Classifier::LogisticRegression#classify_batch` return the labels `classify`
 returns, in input order. With `parallel: true`, the batch runs in one of three
-modes. On Ruby 4.0 and newer, a tokenizer that can be shared with Ractors runs
-fully parallel, with workers tokenizing and scoring. On Ruby 3.3 and 3.4, and
-on Ruby 4.0 and newer with the built-in pipeline or any tokenizer that cannot
-be shared, the batch runs in hybrid mode: the calling Ractor tokenizes and the
-workers score, because Regexp use in a non-main Ractor crashed in the project's
-tests on Ruby 3.3 and 3.4. The batch runs serially on older Rubies or without a
+modes. On Ruby 4.0 and newer, a tokenizer that is Ractor-shareable and works in
+a Ractor runs fully parallel, with workers tokenizing and scoring. Hybrid mode
+covers the built-in pipeline (no `tokenizer:`), `Tokenizer::Default`,
+`Tokenizer::NGram`, any tokenizer that cannot be shared, and every tokenizer on
+Ruby 3.3 and 3.4: the calling Ractor tokenizes every text and the workers
+score. The built-in stemmer (`Classifier::Stemmer`) runs only on the main
+Ractor, and Regexp use in a non-main Ractor crashed in the project's tests on
+Ruby 3.3 and 3.4. The batch runs serially on older Rubies or without a
 usable Ractor, for fewer than 256 texts, when an element is not a String, for
 an unfitted logistic regression, for a subclass that overrides `classify`, or
 for a model or tokenizer holding a native `Classifier::Linalg` object. Every
