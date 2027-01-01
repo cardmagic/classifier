@@ -54,11 +54,12 @@ internal math beside it.
   `lsi/summary.rb` builds document summaries, and `lsi/word_list.rb` holds the
   word-list helpers. See [LSI](lsi.md).
 - **k-Nearest Neighbors** (`knn.rb`) builds on LSI for its similarity measure
-  and votes among the nearest examples; `knn/neighbor_math.rb` holds the vote
-  math. See [k-Nearest Neighbors](knn.md).
+  and votes among the nearest examples; `knn/neighbor_math.rb` holds the
+  Z3-verified scalar helpers for neighbor limits and in-flight change tracking.
+  See [k-Nearest Neighbors](knn.md).
 - **TF-IDF** (`tfidf.rb`) fits a vocabulary and document frequencies, then
-  `transform` returns term weights; `tfidf/term_math.rb` holds the weighting
-  math. See [TF-IDF](tfidf.md).
+  `transform` returns term weights; `tfidf/term_math.rb` holds the Z3-verified
+  n-gram windowing helper. See [TF-IDF](tfidf.md).
 
 ## Tokenizers and stemmers
 
