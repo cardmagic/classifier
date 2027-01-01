@@ -50,10 +50,20 @@ The documentation test is part of `rake test`, so a red suite blocks a release.
 The shell examples are not covered by the unit test. Build the gem, install it
 into a throwaway `GEM_HOME`, and run the commands as a new user would.
 
+Assign `GEM_HOME` on its own line before any later expansion. A single
+`export GEM_HOME=... GEM_PATH=$GEM_HOME` line expands `$GEM_HOME` before
+the assignment takes effect.
+
 ```bash
-gem build classifier.gemspec
-export GEM_HOME=$(mktemp -d) GEM_PATH=$GEM_HOME PATH=$GEM_HOME/bin:$PATH
-gem install classifier-*.gem --no-document
+unset RUBYLIB RUBYOPT BUNDLE_GEMFILE BUNDLE_BIN_PATH RUBYGEMS_GEMDEPS NATIVE_VECTOR
+RUBY_BIN=$(ruby -rrbconfig -e 'print RbConfig.ruby')
+GEM_HOME=$(mktemp -d)
+gem build classifier.gemspec --output "$GEM_HOME/classifier.gem"
+export GEM_HOME
+export GEM_PATH="$GEM_HOME"
+export PATH="$GEM_HOME/bin:$(dirname "$RUBY_BIN"):$PATH"
+gem install "$GEM_HOME/classifier.gem" --no-document --no-user-install
+hash -r
 ```
 
 Then walk the examples in `docs/cli.md` and `docs/keywords.md` in order, from an
@@ -67,7 +77,8 @@ Check that:
 - exit codes match the documented table
 - an error path prints the documented message
 
-Delete the temporary `GEM_HOME` and the built `.gem` when finished.
+Delete the temporary `GEM_HOME` when finished. The built `.gem` lives
+inside that directory.
 
 ## 5. Cross-check new public API
 
