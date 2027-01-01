@@ -5,21 +5,28 @@ require 'net/http'
 require 'uri'
 
 module OracleGuard
-  APPROVED_ASSOCIATIONS = %w[OWNER MEMBER].freeze
+  OVERRIDE_ASSOCIATIONS = %w[OWNER MEMBER].freeze
+  OVERRIDE_STATES = %w[APPROVED COMMENTED].freeze
+  OVERRIDE_MARKER = 'oracle-override'
 
   class OverrideError < StandardError; end
 
   module_function
 
   def override_allowed?(reviews, head_sha)
-    Array(reviews).any? { |review| approved_review?(review, head_sha) }
+    Array(reviews).any? { |review| override_review?(review, head_sha) }
   end
 
-  def approved_review?(review, head_sha)
+  def override_review?(review, head_sha)
     review.is_a?(Hash) &&
-      review['state'] == 'APPROVED' &&
+      OVERRIDE_STATES.include?(review['state'].to_s) &&
       review['commit_id'] == head_sha &&
-      APPROVED_ASSOCIATIONS.include?(review['author_association'].to_s)
+      OVERRIDE_ASSOCIATIONS.include?(review['author_association'].to_s) &&
+      override_marker?(review['body'])
+  end
+
+  def override_marker?(body)
+    body.to_s.each_line.any? { |line| line.chomp == OVERRIDE_MARKER }
   end
 
   def fetch_reviews(repository:, token:, pr_number:)

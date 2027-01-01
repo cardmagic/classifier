@@ -1,6 +1,10 @@
 # Fail a pull request that adds, modifies, or deletes a protected oracle file.
-# An OWNER or MEMBER can accept such a change by approving the pull request
-# at the current head. See docs/formal-verification.md.
+# An OWNER or MEMBER can accept such a change with a review of the current
+# head whose body contains a line that is exactly oracle-override.
+# See docs/formal-verification.md.
+#
+# The checker runs from the base commit. When that commit has no
+# script/oracle_guard.rb, the check prints a notice and exits 0.
 #
 # This workflow runs from the pull request head. A change to this file can
 # only be blocked by a repository ruleset, which is maintained separately.
@@ -47,10 +51,11 @@ jobs:
       run: |
         set -o pipefail
         base="${{ github.event.pull_request.base.sha }}"
-        if git cat-file -e "${base}:script/oracle_guard.rb"; then
+        if git cat-file -e "${base}:script/oracle_guard.rb" 2>/dev/null; then
           mkdir -p "$RUNNER_TEMP/oracle-guard-base"
           git archive "$base" script/oracle_guard.rb script/oracle_guard | tar -x -C "$RUNNER_TEMP/oracle-guard-base"
           ruby "$RUNNER_TEMP/oracle-guard-base/script/oracle_guard.rb"
         else
-          ruby script/oracle_guard.rb
+          echo "oracle-guard: base commit has no script/oracle_guard.rb; nothing to enforce yet"
+          exit 0
         fi

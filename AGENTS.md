@@ -78,6 +78,16 @@ Dependabot pull requests are the exception: they need green checks only.
 This repository reviews pull requests against executable contracts rather than
 by reading every line. See
 [Contract-first verification](docs/adr/0001-contract-first-verification.md).
+
+## Oracle override
+
+The `oracle-guard` check accepts a protected change only when an OWNER or
+MEMBER review of the current head is `APPROVED` or `COMMENTED` and its body
+contains a line that is exactly `oracle-override`. The check cannot tell a
+maintainer from an agent using the maintainer's credentials. Agents must
+never post the override. They ask the maintainer instead, and the
+maintainer alone posts it. See
+[Formal verification](docs/formal-verification.md).
 On every pull request, answer these three questions:
 
 1. Did a contract, schema, persistence format, or public API boundary change?

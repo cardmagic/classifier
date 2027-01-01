@@ -92,31 +92,43 @@ class OracleGuardFixtureTest < Minitest::Test
   end
 
   def test_override_accepts_owner_approval_of_current_head
-    reviews = [review('APPROVED', 'abc123', 'OWNER')]
+    reviews = [review('APPROVED', 'abc123', 'OWNER', "Looks good.\noracle-override\n")]
 
     assert OracleGuard.override_allowed?(reviews, 'abc123')
   end
 
   def test_override_accepts_member_approval_of_current_head
-    reviews = [review('APPROVED', 'abc123', 'MEMBER')]
+    reviews = [review('APPROVED', 'abc123', 'MEMBER', "oracle-override\n")]
 
     assert OracleGuard.override_allowed?(reviews, 'abc123')
   end
 
+  def test_override_accepts_commented_review_with_marker
+    reviews = [review('COMMENTED', 'abc123', 'OWNER', "Please land this.\noracle-override\n")]
+
+    assert OracleGuard.override_allowed?(reviews, 'abc123')
+  end
+
+  def test_override_rejects_commented_review_without_marker
+    reviews = [review('COMMENTED', 'abc123', 'OWNER', "Please land this.\n")]
+
+    refute OracleGuard.override_allowed?(reviews, 'abc123')
+  end
+
   def test_override_rejects_stale_commit_id
-    reviews = [review('APPROVED', 'oldsha', 'OWNER')]
+    reviews = [review('APPROVED', 'oldsha', 'OWNER', "oracle-override\n")]
 
     refute OracleGuard.override_allowed?(reviews, 'abc123')
   end
 
   def test_override_rejects_non_member_reviewer
-    reviews = [review('APPROVED', 'abc123', 'CONTRIBUTOR')]
+    reviews = [review('APPROVED', 'abc123', 'CONTRIBUTOR', "oracle-override\n")]
 
     refute OracleGuard.override_allowed?(reviews, 'abc123')
   end
 
   def test_override_rejects_dismissed_review
-    reviews = [review('DISMISSED', 'abc123', 'OWNER')]
+    reviews = [review('DISMISSED', 'abc123', 'OWNER', "oracle-override\n")]
 
     refute OracleGuard.override_allowed?(reviews, 'abc123')
   end
@@ -179,8 +191,8 @@ class OracleGuardFixtureTest < Minitest::Test
     }
   end
 
-  def review(state, commit_id, association)
-    { 'state' => state, 'commit_id' => commit_id, 'author_association' => association }
+  def review(state, commit_id, association, body = '')
+    { 'state' => state, 'commit_id' => commit_id, 'author_association' => association, 'body' => body }
   end
 
   def assert_changed(path, content, pattern)

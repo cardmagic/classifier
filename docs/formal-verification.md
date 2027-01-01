@@ -149,10 +149,20 @@ The check compares file contents. It does not decide whether an edit weakens
 a contract or a test. Runtime checks and property tests are not proofs.
 Unrelated files and workflows can change without the override.
 
-An OWNER or MEMBER can accept a protected change by approving the pull
-request. The approval counts only when its commit id is the current head.
-A later push needs a new approval. If the GitHub API call fails, the check
-fails.
+An OWNER or MEMBER can accept a protected change with a pull request review
+in state `APPROVED` or `COMMENTED`. The review counts only when its commit
+id is the current head and its body contains a line that is exactly
+`oracle-override`. A later push needs a new review. If the GitHub API call
+fails, the check fails.
+
+The check cannot tell a maintainer from an agent using the maintainer's
+credentials. Agents must never post the override. They ask the maintainer
+instead, and the maintainer alone posts it.
+
+When the base commit has no `script/oracle_guard.rb`, the check prints a
+notice and exits 0, because there is no guard on the base to enforce. After
+that script is on the base, later pull requests are checked by the base
+commit's guard.
 
 The workflow definition comes from the pull request head, so a pull request
 can edit `.github/workflows/oracle-guard.yml` and skip this job. A repository

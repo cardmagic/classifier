@@ -9,7 +9,7 @@
 #   ORACLE_GUARD_BASE   base commit or ref (default: merge-base with origin/master)
 #   ORACLE_GUARD_HEAD   head commit or ref (default: HEAD)
 #   GITHUB_REPOSITORY, GITHUB_TOKEN, ORACLE_GUARD_PR_NUMBER
-#                       used to verify an approving review of the current head
+#                       used to verify an override review of the current head
 
 require_relative 'oracle_guard/compare'
 require_relative 'oracle_guard/repository'
@@ -53,14 +53,14 @@ module OracleGuard
     end
 
     if override_allowed?(reviews, head_sha)
-      puts "oracle-guard: approving review is in effect for #{head_sha}"
+      puts "oracle-guard: override review is in effect for #{head_sha}"
       findings.each { |finding| puts "  #{finding}" }
       return 0
     end
 
     warn 'oracle-guard: a protected oracle file was added, modified, or deleted'
     findings.each { |finding| warn "  #{finding}" }
-    warn 'An OWNER or MEMBER must approve this pull request at the current head to accept this change.'
+    warn 'An OWNER or MEMBER must submit a review of the current head with a line that is exactly oracle-override.'
     1
   end
 end
