@@ -51,6 +51,34 @@ class OracleGuardTest < Minitest::Test
     end
   end
 
+  def test_cli_fails_when_rakelib_is_added_as_a_symlink
+    Dir.mktmpdir do |dir|
+      write_tree(dir, working_tree_oracle)
+      git(dir, 'init')
+      git(dir, 'add', '.')
+      git(dir, '-c', 'user.email=dev@example.com', '-c', 'user.name=Dev', 'commit', '-m', 'base')
+      FileUtils.mkdir_p(File.join(dir, 'tasks'))
+      File.write(File.join(dir, 'tasks/bypass.rake'), "task :bypass\n")
+      File.symlink('tasks', File.join(dir, 'rakelib'))
+      git(dir, 'add', '.')
+      git(dir, '-c', 'user.email=dev@example.com', '-c', 'user.name=Dev', 'commit', '-m', 'symlink')
+
+      listing, status = Open3.capture2('git', '-C', dir, 'ls-tree', '-r', '--name-only', 'HEAD')
+
+      assert_predicate status, :success?, listing
+      assert_includes listing.split("\n"), 'rakelib'
+
+      output, cli_status = Open3.capture2e(
+        cli_env,
+        'ruby', File.join(ROOT, 'script/oracle_guard.rb'),
+        chdir: dir
+      )
+
+      refute_predicate cli_status, :success?, output
+      assert_match(/rakelib: protected file was added/, output)
+    end
+  end
+
   def test_cli_passes_when_only_an_unrelated_file_changes
     Dir.mktmpdir do |dir|
       write_tree(dir, working_tree_oracle)

@@ -102,7 +102,7 @@ contains a line that is exactly `oracle-override`. The check cannot tell a
 maintainer from an agent using the maintainer's credentials. Agents must
 never post the override. They ask the maintainer instead, and the
 maintainer alone posts it. After that review is posted or removed, the
-maintainer re-runs the pull request's failed `oracle-guard` job. See
+maintainer re-runs the pull request's `oracle-guard` job. See
 [Formal verification](docs/formal-verification.md).
 
 ## Untrusted input

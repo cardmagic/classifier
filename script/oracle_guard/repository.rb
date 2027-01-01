@@ -7,16 +7,20 @@ module OracleGuard
 
   def load_git_tree(ref, repo_root)
     files = {}
-    listing, status = Open3.capture2('git', '-C', repo_root, 'ls-tree', '-r', '-z', '--name-only', ref)
+    listing, status = Open3.capture2('git', '-C', repo_root, 'ls-tree', '-r', '-z', ref)
     raise "git ls-tree failed for #{ref}" unless status.success?
 
-    listing.split("\0").each do |path|
-      next if path.empty? || !loaded_path?(path)
+    listing.split("\0").each do |record|
+      next if record.empty?
 
+      meta, path = record.split("\t", 2)
+      next if path.to_s.empty? || !loaded_path?(path)
+
+      mode = meta.to_s.split(' ', 2).first
       content, show_status = Open3.capture2('git', '-C', repo_root, 'show', "#{ref}:#{path}")
       raise "git show failed for #{ref}:#{path}" unless show_status.success?
 
-      files[path] = content
+      files[path] = { mode: mode, content: content }
     end
     files
   end

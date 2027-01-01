@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require 'minitest/autorun'
+require 'json'
+require 'stringio'
 
 require_relative '../../script/oracle_guard'
 
@@ -147,6 +149,36 @@ class OracleGuardFixtureTest < Minitest::Test
     refute OracleGuard.override_allowed?(reviews, 'abc123')
   end
 
+  def test_override_accepts_crlf_marker_body
+    reviews = [review('COMMENTED', 'abc123', 'OWNER', "oracle-override\r\n")]
+
+    assert OracleGuard.override_allowed?(reviews, 'abc123')
+  end
+
+  def test_override_rejects_empty_head_sha
+    reviews = [review('COMMENTED', nil, 'OWNER', "oracle-override\n")]
+
+    refute OracleGuard.override_allowed?(reviews, nil)
+  end
+
+  def test_override_regrants_after_earlier_changes_requested
+    reviews = [
+      review('CHANGES_REQUESTED', 'abc123', 'OWNER', "Please revise.\n", 'submitted_at' => '2027-01-01T10:00:00Z', 'id' => 1),
+      review('COMMENTED', 'abc123', 'OWNER', "oracle-override\n", 'submitted_at' => '2027-01-01T11:00:00Z', 'id' => 2)
+    ]
+
+    assert OracleGuard.override_allowed?(reviews, 'abc123')
+  end
+
+  def test_override_ignores_non_member_changes_requested
+    reviews = [
+      review('COMMENTED', 'abc123', 'OWNER', "oracle-override\n", 'submitted_at' => '2027-01-01T10:00:00Z', 'id' => 1),
+      review('CHANGES_REQUESTED', 'abc123', 'CONTRIBUTOR', "Please revise.\n", 'submitted_at' => '2027-01-01T11:00:00Z', 'id' => 2)
+    ]
+
+    assert OracleGuard.override_allowed?(reviews, 'abc123')
+  end
+
   def test_override_rejects_later_changes_requested_on_same_head
     reviews = [
       review('COMMENTED', 'abc123', 'OWNER', "oracle-override\n", 'submitted_at' => '2027-01-01T10:00:00Z', 'id' => 1),
@@ -157,20 +189,88 @@ class OracleGuardFixtureTest < Minitest::Test
   end
 
   def test_override_fetch_fails_closed_on_api_error
+    with_http_response('403', 'nope') do
+      error = assert_raises(OracleGuard::OverrideError) do
+        OracleGuard.fetch_reviews(repository: 'cardmagic/classifier', token: 'token', pr_number: '1')
+      end
+
+      assert_match(/HTTP 403/, error.message)
+    end
+  end
+
+  def test_override_fetch_fails_closed_on_invalid_json
+    with_http_response('200', 'not-json') do
+      error = assert_raises(OracleGuard::OverrideError) do
+        OracleGuard.fetch_reviews(repository: 'cardmagic/classifier', token: 'token', pr_number: '1')
+      end
+
+      assert_match(/invalid JSON/, error.message)
+    end
+  end
+
+  def test_override_fetch_fails_closed_on_non_array_response
+    with_http_response('200', '{}') do
+      error = assert_raises(OracleGuard::OverrideError) do
+        OracleGuard.fetch_reviews(repository: 'cardmagic/classifier', token: 'token', pr_number: '1')
+      end
+
+      assert_match(/non-list/, error.message)
+    end
+  end
+
+  def test_override_fetch_fails_closed_on_network_exception
     original = Net::HTTP.method(:start)
     Net::HTTP.define_singleton_method(:start) do |*_args, **_kwargs|
-      response = Object.new
-      response.define_singleton_method(:code) { '403' }
-      response
+      raise SocketError, 'getaddrinfo failed'
     end
 
     error = assert_raises(OracleGuard::OverrideError) do
       OracleGuard.fetch_reviews(repository: 'cardmagic/classifier', token: 'token', pr_number: '1')
     end
 
-    assert_match(/HTTP 403/, error.message)
+    assert_match(/getaddrinfo failed/, error.message)
   ensure
     Net::HTTP.define_singleton_method(:start, original)
+  end
+
+  def test_override_fetch_reads_the_second_page
+    pages = {
+      '1' => Array.new(100) { |index| review('COMMENTED', 'abc123', 'CONTRIBUTOR', "note #{index}\n") },
+      '2' => [review('COMMENTED', 'abc123', 'OWNER', "oracle-override\n")]
+    }
+    original = Net::HTTP.method(:start)
+    Net::HTTP.define_singleton_method(:start) do |*_args, **_kwargs, &block|
+      http = Object.new
+      http.define_singleton_method(:request) do |request|
+        page = request.path[/[?&]page=(\d+)/, 1]
+        response = Object.new
+        body = JSON.generate(pages.fetch(page))
+        response.define_singleton_method(:code) { '200' }
+        response.define_singleton_method(:body) { body }
+        response.define_singleton_method(:is_a?) { |klass| klass == Net::HTTPSuccess }
+        response
+      end
+      block.call(http)
+    end
+
+    reviews = OracleGuard.fetch_reviews(repository: 'cardmagic/classifier', token: 'token', pr_number: '1')
+
+    assert_equal 101, reviews.size
+    assert OracleGuard.override_allowed?(reviews, 'abc123')
+  ensure
+    Net::HTTP.define_singleton_method(:start, original)
+  end
+
+  def test_report_and_exit_returns_zero_for_a_valid_override
+    status = report_status([review('COMMENTED', 'abc123', 'OWNER', "oracle-override\n")])
+
+    assert_equal 0, status
+  end
+
+  def test_report_and_exit_returns_one_without_a_valid_override
+    status = report_status([review('COMMENTED', 'abc123', 'OWNER', "no marker\n")])
+
+    assert_equal 1, status
   end
 
   private
@@ -214,6 +314,40 @@ class OracleGuardFixtureTest < Minitest::Test
       'script/oracle_guard.rb' => "puts 'guard'\n",
       'test/oracle_guard/oracle_guard_fixture_test.rb' => "class OracleGuardFixtureTest\nend\n"
     }
+  end
+
+  def with_http_response(code, body)
+    original = Net::HTTP.method(:start)
+    Net::HTTP.define_singleton_method(:start) do |*_args, **_kwargs|
+      response = Object.new
+      response.define_singleton_method(:code) { code }
+      response.define_singleton_method(:body) { body }
+      response.define_singleton_method(:is_a?) { |klass| klass == Net::HTTPSuccess && code == '200' }
+      response
+    end
+    yield
+  ensure
+    Net::HTTP.define_singleton_method(:start, original)
+  end
+
+  def report_status(reviews)
+    original = OracleGuard.method(:fetch_reviews)
+    OracleGuard.define_singleton_method(:fetch_reviews) { |**_| reviews }
+    findings = [OracleGuard::Finding.new(path: 'Rakefile', message: 'protected file was modified')]
+    env = {
+      'GITHUB_REPOSITORY' => 'cardmagic/classifier',
+      'GITHUB_TOKEN' => 'token',
+      'ORACLE_GUARD_PR_NUMBER' => '1'
+    }
+    stdout = $stdout
+    stderr = $stderr
+    $stdout = StringIO.new
+    $stderr = StringIO.new
+    OracleGuard.report_and_exit(findings, env, 'abc123')
+  ensure
+    $stdout = stdout
+    $stderr = stderr
+    OracleGuard.define_singleton_method(:fetch_reviews, original)
   end
 
   def review(state, commit_id, association, body = '', extra = {})

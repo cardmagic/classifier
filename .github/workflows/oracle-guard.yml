@@ -31,7 +31,7 @@ jobs:
       with:
         fetch-depth: 0
         persist-credentials: false
-        ref: ${{ github.event.pull_request.head.sha }}
+        ref: ${{ github.event.pull_request.base.sha }}
     - name: Fetch the pull request base and head commits
       run: |
         git fetch --no-tags origin "${{ github.event.pull_request.base.sha }}"
@@ -48,7 +48,7 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         set -o pipefail
-        base="${{ github.event.pull_request.base.sha }}"
+        base="$ORACLE_GUARD_BASE"
         if git cat-file -e "${base}:script/oracle_guard.rb" 2>/dev/null; then
           mkdir -p "$RUNNER_TEMP/oracle-guard-base"
           git archive "$base" script/oracle_guard.rb script/oracle_guard | tar -x -C "$RUNNER_TEMP/oracle-guard-base"

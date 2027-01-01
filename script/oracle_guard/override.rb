@@ -39,6 +39,8 @@ module OracleGuard
   end
 
   def override_review?(review, head_sha)
+    return false if head_sha.to_s.empty?
+
     review.is_a?(Hash) &&
       OVERRIDE_STATES.include?(review['state'].to_s) &&
       review['commit_id'] == head_sha &&
