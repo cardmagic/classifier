@@ -1,6 +1,10 @@
-# Fail a pull request that removes or weakens the verification oracle.
+# Fail a pull request that modifies or deletes a protected oracle file.
 # A repository maintainer can accept such a change by applying the
-# oracle-override label. See docs/formal-verification.md.
+# oracle-override label after the latest push. See docs/formal-verification.md.
+#
+# This workflow runs from the pull request head. A change to this file can
+# only be blocked by an out-of-band control such as a path ruleset or a
+# required CODEOWNERS review.
 
 name: Oracle guard
 
@@ -23,17 +27,18 @@ jobs:
       with:
         fetch-depth: 0
         persist-credentials: false
-    - name: Fetch the pull request base commit
-      run: git fetch --no-tags origin "${{ github.event.pull_request.base.sha }}"
+    - name: Fetch the pull request base and head commits
+      run: |
+        git fetch --no-tags origin "${{ github.event.pull_request.base.sha }}"
+        git fetch --no-tags origin "${{ github.event.pull_request.head.sha }}"
     - name: Set up Ruby
       uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b  # v1.353.0
       with:
         ruby-version: '3.4'
-        bundler-cache: true
-    - name: Reject a weakened verification oracle
+    - name: Reject a modified or deleted verification oracle
       env:
         ORACLE_GUARD_BASE: ${{ github.event.pull_request.base.sha }}
-        ORACLE_GUARD_HEAD: ${{ github.sha }}
+        ORACLE_GUARD_HEAD: ${{ github.event.pull_request.head.sha }}
         ORACLE_GUARD_PR_NUMBER: ${{ github.event.pull_request.number }}
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
@@ -41,7 +46,7 @@ jobs:
         if git cat-file -e "${base}:script/oracle_guard.rb"; then
           mkdir -p "$RUNNER_TEMP/oracle-guard-base"
           git archive "$base" script/oracle_guard.rb script/oracle_guard | tar -x -C "$RUNNER_TEMP/oracle-guard-base"
-          bundle exec ruby "$RUNNER_TEMP/oracle-guard-base/script/oracle_guard.rb"
+          ruby "$RUNNER_TEMP/oracle-guard-base/script/oracle_guard.rb"
         else
-          bundle exec ruby script/oracle_guard.rb
+          ruby script/oracle_guard.rb
         fi

@@ -1,11 +1,10 @@
 # frozen_string_literal: true
 
 require 'minitest/autorun'
+require 'time'
 
 require_relative '../../script/oracle_guard'
 
-# Independent fixture diffs for the oracle guard. These cases do not read the
-# live classifier sources, so a weakened checker cannot hide behind them.
 class OracleGuardFixtureTest < Minitest::Test
   def test_identical_fixture_passes
     files = fixture
@@ -13,158 +12,161 @@ class OracleGuardFixtureTest < Minitest::Test
     assert_empty OracleGuard.compare(files, files)
   end
 
-  def test_strengthening_and_additions_pass
+  def test_adding_new_oracle_files_passes
     head = fixture
-    head['test/property/sample_property_test.rb'] = PROPERTY_TEST
-                                                    .sub('assert_in_delta left, right, 0.0001',
-                                                         'assert_in_delta left, right, 0.00001')
-                                                    .sub('20.times', '40.times')
-                                                    .sub('range(1, 10)', 'range(1, 20)')
-                                                    .sub("ITERATIONS = Integer(ENV.fetch('RANTLY_COUNT', 50))",
-                                                         "ITERATIONS = Integer(ENV.fetch('RANTLY_COUNT', 80))")
-    head['test/property/extra_property_test.rb'] = <<~RUBY
-      class ExtraPropertyTest
-        def test_added
-          assert_equal 1, 1
-        end
-      end
-    RUBY
-    head['lib/classifier/contracts/extra_checker.rb'] = <<~RUBY
-      class ExtraChecker
-        contract do
-          ensures { true }
-        end
-        def check_extra
-          true
-        end
-      end
-    RUBY
+    head['lib/classifier/contracts/extra_checker.rb'] = "class ExtraChecker\nend\n"
+    head['test/property/extra_property_test.rb'] = "class ExtraPropertyTest\nend\n"
+    head['test/verification/test_extra_proofs.rb'] = "class ExtraProofTest\nend\n"
 
     assert_empty OracleGuard.compare(fixture, head)
   end
 
-  def test_unrelated_edit_and_unrelated_workflow_removal_pass
+  def test_tightened_resource_ceiling_passes
+    head = fixture
+    head['benchmarks/resource_budget.rb'] = BUDGET.sub('allocations: 27_659', 'allocations: 20_000')
+
+    assert_empty OracleGuard.compare(fixture, head)
+  end
+
+  def test_unrelated_file_and_workflow_pass
     base = fixture
-    base['.github/workflows/context7-refresh.yml'] = "name: Context7 refresh\non: push\njobs:\n  refresh:\n    runs-on: ubuntu-latest\n"
-    head = deep_dup(base)
+    base['.github/workflows/context7-refresh.yml'] = "name: Context7\non: push\njobs:\n  refresh:\n    runs-on: ubuntu-latest\n"
+    head = base.transform_values(&:dup)
     head.delete('.github/workflows/context7-refresh.yml')
     head['README.md'] = "unrelated\n"
+    head['.github/workflows/ruby.yml'] = RUBY_WORKFLOW.sub('bundle exec rubocop', 'bundle exec rubocop --format simple')
 
     assert_empty OracleGuard.compare(base, head)
   end
 
-  def test_assert_equal_changed_to_assert_fails
-    head = fixture
-    head['test/property/sample_property_test.rb'] = PROPERTY_TEST.sub('assert_equal left, right', 'assert left == right')
-
-    assert_finding OracleGuard.compare(fixture, head), 'test/property/sample_property_test.rb', /assert_equal/
+  def test_modified_contract_fails
+    assert_modified 'lib/classifier/contracts.rb', "#{fixture['lib/classifier/contracts.rb']}# change\n"
   end
 
-  def test_second_matching_delta_loosened_fails
+  def test_modified_property_test_fails
+    assert_modified 'test/property/sample_property_test.rb', "class SamplePropertyTest\n  def test_changed; end\nend\n"
+  end
+
+  def test_modified_verification_test_fails
+    assert_modified 'test/verification/test_proof_inventory.rb', "class TrustmarkProofInventoryTest\n  def test_changed; end\nend\n"
+  end
+
+  def test_modified_rakefile_fails
+    assert_modified 'Rakefile', "#{fixture['Rakefile']}# change\n"
+  end
+
+  def test_modified_adr_fails
+    assert_modified OracleGuard::ADR_PATH, "changed\n"
+  end
+
+  def test_deleted_contract_fails
     head = fixture
-    head['test/property/sample_property_test.rb'] = PROPERTY_TEST.sub(
-      "assert_in_delta left, right, 0.0001\n    assert_in_delta other, right, 0.0001",
-      "assert_in_delta left, right, 0.0001\n    assert_in_delta other, right, 0.01"
+    head.delete('lib/classifier/contracts.rb')
+
+    assert_finding OracleGuard.compare(fixture, head), 'lib/classifier/contracts.rb', /deleted/
+  end
+
+  def test_raised_resource_ceiling_fails
+    head = fixture
+    head['benchmarks/resource_budget.rb'] = BUDGET.sub('allocations: 27_659', 'allocations: 40_000')
+
+    assert_finding OracleGuard.compare(fixture, head), 'benchmarks/resource_budget.rb', /modified/
+  end
+
+  def test_non_ceiling_budget_edit_fails
+    head = fixture
+    head['benchmarks/resource_budget.rb'] = BUDGET.sub('REPETITIONS = 5', 'REPETITIONS = 1')
+
+    assert_finding OracleGuard.compare(fixture, head), 'benchmarks/resource_budget.rb', /modified/
+  end
+
+  def test_disabled_proof_step_fails
+    head = fixture
+    head['.github/workflows/ruby.yml'] = RUBY_WORKFLOW.sub(
+      "if: matrix.ruby-version == '4.0' || matrix.ruby-version == '4.1'\n        run: bundle exec rake test:proofs",
+      "if: false\n        run: bundle exec rake test:proofs"
     )
 
-    assert_finding OracleGuard.compare(fixture, head), 'test/property/sample_property_test.rb', /loosened/
+    assert_finding OracleGuard.compare(fixture, head), '.github/workflows/ruby.yml', /modified/
   end
 
-  def test_shortened_loop_among_longer_loops_fails
+  def test_continue_on_error_budget_step_fails
     head = fixture
-    head['test/property/sample_property_test.rb'] = PROPERTY_TEST.sub('20.times', '10.times')
-
-    assert_finding OracleGuard.compare(fixture, head), 'test/property/sample_property_test.rb', /20 iterations/
-  end
-
-  def test_divided_iteration_constant_fails
-    head = fixture
-    head['test/property/sample_property_test.rb'] = PROPERTY_TEST.sub(
-      "ITERATIONS = Integer(ENV.fetch('RANTLY_COUNT', 50))",
-      "ITERATIONS = Integer(ENV.fetch('RANTLY_COUNT', 50)) / 10"
+    head['.github/workflows/resource-budgets.yml'] = BUDGET_WORKFLOW.sub(
+      'run: bundle exec ruby -Ilib benchmarks/resource_budget.rb',
+      "continue-on-error: true\n        run: bundle exec ruby -Ilib benchmarks/resource_budget.rb"
     )
 
-    assert_finding OracleGuard.compare(fixture, head), 'test/property/sample_property_test.rb', /ITERATIONS/
+    assert_finding OracleGuard.compare(fixture, head), '.github/workflows/resource-budgets.yml', /modified/
   end
 
-  def test_unconditional_skip_fails
+  def test_removed_resource_budget_workflow_fails
     head = fixture
-    head['test/property/sample_property_test.rb'] = PROPERTY_TEST.sub(
-      "skip 'disabled' unless enabled?",
-      "skip 'disabled'"
+    head.delete('.github/workflows/resource-budgets.yml')
+
+    assert_finding OracleGuard.compare(fixture, head), '.github/workflows/resource-budgets.yml', /deleted/
+  end
+
+  def test_guard_self_edit_fails
+    head = fixture
+    head['script/oracle_guard.rb'] = "puts 'changed'\n"
+
+    assert_finding OracleGuard.compare(fixture, head), 'script/oracle_guard.rb', /modified/
+  end
+
+  def test_guard_test_edit_fails
+    head = fixture
+    head['test/oracle_guard/oracle_guard_fixture_test.rb'] = "class Changed\nend\n"
+
+    assert_finding OracleGuard.compare(fixture, head), 'test/oracle_guard/oracle_guard_fixture_test.rb', /modified/
+  end
+
+  def test_guard_workflow_edit_fails
+    head = fixture
+    head['.github/workflows/oracle-guard.yml'] = "jobs:\n  oracle-guard:\n    steps:\n      - run: exit 0\n"
+
+    assert_finding OracleGuard.compare(fixture, head), '.github/workflows/oracle-guard.yml', /modified/
+  end
+
+  def test_override_accepts_maintain_after_latest_push
+    assert OracleGuard.override_allowed?(override_context(
+                                           labeled_by: 'maintainer', permission: 'write', role_name: 'maintain',
+                                           labeled_at: '2027-01-01T12:00:00Z'
+                                         ))
+  end
+
+  def test_override_accepts_admin_confirmation_of_current_head
+    context = override_context(
+      labeled_by: 'owner', permission: 'admin', role_name: 'admin', labeled_at: '2027-01-01T10:00:00Z'
     )
+    context[:confirmed_sha] = 'abc123'
 
-    assert_finding OracleGuard.compare(fixture, head), 'test/property/sample_property_test.rb', /unconditional skip/
+    assert OracleGuard.override_allowed?(context)
   end
 
-  def test_removed_assert_operator_fails
-    head = fixture
-    head['test/property/sample_property_test.rb'] = PROPERTY_TEST.sub("    assert_operator count, :>=, 0\n", '')
-
-    findings = OracleGuard.compare(fixture, head)
-
-    assert_finding findings, 'test/property/sample_property_test.rb', /assert_operator|bound or tolerance/
-  end
-
-  def test_loosened_assert_operator_bound_fails
-    head = fixture
-    head['test/property/sample_property_test.rb'] = PROPERTY_TEST.sub('assert_operator count, :>=, 0',
-                                                                      'assert_operator count, :>=, -1')
-
-    assert_finding OracleGuard.compare(fixture, head), 'test/property/sample_property_test.rb', /loosened/
-  end
-
-  def test_removed_proof_ruby_versions_from_matrix_fails
-    head = fixture
-    head['.github/workflows/ruby.yml'] = RUBY_WORKFLOW.sub("['3.4', '4.0', '4.1']", "['3.4']")
-
-    assert_finding OracleGuard.compare(fixture, head), '.github/workflows/ruby.yml', /Ruby 4\.0, 4\.1|proof job no longer/
-  end
-
-  def test_raised_linux_ceiling_fails
-    head = fixture
-    head['benchmarks/resource_budget.rb'] = fixture['benchmarks/resource_budget.rb'].sub(
-      'allocations: 200', 'allocations: 400'
+  def test_override_rejects_stale_label_and_write_role
+    stale = override_context(
+      labeled_by: 'maintainer', permission: 'write', role_name: 'maintain', labeled_at: '2027-01-01T10:00:00Z'
     )
+    stale[:head_sha] = 'new'
 
-    assert_finding OracleGuard.compare(fixture, head), 'benchmarks/resource_budget.rb', /RUBY_3_4_LINUX_CEILINGS.*raised/
-  end
-
-  def test_maintain_role_override_is_accepted
-    assert OracleGuard.override_allowed?(
-      labels: ['oracle-override'], labeled_by: 'maintainer', permission: 'write', role_name: 'maintain'
-    )
-  end
-
-  def test_write_role_override_is_rejected
-    refute OracleGuard.override_allowed?(
-      labels: ['oracle-override'], labeled_by: 'contributor', permission: 'write', role_name: 'write'
-    )
+    refute OracleGuard.override_allowed?(stale)
+    refute OracleGuard.override_allowed?(override_context(
+                                           labeled_by: 'contributor', permission: 'write', role_name: 'write',
+                                           labeled_at: '2027-01-01T12:00:00Z'
+                                         ))
   end
 
   private
 
-  PROPERTY_TEST = <<~RUBY
-    class SamplePropertyTest
-      ITERATIONS = Integer(ENV.fetch('RANTLY_COUNT', 50))
-
-      def setup
-        skip 'disabled' unless enabled?
-      end
-
-      def test_sample
-        20.times { range(1, 10) }
-        30.times { true }
-        left = 1
-        right = 1
-        other = 1
-        count = 0
-        assert_equal left, right
-        assert_in_delta left, right, 0.0001
-        assert_in_delta other, right, 0.0001
-        assert_operator count, :>=, 0
-      end
-    end
+  BUDGET = <<~RUBY
+    REPETITIONS = 5
+    CEILINGS = {
+      training: { allocations: 27_659, seconds: 0.075 }
+    }.freeze
+    RUBY_3_4_LINUX_CEILINGS = {
+      training: { allocations: 57_635, seconds: 0.075 }
+    }.freeze
   RUBY
 
   RUBY_WORKFLOW = <<~YAML
@@ -173,60 +175,70 @@ class OracleGuardFixtureTest < Minitest::Test
       pull_request:
         branches: [master]
     jobs:
+      lint:
+        runs-on: ubuntu-latest
+        steps:
+          - run: bundle exec rubocop
+        env:
+          RUBY: '3.4'
       test:
         runs-on: ubuntu-latest
-        strategy:
-          matrix:
-            ruby-version: ['3.4', '4.0', '4.1']
         steps:
           - run: bundle exec rake test
           - name: Verify proofs
             if: matrix.ruby-version == '4.0' || matrix.ruby-version == '4.1'
             run: bundle exec rake test:proofs
+          - name: Consumer mode
+            if: matrix.ruby-version == '4.1'
+            run: bundle exec rake test:consumer
+  YAML
+
+  BUDGET_WORKFLOW = <<~YAML
+    name: Resource budgets
+    on:
+      pull_request:
+        branches: [master]
+    jobs:
+      resource-budgets:
+        runs-on: ubuntu-latest
+        steps:
+          - run: bundle exec ruby -Ilib benchmarks/resource_budget.rb
   YAML
 
   def fixture
     {
       'docs/adr/0001-contract-first-verification.md' => "ADR\n",
-      'Rakefile' => <<~RUBY,
-        PROOF_EXPECTATIONS = %w[Classifier::Bayes#increment_document_count].freeze
-        PROOF_FILES = %w[lib/classifier/bayes.rb].freeze
-      RUBY
-      'test/verification/test_proof_inventory.rb' => <<~RUBY,
-        class TrustmarkProofInventoryTest
-          PROOF_FILES = {
-            'lib/classifier/bayes.rb' => %w[Classifier::Bayes#increment_document_count]
-          }.freeze
-          def test_inventory; end
-        end
-      RUBY
-      'benchmarks/resource_budget.rb' => <<~RUBY,
-        CEILINGS = {
-          training: { allocations: 100, seconds: 0.1 }
-        }.freeze
-        RUBY_3_4_LINUX_CEILINGS = {
-          training: { allocations: 200, seconds: 0.1 }
-        }.freeze
-      RUBY
-      'lib/classifier/contracts.rb' => <<~RUBY,
-        class Checker
-          contract do
-            ensures { true }
-          end
-          def check_counts
-            true
-          end
-        end
-      RUBY
-      'test/property/sample_property_test.rb' => PROPERTY_TEST,
+      'Rakefile' => "PROOF_EXPECTATIONS = %w[A#b].freeze\n",
+      'test/verification/test_proof_inventory.rb' => "class TrustmarkProofInventoryTest\nend\n",
+      'benchmarks/resource_budget.rb' => BUDGET,
+      'lib/classifier/contracts.rb' => "class Checker\nend\n",
+      'test/property/sample_property_test.rb' => "class SamplePropertyTest\nend\n",
       '.github/workflows/ruby.yml' => RUBY_WORKFLOW,
+      '.github/workflows/resource-budgets.yml' => BUDGET_WORKFLOW,
       '.github/workflows/oracle-guard.yml' => "jobs:\n  oracle-guard:\n    steps:\n      - run: ruby script/oracle_guard.rb\n",
-      'script/oracle_guard.rb' => "puts 'guard'\n"
+      'script/oracle_guard.rb' => "puts 'guard'\n",
+      'test/oracle_guard/oracle_guard_fixture_test.rb' => "class OracleGuardFixtureTest\nend\n"
     }
   end
 
-  def deep_dup(files)
-    files.transform_values(&:dup)
+  def override_context(labeled_by:, permission:, role_name:, labeled_at:)
+    {
+      labels: ['oracle-override'],
+      labeled_by: labeled_by,
+      permission: permission,
+      role_name: role_name,
+      labeled_at: Time.parse(labeled_at),
+      head_changed_at: Time.parse('2027-01-01T11:00:00Z'),
+      head_sha: 'abc123',
+      confirmed_sha: nil
+    }
+  end
+
+  def assert_modified(path, content)
+    head = fixture
+    head[path] = content
+
+    assert_finding OracleGuard.compare(fixture, head), path, /modified/
   end
 
   def assert_finding(findings, path, pattern)

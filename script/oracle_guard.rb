@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
-# Compare a pull request with its base and fail when the verification oracle
-# is removed or weakened. See docs/formal-verification.md for the override.
+# Compare a pull request with its base and fail when a protected oracle file
+# is modified or deleted. See docs/formal-verification.md for the override.
 #
-#   bundle exec ruby script/oracle_guard.rb
+#   ruby script/oracle_guard.rb
 #
 # Environment:
 #   ORACLE_GUARD_BASE   base commit or ref (default: merge-base with origin/master)
@@ -15,7 +15,7 @@ require_relative 'oracle_guard/compare'
 require_relative 'oracle_guard/repository'
 require_relative 'oracle_guard/override'
 
-# Mechanical diff of the verification oracle against a pull request base.
+# Fail-closed diff of the verification oracle against a pull request base.
 module OracleGuard
   module_function
 
@@ -24,29 +24,37 @@ module OracleGuard
     head = env['ORACLE_GUARD_HEAD'] || 'HEAD'
     merge_base = git_merge_base(base, head, repo_root)
     findings = compare(load_git_tree(merge_base, repo_root), load_git_tree(head, repo_root))
-    report_and_exit(findings, env)
+    report_and_exit(findings, env, head)
   end
 
-  def report_and_exit(findings, env)
+  def report_and_exit(findings, env, head_sha)
     if findings.empty?
-      puts 'oracle-guard: no weakening of the verification oracle'
+      puts 'oracle-guard: protected oracle files are unchanged or only tightened'
       return 0
     end
 
-    context = fetch_override_context(
-      repository: env['GITHUB_REPOSITORY'],
-      token: env['GITHUB_TOKEN'],
-      pr_number: env['ORACLE_GUARD_PR_NUMBER']
-    )
-    if override_allowed?(**context)
-      puts "oracle-guard: maintainer override #{OVERRIDE_LABEL} is in effect (applied by #{context[:labeled_by]})"
+    begin
+      context = fetch_override_context(
+        repository: env['GITHUB_REPOSITORY'],
+        token: env['GITHUB_TOKEN'],
+        pr_number: env['ORACLE_GUARD_PR_NUMBER'],
+        head_sha: head_sha
+      )
+    rescue OverrideError => e
+      warn "oracle-guard: override check failed: #{e.message}"
+      findings.each { |finding| warn "  #{finding}" }
+      return 1
+    end
+
+    if override_allowed?(context)
+      puts "oracle-guard: maintainer override #{OVERRIDE_LABEL} is in effect for #{head_sha} (applied by #{context[:labeled_by]})"
       findings.each { |finding| puts "  #{finding}" }
       return 0
     end
 
-    warn 'oracle-guard: the verification oracle was weakened'
+    warn 'oracle-guard: a protected oracle file was modified or deleted'
     findings.each { |finding| warn "  #{finding}" }
-    warn "Apply the #{OVERRIDE_LABEL} label as a repository maintainer to accept this change."
+    warn "Apply the #{OVERRIDE_LABEL} label as a repository maintainer after the latest push to accept this change."
     1
   end
 end

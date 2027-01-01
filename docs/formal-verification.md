@@ -130,24 +130,41 @@ Z3 on Ruby 4.0 and 4.1.
 
 ## Oracle guard
 
-Pull requests also run the `oracle-guard` check. The check diffs the pull
-request against its base and fails when the change weakens the verification
-oracle: runtime contracts in `lib/classifier/contracts.rb` and
-`lib/classifier/contracts/`, property tests in `test/property/`, the Z3 proof
-inventory in the Rakefile and `test/verification/test_proof_inventory.rb`,
-the ceilings in `benchmarks/resource_budget.rb`, including `CEILINGS` and
-`RUBY_3_4_LINUX_CEILINGS`, the harness jobs in CI, or
-`docs/adr/0001-contract-first-verification.md`. Adding contracts, tests, or
-proofs passes. Removing an unrelated workflow does not fail the check.
-Runtime checks and property tests are not proofs. After the guard is on
-`master`, later pull requests are checked with the base branch copy of the
-guard.
+Pull requests also run the `oracle-guard` check. The check fails when a
+protected oracle file is modified or deleted:
 
-A maintainer can accept a weakening change by applying the `oracle-override`
-label. The job treats the label as an override only when the GitHub API shows
-that a user with admin or maintain permission applied it. A label applied by
-anyone else does not pass the check. After the maintainer decides, remove the
-label if later commits should be checked again.
+- runtime contracts in `lib/classifier/contracts.rb` and `lib/classifier/contracts/`
+- property tests in `test/property/`
+- verification tests in `test/verification/`
+- the whole Rakefile, which holds the proof inventory and the `test:proofs`
+  and `test:consumer` tasks
+- `benchmarks/resource_budget.rb`
+- `docs/adr/0001-contract-first-verification.md`
+- harness jobs and steps in CI that run the test suite, proofs, consumer
+  checks, or resource budgets, including `.github/workflows/resource-budgets.yml`
+- the guard itself: `script/oracle_guard.rb`, `script/oracle_guard/`,
+  `test/oracle_guard/`, and `.github/workflows/oracle-guard.yml`
+
+Adding a new file under the contract, property, or verification paths passes.
+A change to `benchmarks/resource_budget.rb` also passes when the only change
+is a strictly lower numeric ceiling and the rest of the file is unchanged.
+Any other modification needs the override. The check does not try to decide
+whether an edit weakens a contract or a test. Runtime checks and property
+tests are not proofs.
+
+A maintainer can accept a protected change by applying the `oracle-override`
+label after the latest push, or by confirming the current head SHA in a
+comment. The job honors that override only when the GitHub API shows that a
+user with admin or maintain permission applied it. A label left over from an
+earlier commit does not pass the check. If the API call fails, the check
+fails.
+
+The workflow definition comes from the pull request head. A pull request that
+edits `.github/workflows/oracle-guard.yml` can change or skip this job. That
+edit is reported when the job still runs, but a workflow that no longer runs
+the checker can only be blocked by an out-of-band control, such as a path
+ruleset or a required CODEOWNERS review. That control is a maintainer
+decision.
 
 ## Measured consumer cost and isolated packaging check
 

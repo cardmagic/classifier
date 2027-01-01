@@ -3,99 +3,85 @@
 require 'yaml'
 
 module OracleGuard
+  HARNESS_RUN = %r{
+    \brake\stest(?!:) |
+    test:proofs |
+    test:consumer |
+    resource_budget |
+    test/property
+  }x
+
   module_function
 
   def compare_harness_ci(base_files, head_files)
     findings = []
-    harness_jobs(base_files).each do |key, commands|
-      path, job = key
-      head_commands = harness_jobs(head_files)[key]
-      if head_commands.nil?
-        findings << Finding.new(path: path, message: "harness CI job #{job} was removed")
+    base_files.each do |path, source|
+      next unless workflow_path?(path)
+
+      base_jobs = harness_jobs(source)
+      next if base_jobs.empty? && path != RESOURCE_BUDGET_WORKFLOW
+
+      head = head_files[path]
+      if head.nil?
+        findings << Finding.new(path: path, message: 'harness workflow was deleted')
         next
       end
-      missing = commands - head_commands
-      findings << Finding.new(path: path, message: "harness CI job #{job} no longer runs #{missing.join(', ')}") unless missing.empty?
+      findings.concat(compare_workflow_triggers(path, source, head))
+      findings.concat(compare_harness_jobs(path, base_jobs, harness_jobs(head)))
     end
-    findings.concat(compare_proof_matrix(base_files, head_files))
     findings
   end
 
-  def harness_jobs(files)
-    jobs = {}
-    files.each do |path, source|
-      next unless workflow_path?(path)
+  def compare_workflow_triggers(path, base, head)
+    return [] if pull_request_workflow?(head) || !pull_request_workflow?(base)
 
-      workflow = parse_workflow(source)
-      next unless workflow.is_a?(Hash)
+    [Finding.new(path: path, message: 'harness workflow no longer runs on pull requests')]
+  end
 
-      (workflow['jobs'] || {}).each do |job_name, job|
-        commands = harness_commands(job)
-        jobs[[path, job_name.to_s]] = commands unless commands.empty?
-      end
+  def compare_harness_jobs(path, base_jobs, head_jobs)
+    base_jobs.filter_map do |name, job|
+      head_job = head_jobs[name]
+      next Finding.new(path: path, message: "harness CI job #{name} was removed") if head_job.nil?
+      next if head_job == job
+
+      Finding.new(path: path, message: "harness CI job #{name} was modified")
     end
-    jobs
+  end
+
+  def harness_jobs(source)
+    workflow = parse_workflow(source)
+    return {} unless workflow.is_a?(Hash)
+
+    (workflow['jobs'] || {}).each_with_object({}) do |(name, job), jobs|
+      jobs[name.to_s] = job if harness_job?(job)
+    end
+  end
+
+  def harness_job?(job)
+    return false unless job.is_a?(Hash)
+
+    Array(job['steps']).any? do |step|
+      step.is_a?(Hash) && step['run'].to_s.match?(HARNESS_RUN)
+    end
+  end
+
+  def pull_request_workflow?(source)
+    workflow = parse_workflow(source)
+    return false unless workflow.is_a?(Hash)
+
+    triggers = workflow['on'] || workflow[true]
+    case triggers
+    when String then triggers == 'pull_request'
+    when Array then triggers.map(&:to_s).include?('pull_request')
+    when Hash then triggers.key?('pull_request') || triggers.key?(:pull_request)
+    else
+      false
+    end
   end
 
   def parse_workflow(source)
     YAML.safe_load(source, aliases: true)
   rescue Psych::Exception
     nil
-  end
-
-  def harness_commands(job)
-    return [] unless job.is_a?(Hash)
-
-    commands = []
-    Array(job['steps']).each do |step|
-      next unless step.is_a?(Hash)
-
-      run = step['run'].to_s
-      commands << 'rake test' if run.match?(/\brake test(?!:)/)
-      commands << 'test:proofs' if run.include?('test:proofs')
-      commands << 'resource_budget' if run.include?('resource_budget')
-      commands << 'test/property' if run.include?('test/property')
-    end
-    commands.uniq
-  end
-
-  def compare_proof_matrix(base_files, head_files)
-    base_files.filter_map do |path, source|
-      next unless workflow_path?(path) && source.include?('test:proofs')
-
-      head_source = head_files[path]
-      next if head_source.nil?
-
-      missing = proof_ruby_versions(source) - proof_ruby_versions(head_source)
-      Finding.new(path: path, message: "proof job no longer runs on Ruby #{missing.join(', ')}") unless missing.empty?
-    end
-  end
-
-  def proof_ruby_versions(source)
-    workflow = parse_workflow(source)
-    return [] unless workflow.is_a?(Hash)
-
-    versions = []
-    (workflow['jobs'] || {}).each_value { |job| versions.concat(proof_versions_for_job(job)) }
-    versions.uniq
-  end
-
-  def proof_versions_for_job(job)
-    return [] unless job.is_a?(Hash) && harness_commands(job).include?('test:proofs')
-
-    matrix = Array(job.dig('strategy', 'matrix', 'ruby-version')).map(&:to_s)
-    step_versions = proof_step_versions(job)
-    return matrix if step_versions.empty?
-    return step_versions if matrix.empty?
-
-    step_versions & matrix
-  end
-
-  def proof_step_versions(job)
-    Array(job['steps']).flat_map do |step|
-      next [] unless step.is_a?(Hash) && step['run'].to_s.include?('test:proofs')
-
-      step['if'].to_s.scan(/['"](\d+\.\d+)['"]/).flatten
-    end
   end
 end
