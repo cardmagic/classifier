@@ -217,8 +217,10 @@ bundle exec rake compile
 bundle exec ruby -Ilib benchmarks/resource_budget.rb
 ```
 
-The ceilings are calibrated for Ruby 4.0.10 on arm64-darwin27 (Apple M2 Ultra)
-with the native stemmer and packed inference. The script aborts with a
+The default ceilings are calibrated for Ruby 4.0.10 on arm64-darwin27 (Apple
+M2 Ultra) with the native stemmer and packed inference. Ruby 3.4 on Linux
+uses separate allocation ceilings calibrated from GitHub `ubuntu-latest`
+runners; the time ceilings stay the same. The script aborts with a
 diagnostic when the stemmer backend is not `native`, and exits 1 listing every
 exceeded ceiling. To print the raw measurements as JSON instead, run
 `CLASSIFIER_TRUSTMARK=0 bundle exec ruby -Ilib benchmarks/resource_budget.rb --measure`.

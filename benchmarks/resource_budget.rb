@@ -6,8 +6,10 @@
 #
 #   bundle exec ruby -Ilib benchmarks/resource_budget.rb
 #
-# The ceilings are calibrated for the compiled native stemmer on Ruby 4.0.10
-# (arm64-darwin27) with packed inference; run `bundle exec rake compile` first.
+# Default ceilings are calibrated for the compiled native stemmer on Ruby 4.0.10
+# (arm64-darwin27) with packed inference. Ruby 3.4 on Linux uses a separate
+# allocation ceiling set calibrated on GitHub ubuntu-latest runners. Run
+# `bundle exec rake compile` first.
 # The script prints the measured and ceiling values and exits 1 when any phase
 # exceeds a ceiling. `CLASSIFIER_TRUSTMARK=0 bundle exec ruby -Ilib
 # benchmarks/resource_budget.rb --measure` prints the raw measurements as JSON.
@@ -72,6 +74,17 @@ module ResourceBudget # rubocop:disable Metrics/ModuleLength
     classification: { allocations: 14_268, seconds: 0.020 }
   }.freeze
 
+  # Ruby 3.4 on Linux. Five `--measure` runs on a GitHub ubuntu-latest runner
+  # (Ruby 3.4.13, x86_64-linux) observed at most 46_108 training allocations
+  # and 21_180 classification allocations. Allocation ceilings are those
+  # maxima plus 25 percent, rounded up. Time ceilings stay at the default
+  # values: the same runs had maximum medians of 12.55 ms training and
+  # 5.92 ms classification, both under the default time ceilings.
+  RUBY_3_4_LINUX_CEILINGS = {
+    training: { allocations: 57_635, seconds: 0.075 },
+    classification: { allocations: 26_475, seconds: 0.020 }
+  }.freeze
+
   Result = Struct.new(:violations) do
     def pass?
       violations.empty?
@@ -100,6 +113,14 @@ module ResourceBudget # rubocop:disable Metrics/ModuleLength
     format(template, *slots)
   end
 
+  def ceilings_for(environment)
+    version = environment[:ruby_version].to_s
+    platform = environment[:platform].to_s
+    return RUBY_3_4_LINUX_CEILINGS if version.start_with?('3.4') && platform.include?('linux')
+
+    CEILINGS
+  end
+
   def check(measurements, ceilings = CEILINGS)
     violations = []
     PHASES.each do |phase|
@@ -122,8 +143,9 @@ module ResourceBudget # rubocop:disable Metrics/ModuleLength
     measurements = PHASES.to_h do |phase|
       [phase, { allocations: results.fetch(phase).fetch(:allocations), seconds: results.fetch(phase).fetch(:seconds) }]
     end
-    result = check(measurements)
-    print_report(results, result)
+    ceilings = ceilings_for(results.fetch(:environment))
+    result = check(measurements, ceilings)
+    print_report(results, result, ceilings)
     result.pass? ? 0 : 1
   end
 
