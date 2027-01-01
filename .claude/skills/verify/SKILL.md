@@ -51,6 +51,8 @@ must print nothing and exit 0. `rake test` runs the unit and Ractor suites.
 DSL inert. `rake test:proofs` checks the Z3 proof inventory and needs `z3`
 on `PATH`. `NATIVE_VECTOR=true bundle exec rake test` reruns the suite with
 the LSI backend forced to pure Ruby. `rubocop` must report no offenses.
+When Rails generators change, also run `bundle exec rake test:rails` with
+`BUNDLE_GEMFILE` set to a file in `gemfiles/`, as CI does.
 
 ## 3. Real install and CLI checks
 
@@ -64,12 +66,10 @@ Assign `GEM_HOME` on its own line before any later expansion. A single
 `export GEM_HOME=... GEM_PATH=$GEM_HOME` line expands `$GEM_HOME` before
 the assignment takes effect.
 
-Save the original `PATH`, `GEM_HOME`, and `GEM_PATH` first, including
-whether each gem variable was set. Install a cleanup trap immediately
-after that, so a failed check still removes the temporary directories.
-The block runs in a subshell, so restoring those variables is defensive:
-the parent shell is unchanged. `trap 'exit 130' INT` and
-`trap 'exit 143' TERM` make an interrupt still run the EXIT cleanup.
+Install a cleanup trap immediately after creating the throwaway
+directories, so a failed check still removes them. The block runs in a
+subshell, so the parent shell environment is unchanged. `trap 'exit 130' INT`
+and `trap 'exit 143' TERM` make an interrupt still run the EXIT cleanup.
 
 `gem install` fetches the gemspec runtime dependencies into the throwaway
 `GEM_HOME`. Isolating `GEM_PATH` to that directory still lets Ruby load
@@ -82,49 +82,19 @@ Run this whole block as one shell invocation:
 (
 set -e
 set -o pipefail
-REPO_ROOT=$(pwd)
-ORIG_PATH="$PATH"
-if [ "${GEM_HOME+x}" = x ]; then
-  ORIG_GEM_HOME_SET=1
-  ORIG_GEM_HOME="$GEM_HOME"
-else
-  ORIG_GEM_HOME_SET=
-  ORIG_GEM_HOME=
-fi
-if [ "${GEM_PATH+x}" = x ]; then
-  ORIG_GEM_PATH_SET=1
-  ORIG_GEM_PATH="$GEM_PATH"
-else
-  ORIG_GEM_PATH_SET=
-  ORIG_GEM_PATH=
-fi
 VERIFY_GEM_HOME=
 WORKDIR=
 
 cleanup() {
-  status=$?
+  rc=$?
   set +e
-  cd "$REPO_ROOT" || true
   if [ -n "$VERIFY_GEM_HOME" ]; then
     rm -rf "$VERIFY_GEM_HOME"
   fi
   if [ -n "$WORKDIR" ]; then
     rm -rf "$WORKDIR"
   fi
-  if [ -n "$ORIG_GEM_HOME_SET" ]; then
-    export GEM_HOME="$ORIG_GEM_HOME"
-  else
-    unset GEM_HOME
-  fi
-  if [ -n "$ORIG_GEM_PATH_SET" ]; then
-    export GEM_PATH="$ORIG_GEM_PATH"
-  else
-    unset GEM_PATH
-  fi
-  export PATH="$ORIG_PATH"
-  hash -r
-  trap - EXIT INT TERM
-  exit "$status"
+  exit "$rc"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -143,18 +113,19 @@ test "$(command -v classifier)" = "$GEM_HOME/bin/classifier"
 test "$(command -v keywords)" = "$GEM_HOME/bin/keywords"
 
 help_out=$("$GEM_HOME/bin/classifier" --help)
-printf '%s\n' "$help_out" | grep -q '^Usage: classifier'
+grep -q '^Usage: classifier' <<< "$help_out"
 version_out=$("$GEM_HOME/bin/classifier" --version)
 expected_version=$(ruby -Ilib -e 'require "classifier/version"; print Classifier::VERSION')
 test "$version_out" = "$expected_version"
 
 keywords_help=$("$GEM_HOME/bin/keywords" --help)
-printf '%s\n' "$keywords_help" | grep -q '^Usage: keywords'
+grep -q '^Usage: keywords' <<< "$keywords_help"
 keywords_version=$("$GEM_HOME/bin/keywords" --version)
 test "$keywords_version" = "$expected_version"
 
 WORKDIR=$(mktemp -d)
 cd "$WORKDIR"
+ruby -e 'require "classifier"; abort "Installed C extensions not loaded" unless [Classifier::LSI.backend, Classifier::Stemmer.backend] == %i[native native]'
 echo "buy cheap pills" | "$GEM_HOME/bin/classifier" train spam
 echo "meeting notes" | "$GEM_HOME/bin/classifier" train ham
 classify_out=$("$GEM_HOME/bin/classifier" "you won cheap pills")
@@ -162,19 +133,19 @@ test "$classify_out" = "spam"
 printf "ruby is elegant\n" > corpus.txt
 "$GEM_HOME/bin/keywords" fit corpus.txt
 keywords_out=$("$GEM_HOME/bin/keywords" "elegant ruby")
-printf '%s\n' "$keywords_out" | grep -Eq '(^| )[^ :]+:[0-9]'
+grep -Eq '(^| )[^ :]+:[0-9]' <<< "$keywords_out"
 )
 ```
 
-The install compiles the native extensions, so it also proves the gemspec
-ships a working `ext/`. `--help` must exit 0 and print usage that starts
-with `Usage: classifier` or `Usage: keywords`. `--version` must exit 0 and
-print `Classifier::VERSION`. `classifier "you won cheap pills"` must print
+The install compiles the native extensions. From `$WORKDIR`, without
+`-Ilib`, the installed gem must load both native backends:
+`[Classifier::LSI.backend, Classifier::Stemmer.backend] == %i[native native]`.
+`--help` must exit 0 and print usage that starts with `Usage: classifier`
+or `Usage: keywords`. `--version` must exit 0 and print
+`Classifier::VERSION`. `classifier "you won cheap pills"` must print
 `spam`, and `keywords "elegant ruby"` must print `term:score` pairs.
 
-The trap returns to the repository root and deletes the throwaway
-directories. Restoring `PATH`, `GEM_HOME`, and `GEM_PATH` is defensive
-inside the subshell.
+The trap deletes the throwaway directories.
 
 ## Reporting
 
@@ -193,6 +164,7 @@ bundle exec rake test:proofs: proof inventory passed (exit 0)
 NATIVE_VECTOR=true bundle exec rake test: N runs, N assertions, 0 failures, 0 errors (exit 0)
 bundle exec rubocop: no offenses detected (exit 0)
 gem install "$VERIFY_GEM_HOME/classifier.gem": installed, extensions compiled (exit 0)
+ruby -e 'require "classifier"; abort "Installed C extensions not loaded" unless [Classifier::LSI.backend, Classifier::Stemmer.backend] == %i[native native]': backends native (exit 0)
 "$GEM_HOME/bin/classifier" --help: Usage: classifier (exit 0)
 "$GEM_HOME/bin/classifier" --version: X.Y.Z (exit 0)
 "$GEM_HOME/bin/keywords" --help: Usage: keywords (exit 0)

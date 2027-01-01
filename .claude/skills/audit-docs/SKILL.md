@@ -59,6 +59,7 @@ GEM_HOME=$(mktemp -d)
 export GEM_HOME
 export GEM_PATH="$GEM_HOME"
 export PATH="$GEM_HOME/bin:$PATH"
+hash -r
 gem build classifier.gemspec --output "$GEM_HOME/classifier.gem"
 gem install "$GEM_HOME/classifier.gem" --no-document
 ```
