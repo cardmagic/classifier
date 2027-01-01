@@ -118,18 +118,21 @@ class SummarizeTest < Minitest::Test
   def test_strip_markup_scales_linearly_for_multibyte_markup
     fragment = 'é <p>texte accentué</p> '
     expected = 'é texte accentué '
-    small = fragment * 1_000
-    large = fragment * 4_000
+    small = fragment * 2_000
+    large = fragment * 64_000
 
-    assert_equal expected * 1_000, Timeout.timeout(10) { strip_markup(small) }
-    assert_equal expected * 4_000, Timeout.timeout(10) { strip_markup(large) }
+    assert_equal expected * 2_000, Timeout.timeout(10) { strip_markup(small) }
+    assert_equal expected * 64_000, Timeout.timeout(10) { strip_markup(large) }
 
-    small_time = best_time(3) { strip_markup(small) }
-    large_time = best_time(2) { strip_markup(large) }
+    small_time = best_time(5, clock: Process::CLOCK_PROCESS_CPUTIME_ID) { strip_markup(small) }
+    large_time = best_time(5, clock: Process::CLOCK_PROCESS_CPUTIME_ID) { strip_markup(large) }
 
-    assert_operator large_time, :<, 5.0, "4k multibyte fragments took #{large_time}s"
-    assert_operator large_time, :<, [small_time, 0.001].max * 10,
-                    "1k took #{small_time}s, 4k took #{large_time}s"
+    assert_operator large_time, :<, 5.0, "64k multibyte fragments took #{large_time}s"
+    # 32x the input needs about 32x the process CPU time when scaling linearly (measured ~34x; the
+    # larger string misses cache more often) and about 1000x when scaling quadratically. 180x sits
+    # between the two with room for machine noise on either side.
+    assert_operator large_time, :<, small_time * 180,
+                    "2k took #{small_time}s, 64k took #{large_time}s"
   end
 
   private
@@ -154,11 +157,11 @@ class SummarizeTest < Minitest::Test
     path
   end
 
-  def best_time(runs, &block)
+  def best_time(runs, clock: Process::CLOCK_MONOTONIC, &block)
     runs.times.map do
-      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      started = Process.clock_gettime(clock)
       Timeout.timeout(10, &block)
-      Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+      Process.clock_gettime(clock) - started
     end.min
   end
 end
