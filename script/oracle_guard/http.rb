@@ -66,5 +66,7 @@ module OracleGuard
       uri.scheme == 'https' && uri.hostname == 'api.github.com' && uri.port == 443 && uri.userinfo.nil?
 
     uri
+  rescue URI::InvalidURIError => e
+    raise ApiError, "GitHub API URL #{path} is invalid: #{e.message}"
   end
 end

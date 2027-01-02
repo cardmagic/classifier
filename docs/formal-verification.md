@@ -150,9 +150,15 @@ The `pull_request` steps compare each path's git mode and contents. The
 `pull_request_target` step reads the pull request file list from the GitHub
 API and fails when a protected path appears as `filename` or
 `previous_filename`. That API list has no file contents, so the API step
-treats every workflow file as protected. Neither path decides whether an
-edit weakens a contract or a test. Runtime checks and property tests are
-not proofs. Unrelated files can change without the override.
+treats every file under `.github/workflows/` as protected. Neither path
+decides whether an edit weakens a contract or a test. Runtime checks and
+property tests are not proofs. Unrelated files can change without the
+override.
+
+A Dependabot pull request that changes any workflow file needs the
+maintainer's `oracle-override`. That is an exception to the rule that
+Dependabot pull requests need green checks only. Agents must never post
+that override.
 
 An OWNER or MEMBER can accept a protected change with a pull request review
 in state `APPROVED` or `COMMENTED`. The review counts only when its commit
@@ -198,6 +204,12 @@ The compare commits endpoint cannot replace the pull request file list.
 GitHub documents that compare returns at most 300 changed files, and that
 pagination walks commits rather than files. The checker therefore keeps
 `GET /repos/{repo}/pulls/{n}/files`, which GitHub caps at 3000 files.
+
+A pull request with 3000 or more changed files fails `oracle-guard`.
+GitHub stops the file list at 3000, so a complete list of exactly 3000
+files cannot be told apart from a truncated list. The check fails closed
+before it reads reviews, so an override cannot pass that case. Split the
+pull request until each part changes fewer than 3000 files.
 
 That file list reflects the pull request as it stands during the read, not
 a commit pinned snapshot. The checker reads the pull request before and

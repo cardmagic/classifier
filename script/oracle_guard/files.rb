@@ -1,9 +1,14 @@
 # frozen_string_literal: true
 
 require_relative 'http'
+require_relative 'link'
 require_relative 'pull'
+require_relative 'paths'
 
 module OracleGuard
+  # GitHub returns at most 3000 files from /pulls/{n}/files. A list of 3000
+  # cannot be told apart from a truncated list, so the check fails closed
+  # before reviews are read. An override cannot pass this case.
   FILE_LIST_LIMIT = 3000
   FILE_PAGE_SIZE = 100
   FILE_STATUSES = %w[added removed modified renamed copied changed unchanged].freeze

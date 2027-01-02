@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative 'http'
+
 module OracleGuard
   module_function
 
@@ -7,12 +9,14 @@ module OracleGuard
     header = response.respond_to?(:[]) ? response['link'].to_s : ''
     return nil if header.empty?
 
-    next_url = nil
+    next_urls = []
     split_link_header(header).each do |part|
       url, params = parse_link_value(part)
-      next_url = url if link_rel_values(params).include?('next')
+      next_urls << url if link_rel_values(params).include?('next')
     end
-    next_url
+    raise ApiError, 'GitHub API returned more than one rel=next link' if next_urls.size > 1
+
+    next_urls.first
   end
 
   def split_link_header(header)
@@ -49,7 +53,7 @@ module OracleGuard
   def parse_link_params(rest)
     return [] if rest.empty?
 
-    rest.split(';').drop(1).map do |raw|
+    rest.split(';', -1).drop(1).map do |raw|
       param = raw.strip
       raise ApiError, 'GitHub API returned an unexpected Link header' if param.empty?
 

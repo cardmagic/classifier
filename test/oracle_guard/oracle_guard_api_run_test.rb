@@ -116,7 +116,6 @@ class OracleGuardApiRunTest < Minitest::Test
   def api_env
     {
       'ORACLE_GUARD_SOURCE' => 'api',
-      'ORACLE_GUARD_BASE' => BASE,
       'ORACLE_GUARD_HEAD' => HEAD,
       'GITHUB_REPOSITORY' => 'cardmagic/classifier',
       'GITHUB_TOKEN' => 'token',

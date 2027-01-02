@@ -72,6 +72,34 @@ class OracleGuardHttpTest < Minitest::Test
     end
   end
 
+  def test_github_uri_wraps_invalid_uri_as_api_error
+    error = assert_raises(OracleGuard::ApiError) do
+      OracleGuard.github_uri('https://[')
+    end
+
+    assert_match(/invalid/, error.message)
+  end
+
+  def test_multiple_rel_next_links_fail_closed
+    response = Object.new
+    response.define_singleton_method(:[]) do |_key|
+      '<https://api.github.com/a>; rel=next, <https://api.github.com/b>; rel=next'
+    end
+
+    error = assert_raises(OracleGuard::ApiError) { OracleGuard.github_next_link(response) }
+
+    assert_match(/rel=next/, error.message)
+  end
+
+  def test_trailing_empty_link_param_fails_closed
+    response = Object.new
+    response.define_singleton_method(:[]) { |_key| '<https://api.github.com/next>; rel=next;' }
+
+    error = assert_raises(OracleGuard::ApiError) { OracleGuard.github_next_link(response) }
+
+    assert_match(/Link header/, error.message)
+  end
+
   def test_github_uri_rejects_userinfo
     error = assert_raises(OracleGuard::ApiError) do
       OracleGuard.github_uri('https://user@api.github.com/repos/cardmagic/classifier/pulls/1')

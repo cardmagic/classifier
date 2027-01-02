@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'http'
+require_relative 'link'
 
 module OracleGuard
   OVERRIDE_ASSOCIATIONS = %w[OWNER MEMBER].freeze
