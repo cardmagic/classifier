@@ -2,6 +2,7 @@
 
 require 'minitest/autorun'
 require 'json'
+require 'open3'
 require 'stringio'
 
 require_relative '../../script/oracle_guard'
@@ -103,7 +104,16 @@ class OracleGuardFilesTest < Minitest::Test
     stub_github(files: [file('README.md', 'modified')], changed_files: 3000) do
       error = assert_raises(OracleGuard::FilesError) { fetch_files }
 
-      assert_match(/3000/, error.message)
+      assert_match(/3000 changed files/, error.message)
+    end
+  end
+
+  def test_fetch_fails_closed_when_pagination_collects_3000_files
+    files = Array.new(OracleGuard::FILE_LIST_LIMIT) { |index| file("doc#{index}.md", 'modified') }
+    stub_github(files: files, changed_files: OracleGuard::FILE_LIST_LIMIT - 1) do
+      error = assert_raises(OracleGuard::FilesError) { fetch_files }
+
+      assert_match(/returned 3000 files/, error.message)
     end
   end
 
@@ -266,6 +276,17 @@ class OracleGuardFilesTest < Minitest::Test
     assert_equal 1, status
   end
 
+  def test_pull_helper_loads_without_files_rb
+    output, status = Open3.capture2e(
+      'ruby', '-w', '-e',
+      'require_relative "script/oracle_guard/pull"; print OracleGuard::FILE_LIST_LIMIT',
+      chdir: File.expand_path('../..', __dir__)
+    )
+
+    assert_predicate status, :success?, output
+    assert_equal '3000', output
+  end
+
   def file(filename, status, previous_filename: nil)
     entry = { 'filename' => filename, 'status' => status }
     entry['previous_filename'] = previous_filename if previous_filename
@@ -347,13 +368,11 @@ class OracleGuardFilesTest < Minitest::Test
 
   def file_link(files, page, page_size, options)
     first = 'https://api.github.com/repos/cardmagic/classifier/pulls/1/files?per_page=100'
-    if options[:repeat_next]
-      %(<#{first}>; rel="next")
-    elsif options[:force_next_on_empty_page]
-      %(<#{first}&page=2>; rel="next")
-    elsif files.is_a?(Array) && (page * page_size) < files.size
-      %(<#{first}&page=#{page + 1}>; rel="next")
-    end
+    return %(<#{first}>; rel="next") if options[:repeat_next]
+    return %(<#{first}&page=2>; rel="next") if options[:force_next_on_empty_page]
+    return unless files.is_a?(Array) && (page * page_size) < files.size
+
+    %(<#{first}&page=#{page + 1}>; rel="next")
   end
 
   def http_response(code, body, link = nil)

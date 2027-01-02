@@ -3,6 +3,13 @@
 require_relative 'http'
 
 module OracleGuard
+  # GitHub returns at most 3000 files from /pulls/{n}/files. A list of 3000
+  # cannot be told apart from a truncated list, so the check fails closed
+  # before reviews are read. An override cannot pass this case.
+  FILE_LIST_LIMIT = 3000
+
+  class FilesError < StandardError; end
+
   module_function
 
   def fetch_pull(repository, token, pr_number)
@@ -40,5 +47,11 @@ module OracleGuard
     names = files.map { |entry| entry['filename'] }
     raise FilesError, 'GitHub API returned a duplicate filename in the pull request file list' unless
       names.uniq.size == names.size
+  end
+
+  def files_json(path, token)
+    github_json_response(path, token)
+  rescue ApiError => e
+    raise FilesError, e.message
   end
 end

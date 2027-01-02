@@ -362,9 +362,9 @@ class OracleGuardFixtureTest < Minitest::Test
             'body' => body
           }
         end
-        link = if page * page_size < count
-                 %(<https://api.github.com/repos/cardmagic/classifier/pulls/1/reviews?per_page=100&page=#{page + 1}>; rel="next")
-               end
+        link = nil
+        link = %(<https://api.github.com/repos/cardmagic/classifier/pulls/1/reviews?per_page=100&page=#{page + 1}>; rel="next") if
+          page * page_size < count
         response = Object.new
         body = JSON.generate(batch)
         response.define_singleton_method(:code) { '200' }

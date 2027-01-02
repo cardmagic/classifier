@@ -98,6 +98,18 @@ class OracleGuardApiRunTest < Minitest::Test
     assert_match(/not an object/, err)
   end
 
+  def test_valid_override_still_exits_one_at_the_3000_file_cap
+    status, err = run_api(
+      files: [file('.github/workflows/oracle-guard.yml', 'modified')],
+      reviews: [review('APPROVED', HEAD, 'OWNER', "oracle-override\n")],
+      changed_files: 3000
+    )
+
+    assert_equal 1, status
+    assert_match(/file list check failed/, err)
+    assert_match(/3000/, err)
+  end
+
   def file(filename, status, previous_filename: nil)
     entry = { 'filename' => filename, 'status' => status }
     entry['previous_filename'] = previous_filename if previous_filename
@@ -123,8 +135,10 @@ class OracleGuardApiRunTest < Minitest::Test
     }
   end
 
-  def run_api(files:, reviews:, head_sha: HEAD)
-    stub_github(files: files, reviews: reviews, head_sha: head_sha) { capture_run(api_env) }
+  def run_api(files:, reviews:, head_sha: HEAD, changed_files: nil)
+    stub_github(files: files, reviews: reviews, head_sha: head_sha, changed_files: changed_files) do
+      capture_run(api_env)
+    end
   end
 
   def capture_run(env)
@@ -140,12 +154,12 @@ class OracleGuardApiRunTest < Minitest::Test
     $stderr = stderr
   end
 
-  def stub_github(files:, reviews:, head_sha:)
+  def stub_github(files:, reviews:, head_sha:, changed_files: nil)
     original = Net::HTTP.method(:start)
     payload = {
       'head' => { 'sha' => head_sha },
       'base' => { 'ref' => 'master', 'sha' => BASE },
-      'changed_files' => files.size
+      'changed_files' => changed_files.nil? ? files.size : changed_files
     }
     test = self
     Net::HTTP.define_singleton_method(:start) do |*_args, **_kwargs, &block|
@@ -161,18 +175,15 @@ class OracleGuardApiRunTest < Minitest::Test
   end
 
   def response_for(path, payload, files, reviews)
-    if path.include?('/files')
-      page = [path[/[?&]page=(\d+)/, 1].to_i, 1].max
-      batch = files.slice((page - 1) * 100, 100) || []
-      link = if (page * 100) < files.size
-               %(<https://api.github.com/repos/cardmagic/classifier/pulls/1/files?per_page=100&page=#{page + 1}>; rel="next")
-             end
-      http_response(JSON.generate(batch), link)
-    elsif path.include?('/reviews')
-      http_response(JSON.generate(reviews))
-    else
-      http_response(JSON.generate(payload))
-    end
+    return http_response(JSON.generate(reviews)) if path.include?('/reviews')
+    return http_response(JSON.generate(payload)) unless path.include?('/files')
+
+    page = [path[/[?&]page=(\d+)/, 1].to_i, 1].max
+    batch = files.slice((page - 1) * 100, 100) || []
+    link = nil
+    link = %(<https://api.github.com/repos/cardmagic/classifier/pulls/1/files?per_page=100&page=#{page + 1}>; rel="next") if
+      (page * 100) < files.size
+    http_response(JSON.generate(batch), link)
   end
 
   def http_response(body, link = nil)

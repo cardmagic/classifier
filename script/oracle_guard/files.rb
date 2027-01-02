@@ -6,14 +6,8 @@ require_relative 'pull'
 require_relative 'paths'
 
 module OracleGuard
-  # GitHub returns at most 3000 files from /pulls/{n}/files. A list of 3000
-  # cannot be told apart from a truncated list, so the check fails closed
-  # before reviews are read. An override cannot pass this case.
-  FILE_LIST_LIMIT = 3000
   FILE_PAGE_SIZE = 100
   FILE_STATUSES = %w[added removed modified renamed copied changed unchanged].freeze
-
-  class FilesError < StandardError; end
 
   module_function
 
@@ -66,19 +60,11 @@ module OracleGuard
   def findings_for_pull_file(entry)
     validate_file_entry!(entry)
     status = entry['status']
-    changed_paths(entry).filter_map do |path|
-      next unless api_protected_path?(path)
+    [entry['filename'], entry['previous_filename']].compact.uniq.filter_map do |path|
+      next unless protected_path?(path) || workflow_path?(path)
 
       Finding.new(path: path, message: "protected file was #{status}")
     end
-  end
-
-  def changed_paths(entry)
-    [entry['filename'], entry['previous_filename']].compact.uniq
-  end
-
-  def api_protected_path?(path)
-    protected_path?(path) || workflow_path?(path)
   end
 
   def validate_file_entry!(entry)
@@ -93,20 +79,16 @@ module OracleGuard
 
   def validate_previous_filename!(entry)
     previous = entry['previous_filename']
-    if entry['status'] == 'renamed'
-      raise FilesError, 'GitHub API returned a renamed file without previous_filename' unless
-        previous.is_a?(String) && !previous.empty?
+    unless entry['status'] == 'renamed'
+      return if previous.nil?
+
+      raise FilesError, 'GitHub API returned a file entry with an unexpected previous_filename' unless
+        previous.is_a?(String)
 
       return
     end
-    return if previous.nil?
-    raise FilesError, 'GitHub API returned a file entry with an unexpected previous_filename' unless
-      previous.is_a?(String)
-  end
 
-  def files_json(path, token)
-    github_json_response(path, token)
-  rescue ApiError => e
-    raise FilesError, e.message
+    raise FilesError, 'GitHub API returned a renamed file without previous_filename' unless
+      previous.is_a?(String) && !previous.empty?
   end
 end

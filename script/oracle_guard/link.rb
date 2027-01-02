@@ -12,7 +12,9 @@ module OracleGuard
     next_urls = []
     split_link_header(header).each do |part|
       url, params = parse_link_value(part)
-      next_urls << url if link_rel_values(params).include?('next')
+      rel = params.find { |name, _value| name == 'rel' }
+      values = rel ? rel[1].to_s.downcase.split : []
+      next_urls << url if values.include?('next')
     end
     raise ApiError, 'GitHub API returned more than one rel=next link' if next_urls.size > 1
 
@@ -68,18 +70,11 @@ module OracleGuard
     return nil if value.nil?
 
     text = value.strip
-    if text.start_with?('"')
-      raise ApiError, 'GitHub API returned an unexpected Link header' unless text.end_with?('"') && text.size >= 2
+    return text unless text.start_with?('"')
 
-      text[1..-2]
-    else
-      text
-    end
-  end
+    raise ApiError, 'GitHub API returned an unexpected Link header' unless text.end_with?('"') && text.size >= 2
 
-  def link_rel_values(params)
-    rel = params.find { |name, _value| name == 'rel' }
-    rel ? rel[1].to_s.downcase.split : []
+    text[1..-2]
   end
 
   def advance_pagination(batch, response, seen, error_class)
