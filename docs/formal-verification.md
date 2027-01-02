@@ -179,12 +179,22 @@ GitHub loads that workflow from master. The job checks out `github.sha`,
 the master commit that supplied the workflow, and never checks out, fetches,
 builds, or runs pull request head code. It reads changed files only through
 `GET /repos/{repo}/pulls/{n}/files`, and it rechecks the pull request before
-and after that list. A pull request that edits the workflow cannot change
-the guard that judges it.
+and after that list.
 
 GitHub documents that `pull_request_target` is an eligible event for
 required status checks. Observed `pull_request_target` check runs attach
 to the pull request head SHA.
+
+A required check matches on the check run name plus the GitHub Actions
+app, not on the workflow file. A pull request whose `pull_request`
+workflows run automatically could add or edit another workflow with a job
+named `oracle-guard` that passes after the real one fails, hiding the
+failure on the same head. `oracle-guard.yml` cannot fix this on its own.
+Real mitigations are a different status context or app, a required
+workflow ruleset, or requiring approval for workflow runs. Any pull
+request that touches `.github/workflows` still fails the real
+`oracle-guard` run. Reviewers should check that the `oracle-guard` run
+comes from the `oracle-guard` workflow.
 
 The compare commits endpoint cannot replace the pull request file list.
 GitHub documents that compare returns at most 300 changed files, and that
@@ -205,6 +215,9 @@ is a force push from commit A to commit B and back to A while the file
 list is read. The head SHA can match on both reads while some pages came
 from B. That residual risk stays until GitHub offers a commit pinned file
 list that covers the 3000 file cap.
+
+Cross workflow check name shadowing, the A then B then A force push race,
+and the maintainer credential risk all remain.
 
 ## Measured consumer cost and isolated packaging check
 
