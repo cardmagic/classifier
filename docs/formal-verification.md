@@ -180,7 +180,8 @@ named `oracle-guard`. GitHub loads that workflow from the pull request
 head for `pull_request`, and from master for `pull_request_target`. The
 `pull_request_target` steps never check out, fetch, build, or run pull
 request head code. They check out the base SHA and read changed files only
-through `GET /repos/{repo}/pulls/{n}/files`. A pull request that edits the
+through `GET /repos/{repo}/pulls/{n}/files`, and they recheck the pull request
+before and after that list. A pull request that edits the
 workflow cannot change the `pull_request_target` guard that judges it.
 
 Until the follow-up change removes the `pull_request` trigger, those older
@@ -191,6 +192,20 @@ the head copy of the workflow and affect only those older steps. The
 GitHub documents that `pull_request_target` is an eligible event for
 required status checks. Observed `pull_request_target` check runs attach
 to the pull request head SHA.
+
+The compare commits endpoint cannot replace the pull request file list.
+GitHub documents that compare returns at most 300 changed files, and that
+pagination walks commits rather than files. The checker therefore keeps
+`GET /repos/{repo}/pulls/{n}/files`, which GitHub caps at 3000 files.
+
+That file list reflects the pull request as it stands during the read, not
+a commit pinned snapshot. The checker reads the pull request before and
+after pagination and fails closed if the head SHA, base ref, base SHA, or
+`changed_files` count changes, or if a filename repeats. A remaining race
+is a force push from commit A to commit B and back to A while the file
+list is read. The head SHA can match on both reads while some pages came
+from B. That residual risk stays until GitHub offers a commit pinned file
+list that covers the 3000 file cap.
 
 ## Measured consumer cost and isolated packaging check
 

@@ -57,26 +57,25 @@ module OracleGuard
     raise OverrideError, e.message
   end
 
+  REVIEW_LIST_LIMIT = 10_000
+
   def github_paginated(path, token)
     items = []
-    page = 1
-    next_path = "#{path}?per_page=100&page=#{page}"
+    next_path = "#{path}?per_page=100"
     loop do
       batch, response = github_json_response(next_path, token)
       raise OverrideError, "GitHub API returned a non-list for #{path}" unless batch.is_a?(Array)
 
       items.concat(batch)
+      raise OverrideError, "GitHub API returned more than #{REVIEW_LIST_LIMIT} reviews" if
+        items.size > REVIEW_LIST_LIMIT
+
       nxt = github_next_link(response)
       raise OverrideError, 'GitHub API returned a short review page that still has rel=next' if
         batch.size < 100 && nxt
-      break if nxt.nil? && batch.size < 100
+      break unless nxt
 
-      if nxt
-        next_path = nxt
-      else
-        page += 1
-        next_path = "#{path}?per_page=100&page=#{page}"
-      end
+      next_path = nxt
     end
     items
   rescue ApiError => e

@@ -7,7 +7,7 @@ require 'uri'
 module OracleGuard
   HTTP_OPEN_TIMEOUT = 10
   HTTP_READ_TIMEOUT = 10
-  REPOSITORY_FORMAT = %r{\A[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\z}
+  REPOSITORY_SEGMENT = /\A[A-Za-z0-9_.-]+\z/
   PR_NUMBER_FORMAT = /\A[1-9][0-9]*\z/
 
   class ApiError < StandardError; end
@@ -17,8 +17,16 @@ module OracleGuard
   def validate_github_ids!(repository, token, pr_number, error_class)
     raise error_class, 'GitHub API check needs GITHUB_REPOSITORY, GITHUB_TOKEN, and the pull request number' if
       [repository, token, pr_number].any? { |value| value.to_s.empty? }
-    raise error_class, "unexpected repository #{repository.inspect}" unless repository.to_s.match?(REPOSITORY_FORMAT)
+    raise error_class, "unexpected repository #{repository.inspect}" unless valid_repository?(repository)
     raise error_class, "unexpected pull request number #{pr_number.inspect}" unless pr_number.to_s.match?(PR_NUMBER_FORMAT)
+  end
+
+  def valid_repository?(repository)
+    owner, repo, extra = repository.to_s.split('/', 3)
+    return false if extra || owner.to_s.empty? || repo.to_s.empty?
+    return false if [owner, repo].intersect?(['.', '..'])
+
+    owner.match?(REPOSITORY_SEGMENT) && repo.match?(REPOSITORY_SEGMENT)
   end
 
   def github_get(path, token)
@@ -44,14 +52,18 @@ module OracleGuard
 
   def github_json_response(path, token)
     response = github_get(path, token)
-    [JSON.parse(response.body), response]
+    body = response.body
+    raise ApiError, "GitHub API #{path} returned an empty body" if body.nil? || body.empty?
+
+    [JSON.parse(body), response]
   rescue JSON::ParserError => e
     raise ApiError, "GitHub API #{path} returned invalid JSON: #{e.message}"
   end
 
   def github_uri(path)
     uri = path.start_with?('https://') ? URI(path) : URI("https://api.github.com#{path}")
-    raise ApiError, "unexpected GitHub API host #{uri.hostname}" unless uri.hostname == 'api.github.com'
+    raise ApiError, "unexpected GitHub API URL #{path}" unless
+      uri.scheme == 'https' && uri.hostname == 'api.github.com' && uri.port == 443
 
     uri
   end

@@ -16,6 +16,7 @@ require_relative 'oracle_guard/compare'
 require_relative 'oracle_guard/repository'
 require_relative 'oracle_guard/http'
 require_relative 'oracle_guard/override'
+require_relative 'oracle_guard/pull'
 require_relative 'oracle_guard/files'
 
 # Fail-closed diff of the verification oracle against a pull request base.
@@ -44,8 +45,7 @@ module OracleGuard
       repository: env['GITHUB_REPOSITORY'],
       token: env['GITHUB_TOKEN'],
       pr_number: env['ORACLE_GUARD_PR_NUMBER'],
-      head_sha: env['ORACLE_GUARD_HEAD'],
-      base_sha: env['ORACLE_GUARD_BASE']
+      head_sha: env['ORACLE_GUARD_HEAD']
     )
     report_and_exit(findings_from_pull_files(files), env, env['ORACLE_GUARD_HEAD'].to_s)
   rescue FilesError => e

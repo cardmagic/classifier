@@ -106,6 +106,67 @@ class OracleGuardFilesTest < Minitest::Test
     end
   end
 
+  def test_fetch_allows_a_base_sha_that_moved_away_from_the_checked_out_commit
+    stub_github(files: [file('README.md', 'modified')], base_sha: 'movedbase') do
+      collected = fetch_files
+
+      assert_equal 1, collected.size
+    end
+  end
+
+  def test_fetch_fails_closed_when_the_after_read_changes_head
+    stub_github(
+      files: [file('README.md', 'modified')],
+      after: pull_payload(head_sha: 'other', files: [file('README.md', 'modified')])
+    ) do
+      error = assert_raises(OracleGuard::FilesError) { fetch_files }
+
+      assert_match(/head SHA/, error.message)
+    end
+  end
+
+  def test_fetch_fails_closed_when_the_after_read_changes_base_sha
+    stub_github(
+      files: [file('README.md', 'modified')],
+      after: pull_payload(base_sha: 'otherbase', files: [file('README.md', 'modified')])
+    ) do
+      error = assert_raises(OracleGuard::FilesError) { fetch_files }
+
+      assert_match(/base SHA changed/, error.message)
+    end
+  end
+
+  def test_fetch_fails_closed_when_the_after_read_leaves_master
+    stub_github(
+      files: [file('README.md', 'modified')],
+      after: pull_payload(base_ref: 'release', files: [file('README.md', 'modified')])
+    ) do
+      error = assert_raises(OracleGuard::FilesError) { fetch_files }
+
+      assert_match(/not master/, error.message)
+    end
+  end
+
+  def test_fetch_fails_closed_when_changed_files_changes_between_reads
+    stub_github(
+      files: [file('README.md', 'modified')],
+      after: pull_payload(changed_files: 2, files: [file('README.md', 'modified')])
+    ) do
+      error = assert_raises(OracleGuard::FilesError) { fetch_files }
+
+      assert_match(/changed_files/, error.message)
+    end
+  end
+
+  def test_fetch_fails_closed_on_duplicate_filenames_across_pages
+    files = Array.new(100) { |index| file("doc#{index}.md", 'modified') } + [file('doc0.md', 'modified')]
+    stub_github(files: files) do
+      error = assert_raises(OracleGuard::FilesError) { fetch_files }
+
+      assert_match(/duplicate filename/, error.message)
+    end
+  end
+
   def test_fetch_fails_closed_on_api_error
     with_http_response('403', 'nope') do
       error = assert_raises(OracleGuard::FilesError) { fetch_files }
@@ -197,7 +258,7 @@ class OracleGuardFilesTest < Minitest::Test
   def fetch_files
     OracleGuard.fetch_pull_files(
       repository: 'cardmagic/classifier', token: 'token', pr_number: '1',
-      head_sha: HEAD, base_sha: BASE
+      head_sha: HEAD
     )
   end
 
@@ -223,22 +284,33 @@ class OracleGuardFilesTest < Minitest::Test
     $stderr = stderr
   end
 
-  def pull_payload(head_sha: HEAD, base_sha: BASE, changed_files: nil, files: [])
+  def pull_payload(head_sha: HEAD, base_sha: BASE, base_ref: 'master', changed_files: nil, files: [])
     {
       'head' => { 'sha' => head_sha },
-      'base' => { 'ref' => 'master', 'sha' => base_sha },
+      'base' => { 'ref' => base_ref, 'sha' => base_sha },
       'changed_files' => changed_files.nil? ? Array(files).size : changed_files
     }
   end
 
-  def stub_github(files:, head_sha: HEAD, changed_files: nil, force_next_on_short_page: false)
+  def stub_github(files:, **options)
     original = Net::HTTP.method(:start)
-    payload = pull_payload(head_sha: head_sha, changed_files: changed_files, files: files)
+    before = pull_payload(
+      head_sha: options.fetch(:head_sha, HEAD),
+      base_sha: options.fetch(:base_sha, BASE),
+      changed_files: options[:changed_files],
+      files: files
+    )
+    reads = { count: 0 }
     test = self
     Net::HTTP.define_singleton_method(:start) do |*_args, **_kwargs, &block|
       http = Object.new
       http.define_singleton_method(:request) do |request|
-        test.response_for(request.path, payload, files, force_next_on_short_page)
+        payload = before
+        unless request.path.include?('/files')
+          reads[:count] += 1
+          payload = options[:after] if options[:after] && reads[:count] > 1
+        end
+        test.response_for(request.path, payload, files, options[:force_next_on_short_page])
       end
       block.call(http)
     end

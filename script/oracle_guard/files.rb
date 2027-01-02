@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'http'
+require_relative 'pull'
 
 module OracleGuard
   FILE_LIST_LIMIT = 3000
@@ -11,45 +12,23 @@ module OracleGuard
 
   module_function
 
-  def fetch_pull_files(repository:, token:, pr_number:, head_sha:, base_sha:)
+  def fetch_pull_files(repository:, token:, pr_number:, head_sha:)
     validate_github_ids!(repository, token, pr_number, FilesError)
     raise FilesError, 'API check needs the pull request head SHA' if head_sha.to_s.empty?
-    raise FilesError, 'API check needs the checked out base SHA' if base_sha.to_s.empty?
 
     before = fetch_pull(repository, token, pr_number)
-    verify_pull!(before, head_sha, base_sha)
+    verify_pull!(before, head_sha)
     files = paginate_pull_files(repository, token, pr_number)
     after = fetch_pull(repository, token, pr_number)
-    verify_pull!(after, head_sha, base_sha)
+    verify_pull!(after, head_sha)
+    verify_stable_pull!(before, after)
+    reject_duplicate_filenames!(files)
     raise FilesError, "collected #{files.size} files but the pull request reports #{after['changed_files']}" unless
       files.size == after['changed_files']
 
     files
   rescue ApiError => e
     raise FilesError, e.message
-  end
-
-  def fetch_pull(repository, token, pr_number)
-    payload, = files_json("/repos/#{repository}/pulls/#{pr_number}", token)
-    raise FilesError, 'GitHub API returned a pull request that is not an object' unless payload.is_a?(Hash)
-
-    payload
-  end
-
-  def verify_pull!(pull, head_sha, base_sha)
-    head = pull['head']
-    base = pull['base']
-    raise FilesError, 'GitHub API returned a pull request without head and base objects' unless
-      head.is_a?(Hash) && base.is_a?(Hash)
-    raise FilesError, 'pull request head SHA does not match ORACLE_GUARD_HEAD' unless head['sha'] == head_sha
-    raise FilesError, 'pull request base branch is not master' unless base['ref'] == 'master'
-    raise FilesError, 'pull request base SHA does not match the checked out base' unless base['sha'] == base_sha
-
-    changed = pull['changed_files']
-    raise FilesError, 'GitHub API returned a pull request without an integer changed_files count' unless
-      changed.is_a?(Integer)
-    raise FilesError, "GitHub API returned #{changed} changed files; the list may be truncated" if
-      changed >= FILE_LIST_LIMIT
   end
 
   def paginate_pull_files(repository, token, pr_number)
