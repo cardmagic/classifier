@@ -34,6 +34,7 @@ module OracleGuard
   def paginate_pull_files(repository, token, pr_number)
     files = []
     path = "/repos/#{repository}/pulls/#{pr_number}/files?per_page=#{FILE_PAGE_SIZE}"
+    seen = [github_uri(path).to_s]
     loop do
       batch, response = files_json(path, token)
       raise FilesError, "GitHub API returned a non-list for #{path}" unless batch.is_a?(Array)
@@ -43,9 +44,7 @@ module OracleGuard
       raise FilesError, "GitHub API returned #{FILE_LIST_LIMIT} files; the list may be truncated" if
         files.size >= FILE_LIST_LIMIT
 
-      nxt = github_next_link(response)
-      raise FilesError, 'GitHub API returned a short file page that still has rel=next' if
-        batch.size < FILE_PAGE_SIZE && nxt
+      nxt = advance_pagination(batch, response, seen, FilesError)
       break unless nxt
 
       path = nxt

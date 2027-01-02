@@ -74,11 +74,28 @@ class OracleGuardFilesTest < Minitest::Test
     end
   end
 
-  def test_fetch_fails_closed_when_a_short_page_still_has_rel_next
-    stub_github(files: [file('README.md', 'modified')], force_next_on_short_page: true) do
+  def test_fetch_allows_a_short_page_that_still_has_rel_next
+    files = [file('README.md', 'modified'), file('notes.txt', 'modified')]
+    stub_github(files: files, short_page_with_next: true) do
+      collected = fetch_files
+
+      assert_equal 2, collected.size
+    end
+  end
+
+  def test_fetch_fails_closed_when_an_empty_page_still_has_rel_next
+    stub_github(files: [], force_next_on_empty_page: true, changed_files: 0) do
       error = assert_raises(OracleGuard::FilesError) { fetch_files }
 
-      assert_match(/rel=next/, error.message)
+      assert_match(/empty page/, error.message)
+    end
+  end
+
+  def test_fetch_fails_closed_when_a_next_url_repeats
+    stub_github(files: Array.new(100) { |index| file("doc#{index}.md", 'modified') }, repeat_next: true) do
+      error = assert_raises(OracleGuard::FilesError) { fetch_files }
+
+      assert_match(/repeated next URL/, error.message)
     end
   end
 
@@ -310,7 +327,7 @@ class OracleGuardFilesTest < Minitest::Test
           reads[:count] += 1
           payload = options[:after] if options[:after] && reads[:count] > 1
         end
-        test.response_for(request.path, payload, files, options[:force_next_on_short_page])
+        test.response_for(request.path, payload, files, options)
       end
       block.call(http)
     end
@@ -319,20 +336,24 @@ class OracleGuardFilesTest < Minitest::Test
     Net::HTTP.define_singleton_method(:start, original)
   end
 
-  def response_for(path, payload, files, force_next_on_short_page)
+  def response_for(path, payload, files, options)
     return http_response('200', JSON.generate(payload)) unless path.include?('/files')
 
     page = path[/[?&]page=(\d+)/, 1].to_i
     page = 1 if page.zero?
-    batch = files.is_a?(Array) ? (files.slice((page - 1) * 100, 100) || []) : files
-    http_response('200', JSON.generate(batch), file_link(files, page, force_next_on_short_page))
+    page_size = options[:short_page_with_next] ? 1 : 100
+    batch = files.is_a?(Array) ? (files.slice((page - 1) * page_size, page_size) || []) : files
+    http_response('200', JSON.generate(batch), file_link(files, page, page_size, options))
   end
 
-  def file_link(files, page, force_next_on_short_page)
-    if files.is_a?(Array) && (page * 100) < files.size
-      %(<https://api.github.com/repos/cardmagic/classifier/pulls/1/files?per_page=100&page=#{page + 1}>; rel="next")
-    elsif force_next_on_short_page
-      '<https://api.github.com/repos/cardmagic/classifier/pulls/1/files?per_page=100&page=2>; rel="next"'
+  def file_link(files, page, page_size, options)
+    first = 'https://api.github.com/repos/cardmagic/classifier/pulls/1/files?per_page=100'
+    if options[:repeat_next]
+      %(<#{first}>; rel="next")
+    elsif options[:force_next_on_empty_page]
+      %(<#{first}&page=2>; rel="next")
+    elsif files.is_a?(Array) && (page * page_size) < files.size
+      %(<#{first}&page=#{page + 1}>; rel="next")
     end
   end
 

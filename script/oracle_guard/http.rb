@@ -61,26 +61,10 @@ module OracleGuard
   end
 
   def github_uri(path)
-    uri = path.start_with?('https://') ? URI(path) : URI("https://api.github.com#{path}")
+    uri = path.start_with?('/') ? URI("https://api.github.com#{path}") : URI(path)
     raise ApiError, "unexpected GitHub API URL #{path}" unless
-      uri.scheme == 'https' && uri.hostname == 'api.github.com' && uri.port == 443
+      uri.scheme == 'https' && uri.hostname == 'api.github.com' && uri.port == 443 && uri.userinfo.nil?
 
     uri
-  end
-
-  def github_next_link(response)
-    header = response.respond_to?(:[]) ? response['link'].to_s : ''
-    return nil if header.empty?
-
-    header.split(',').each do |part|
-      url, *params = part.split(';').map(&:strip)
-      next unless params.include?('rel="next"')
-
-      match = url.match(/\A<(.+)>\z/)
-      raise ApiError, 'GitHub API returned an unexpected Link header' unless match
-
-      return match[1]
-    end
-    nil
   end
 end

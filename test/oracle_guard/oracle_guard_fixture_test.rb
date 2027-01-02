@@ -250,6 +250,28 @@ class OracleGuardFixtureTest < Minitest::Test
     end
   end
 
+  def test_override_fetch_allows_a_short_page_that_still_has_rel_next
+    reviews = fetch_stubbed_reviews(101, page_size: 50)
+
+    assert_equal 101, reviews.size
+  end
+
+  def test_override_fetch_fails_closed_above_the_review_limit
+    error = assert_raises(OracleGuard::OverrideError) { fetch_stubbed_reviews(OracleGuard::REVIEW_LIST_LIMIT + 1) }
+
+    assert_match(/#{OracleGuard::REVIEW_LIST_LIMIT}/, error.message)
+  end
+
+  def test_override_fetch_wraps_api_errors
+    with_http_response('403', 'nope') do
+      error = assert_raises(OracleGuard::OverrideError) do
+        OracleGuard.fetch_reviews(repository: 'cardmagic/classifier', token: 'token', pr_number: '1')
+      end
+
+      assert_match(/HTTP 403/, error.message)
+    end
+  end
+
   def test_report_and_exit_returns_zero_for_a_valid_override
     status = report_status([review('COMMENTED', 'abc123', 'OWNER', "oracle-override\n")])
 
@@ -319,15 +341,15 @@ class OracleGuardFixtureTest < Minitest::Test
     Net::HTTP.define_singleton_method(:start, original)
   end
 
-  def fetch_stubbed_reviews(count)
+  def fetch_stubbed_reviews(count, page_size: 100)
     original = Net::HTTP.method(:start)
     Net::HTTP.define_singleton_method(:start) do |*_args, **_kwargs, &block|
       http = Object.new
       http.define_singleton_method(:request) do |request|
         page = request.path[/[?&]page=(\d+)/, 1].to_i
         page = 1 if page.zero?
-        start_id = ((page - 1) * 100) + 1
-        batch_size = [count - ((page - 1) * 100), 100].min
+        start_id = ((page - 1) * page_size) + 1
+        batch_size = [count - ((page - 1) * page_size), page_size].min
         batch_size = 0 if batch_size.negative?
         batch = Array.new(batch_size) do |index|
           id = start_id + index
@@ -340,7 +362,7 @@ class OracleGuardFixtureTest < Minitest::Test
             'body' => body
           }
         end
-        link = if page * 100 < count
+        link = if page * page_size < count
                  %(<https://api.github.com/repos/cardmagic/classifier/pulls/1/reviews?per_page=100&page=#{page + 1}>; rel="next")
                end
         response = Object.new

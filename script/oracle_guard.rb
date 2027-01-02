@@ -15,6 +15,7 @@
 require_relative 'oracle_guard/compare'
 require_relative 'oracle_guard/repository'
 require_relative 'oracle_guard/http'
+require_relative 'oracle_guard/link'
 require_relative 'oracle_guard/override'
 require_relative 'oracle_guard/pull'
 require_relative 'oracle_guard/files'

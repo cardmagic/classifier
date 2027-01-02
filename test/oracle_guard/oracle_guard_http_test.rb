@@ -56,6 +56,42 @@ class OracleGuardHttpTest < Minitest::Test
     assert_match(/Link header/, error.message)
   end
 
+  def test_link_header_parses_rfc8288_rel_forms
+    {
+      '<https://api.github.com/next>; rel="next"' => 'https://api.github.com/next',
+      '<https://api.github.com/next>; REL=next' => 'https://api.github.com/next',
+      '<https://api.github.com/next>; rel = next' => 'https://api.github.com/next',
+      '<https://api.github.com/next>; rel="prev next"' => 'https://api.github.com/next',
+      '<https://api.github.com/prev>; rel="prev", <https://api.github.com/next>; rel=next' =>
+        'https://api.github.com/next'
+    }.each do |header, expected|
+      response = Object.new
+      response.define_singleton_method(:[]) { |_key| header }
+
+      assert_equal expected, OracleGuard.github_next_link(response)
+    end
+  end
+
+  def test_github_uri_rejects_userinfo
+    error = assert_raises(OracleGuard::ApiError) do
+      OracleGuard.github_uri('https://user@api.github.com/repos/cardmagic/classifier/pulls/1')
+    end
+
+    assert_match(/unexpected GitHub API URL/, error.message)
+  end
+
+  def test_github_uri_treats_only_slash_paths_as_relative
+    uri = OracleGuard.github_uri('/repos/cardmagic/classifier/pulls/1')
+
+    assert_equal 'https', uri.scheme
+    assert_equal 'api.github.com', uri.hostname
+    error = assert_raises(OracleGuard::ApiError) do
+      OracleGuard.github_uri('repos/cardmagic/classifier/pulls/1')
+    end
+
+    assert_match(/unexpected GitHub API URL/, error.message)
+  end
+
   def test_empty_body_fails_closed
     original = Net::HTTP.method(:start)
     Net::HTTP.define_singleton_method(:start) do |*_args, **_kwargs|

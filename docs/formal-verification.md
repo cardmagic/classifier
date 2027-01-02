@@ -184,10 +184,11 @@ through `GET /repos/{repo}/pulls/{n}/files`, and they recheck the pull request
 before and after that list. A pull request that edits the
 workflow cannot change the `pull_request_target` guard that judges it.
 
-Until the follow-up change removes the `pull_request` trigger, those older
-steps still run from the pull request head. A pull request can still edit
-the head copy of the workflow and affect only those older steps. The
-`pull_request_target` steps remain the master copy.
+Until the follow-up change removes the `pull_request` trigger, both
+triggers emit check runs named `oracle-guard` on the same head. An edited
+`pull_request` workflow can therefore shadow the `pull_request_target`
+result. Full enforcement depends on the follow-up pull request, which
+should land promptly after this transition change.
 
 GitHub documents that `pull_request_target` is an eligible event for
 required status checks. Observed `pull_request_target` check runs attach

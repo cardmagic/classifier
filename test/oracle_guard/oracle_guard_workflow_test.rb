@@ -69,16 +69,23 @@ class OracleGuardWorkflowTest < Minitest::Test
     env = step_named('Reject a changed verification oracle from the file list').fetch('env')
 
     assert_equal 'api', env.fetch('ORACLE_GUARD_SOURCE')
-    assert_equal '${{ github.event.pull_request.base.sha }}', env.fetch('ORACLE_GUARD_BASE')
+    refute env.key?('ORACLE_GUARD_BASE')
     assert_equal '${{ github.event.pull_request.head.sha }}', env.fetch('ORACLE_GUARD_HEAD')
     assert_equal '${{ github.event.pull_request.number }}', env.fetch('ORACLE_GUARD_PR_NUMBER')
     assert_equal '${{ secrets.GITHUB_TOKEN }}', env.fetch('GITHUB_TOKEN')
-    STEPS.each do |step|
-      next if step['if'].to_s.include?("github.event_name == 'pull_request'")
-      next if step['uses'].to_s.start_with?('actions/checkout@', 'ruby/setup-ruby@')
+  end
 
-      assert_equal "github.event_name == 'pull_request_target'", step['if']
-    end
+  def test_exact_steps_that_run_under_pull_request_target
+    runnable = STEPS.reject { |step| step['if'] == "github.event_name == 'pull_request'" }
+
+    assert_equal 3, runnable.size
+    assert runnable[0]['uses'].start_with?('actions/checkout@')
+    assert_nil runnable[0]['if']
+    assert_equal '${{ github.event.pull_request.base.sha }}', runnable[0].fetch('with').fetch('ref')
+    assert runnable[1]['uses'].start_with?('ruby/setup-ruby@')
+    assert_nil runnable[1]['if']
+    assert_equal "github.event_name == 'pull_request_target'", runnable[2].fetch('if')
+    assert_equal 'ruby script/oracle_guard.rb', runnable[2].fetch('run')
   end
 
   private

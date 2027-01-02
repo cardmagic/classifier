@@ -68,7 +68,6 @@ jobs:
       if: github.event_name == 'pull_request_target'
       env:
         ORACLE_GUARD_SOURCE: api
-        ORACLE_GUARD_BASE: ${{ github.event.pull_request.base.sha }}
         ORACLE_GUARD_HEAD: ${{ github.event.pull_request.head.sha }}
         ORACLE_GUARD_PR_NUMBER: ${{ github.event.pull_request.number }}
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
