@@ -146,14 +146,12 @@ protected path is added, modified, or deleted:
 - the guard itself: `script/oracle_guard.rb`, `script/oracle_guard/`, and
   `test/oracle_guard/`
 
-The `pull_request` steps compare each path's git mode and contents. The
-`pull_request_target` step reads the pull request file list from the GitHub
-API and fails when a protected path appears as `filename` or
-`previous_filename`. That API list has no file contents, so the API step
-treats every file under `.github/workflows/` as protected. Neither path
-decides whether an edit weakens a contract or a test. Runtime checks and
-property tests are not proofs. Unrelated files can change without the
-override.
+The check reads the pull request file list from the GitHub API and fails
+when a protected path appears as `filename` or `previous_filename`. That
+API list has no file contents, so the check treats every file under
+`.github/workflows/` as protected. The check does not decide whether an
+edit weakens a contract or a test. Runtime checks and property tests are
+not proofs. Unrelated files can change without the override.
 
 A Dependabot pull request that changes any workflow file needs the
 maintainer's `oracle-override`. That is an exception to the rule that
@@ -176,29 +174,27 @@ The check cannot tell a maintainer from an agent using the maintainer's
 credentials. Agents must never post the override. They ask the maintainer
 instead, and the maintainer alone posts it.
 
-When the base commit has no `script/oracle_guard.rb`, the `pull_request`
-steps print a notice and exit 0, because there is no guard on the base to
-enforce. After that script is on the base, later pull requests are checked
-by the base commit's guard.
-
-This is a transition. `.github/workflows/oracle-guard.yml` has one job
-named `oracle-guard`. GitHub loads that workflow from the pull request
-head for `pull_request`, and from master for `pull_request_target`. The
-`pull_request_target` steps never check out, fetch, build, or run pull
-request head code. They check out the base SHA and read changed files only
-through `GET /repos/{repo}/pulls/{n}/files`, and they recheck the pull request
-before and after that list. A pull request that edits the
-workflow cannot change the `pull_request_target` guard that judges it.
-
-Until the follow-up change removes the `pull_request` trigger, both
-triggers emit check runs named `oracle-guard` on the same head. An edited
-`pull_request` workflow can therefore shadow the `pull_request_target`
-result. Full enforcement depends on the follow-up pull request, which
-should land promptly after this transition change.
+`.github/workflows/oracle-guard.yml` runs only on `pull_request_target`.
+GitHub loads that workflow from master. The job checks out `github.sha`,
+the master commit that supplied the workflow, and never checks out, fetches,
+builds, or runs pull request head code. It reads changed files only through
+`GET /repos/{repo}/pulls/{n}/files`, and it rechecks the pull request before
+and after that list.
 
 GitHub documents that `pull_request_target` is an eligible event for
 required status checks. Observed `pull_request_target` check runs attach
 to the pull request head SHA.
+
+A required check matches on the check run name plus the GitHub Actions
+app, not on the workflow file. A pull request whose `pull_request`
+workflows run automatically could add or edit another workflow with a job
+named `oracle-guard` that passes after the real one fails, hiding the
+failure on the same head. `oracle-guard.yml` cannot fix this on its own.
+Real mitigations are a different status context or app, a required
+workflow ruleset, or requiring approval for workflow runs. Any pull
+request that touches `.github/workflows` still fails the real
+`oracle-guard` run. Reviewers should check that the `oracle-guard` run
+comes from the `oracle-guard` workflow.
 
 The compare commits endpoint cannot replace the pull request file list.
 GitHub documents that compare returns at most 300 changed files, and that
@@ -219,6 +215,9 @@ is a force push from commit A to commit B and back to A while the file
 list is read. The head SHA can match on both reads while some pages came
 from B. That residual risk stays until GitHub offers a commit pinned file
 list that covers the 3000 file cap.
+
+Cross workflow check name shadowing, the A then B then A force push race,
+and the maintainer credential risk all remain.
 
 ## Measured consumer cost and isolated packaging check
 

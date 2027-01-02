@@ -109,9 +109,13 @@ maintainer from an agent using the maintainer's credentials. Agents must
 never post the override. They ask the maintainer instead, and the
 maintainer alone posts it. After that review is posted or removed, the
 maintainer re-runs the pull request's `oracle-guard` job. If a later push
-moved the head, re-run the newest run. During the current transition, the
-`pull_request_target` steps run from master, so a pull request cannot change
-the guard that judges those steps. A pull request with 3000 or more
+moved the head, re-run the newest run. The workflow runs only on
+`pull_request_target` from master. A required check matches on the check
+run name plus the GitHub Actions app, not on the workflow file, so another
+workflow could publish a passing `oracle-guard` check on the same head.
+Any pull request that touches `.github/workflows` still fails the real
+`oracle-guard` run. Reviewers should check that the `oracle-guard` run
+comes from the `oracle-guard` workflow. A pull request with 3000 or more
 changed files fails with no override able to pass it, because GitHub
 truncates the file list at 3000. Split that pull request. See
 [Formal verification](docs/formal-verification.md).

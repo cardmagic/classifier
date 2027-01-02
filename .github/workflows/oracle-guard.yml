@@ -3,17 +3,13 @@
 # head whose body contains a line that is exactly oracle-override.
 # See docs/formal-verification.md.
 #
-# Transition: one job named oracle-guard handles both events. The pull_request
-# steps compare git trees. The pull_request_target step reads changed files
-# through the GitHub API. Checkout is always the base SHA. A later pull
-# request will remove the pull_request trigger and its steps.
+# GitHub loads this workflow from master. The job checks out github.sha, the
+# master commit that supplied the workflow, and reads changed files only
+# through the GitHub API.
 
 name: Oracle guard
 
 on:
-  pull_request:
-    branches: [ "master" ]
-    types: [opened, synchronize, reopened, edited]
   pull_request_target:
     branches: [ "master" ]
     types: [opened, synchronize, reopened, edited]
@@ -31,41 +27,13 @@ jobs:
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
-        fetch-depth: 0
         persist-credentials: false
-        ref: ${{ github.event.pull_request.base.sha }}
-    - name: Fetch the pull request base and head commits
-      if: github.event_name == 'pull_request'
-      env:
-        ORACLE_GUARD_BASE: ${{ github.event.pull_request.base.sha }}
-        ORACLE_GUARD_PR_NUMBER: ${{ github.event.pull_request.number }}
-      run: |
-        git fetch --no-tags origin "$ORACLE_GUARD_BASE"
-        git fetch --no-tags origin "refs/pull/${ORACLE_GUARD_PR_NUMBER}/head"
+        ref: ${{ github.sha }}
     - name: Set up Ruby
       uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b  # v1.353.0
       with:
         ruby-version: '3.4'
-    - name: Reject a changed verification oracle from git trees
-      if: github.event_name == 'pull_request'
-      env:
-        ORACLE_GUARD_SOURCE: git
-        ORACLE_GUARD_BASE: ${{ github.event.pull_request.base.sha }}
-        ORACLE_GUARD_HEAD: ${{ github.event.pull_request.head.sha }}
-        ORACLE_GUARD_PR_NUMBER: ${{ github.event.pull_request.number }}
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        base="$ORACLE_GUARD_BASE"
-        if git cat-file -e "${base}:script/oracle_guard.rb" 2>/dev/null; then
-          mkdir -p "$RUNNER_TEMP/oracle-guard-base"
-          git archive "$base" script/oracle_guard.rb script/oracle_guard | tar -x -C "$RUNNER_TEMP/oracle-guard-base"
-          ruby "$RUNNER_TEMP/oracle-guard-base/script/oracle_guard.rb"
-        else
-          echo "oracle-guard: base commit has no script/oracle_guard.rb; nothing to enforce yet"
-          exit 0
-        fi
     - name: Reject a changed verification oracle from the file list
-      if: github.event_name == 'pull_request_target'
       env:
         ORACLE_GUARD_SOURCE: api
         ORACLE_GUARD_HEAD: ${{ github.event.pull_request.head.sha }}
