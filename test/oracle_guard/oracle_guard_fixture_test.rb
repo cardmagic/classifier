@@ -234,31 +234,42 @@ class OracleGuardFixtureTest < Minitest::Test
   end
 
   def test_override_fetch_reads_the_second_page
-    pages = {
-      '1' => Array.new(100) { |index| review('COMMENTED', 'abc123', 'CONTRIBUTOR', "note #{index}\n") },
-      '2' => [review('COMMENTED', 'abc123', 'OWNER', "oracle-override\n")]
-    }
-    original = Net::HTTP.method(:start)
-    Net::HTTP.define_singleton_method(:start) do |*_args, **_kwargs, &block|
-      http = Object.new
-      http.define_singleton_method(:request) do |request|
-        page = request.path[/[?&]page=(\d+)/, 1]
-        response = Object.new
-        body = JSON.generate(pages.fetch(page))
-        response.define_singleton_method(:code) { '200' }
-        response.define_singleton_method(:body) { body }
-        response.define_singleton_method(:is_a?) { |klass| klass == Net::HTTPSuccess }
-        response
-      end
-      block.call(http)
-    end
-
-    reviews = OracleGuard.fetch_reviews(repository: 'cardmagic/classifier', token: 'token', pr_number: '1')
+    reviews = fetch_stubbed_reviews(101)
 
     assert_equal 101, reviews.size
+    assert_equal 101, reviews.map { |item| item['body'] }.uniq.size
     assert OracleGuard.override_allowed?(reviews, 'abc123')
-  ensure
-    Net::HTTP.define_singleton_method(:start, original)
+  end
+
+  def test_override_fetch_reads_200_and_300_reviews_without_duplicates
+    [200, 300].each do |count|
+      reviews = fetch_stubbed_reviews(count)
+
+      assert_equal count, reviews.size
+      assert_equal count, reviews.map { |item| item['id'] }.uniq.size
+    end
+  end
+
+  def test_override_fetch_allows_a_short_page_that_still_has_rel_next
+    reviews = fetch_stubbed_reviews(101, page_size: 50)
+
+    assert_equal 101, reviews.size
+  end
+
+  def test_override_fetch_fails_closed_above_the_review_limit
+    error = assert_raises(OracleGuard::OverrideError) { fetch_stubbed_reviews(OracleGuard::REVIEW_LIST_LIMIT + 1) }
+
+    assert_match(/#{OracleGuard::REVIEW_LIST_LIMIT}/, error.message)
+  end
+
+  def test_override_fetch_wraps_api_errors
+    with_http_response('403', 'nope') do
+      error = assert_raises(OracleGuard::OverrideError) do
+        OracleGuard.fetch_reviews(repository: 'cardmagic/classifier', token: 'token', pr_number: '1')
+      end
+
+      assert_match(/HTTP 403/, error.message)
+    end
   end
 
   def test_report_and_exit_returns_zero_for_a_valid_override
@@ -326,6 +337,45 @@ class OracleGuardFixtureTest < Minitest::Test
       response
     end
     yield
+  ensure
+    Net::HTTP.define_singleton_method(:start, original)
+  end
+
+  def fetch_stubbed_reviews(count, page_size: 100)
+    original = Net::HTTP.method(:start)
+    Net::HTTP.define_singleton_method(:start) do |*_args, **_kwargs, &block|
+      http = Object.new
+      http.define_singleton_method(:request) do |request|
+        page = request.path[/[?&]page=(\d+)/, 1].to_i
+        page = 1 if page.zero?
+        start_id = ((page - 1) * page_size) + 1
+        batch_size = [count - ((page - 1) * page_size), page_size].min
+        batch_size = 0 if batch_size.negative?
+        batch = Array.new(batch_size) do |index|
+          id = start_id + index
+          body = id == count ? "oracle-override\n" : "note #{id}\n"
+          {
+            'id' => id,
+            'state' => 'COMMENTED',
+            'commit_id' => 'abc123',
+            'author_association' => id == count ? 'OWNER' : 'CONTRIBUTOR',
+            'body' => body
+          }
+        end
+        link = nil
+        link = %(<https://api.github.com/repos/cardmagic/classifier/pulls/1/reviews?per_page=100&page=#{page + 1}>; rel="next") if
+          page * page_size < count
+        response = Object.new
+        body = JSON.generate(batch)
+        response.define_singleton_method(:code) { '200' }
+        response.define_singleton_method(:body) { body }
+        response.define_singleton_method(:is_a?) { |klass| klass == Net::HTTPSuccess }
+        response.define_singleton_method(:[]) { |key| key.to_s.downcase == 'link' ? link : nil }
+        response
+      end
+      block.call(http)
+    end
+    OracleGuard.fetch_reviews(repository: 'cardmagic/classifier', token: 'token', pr_number: '1')
   ensure
     Net::HTTP.define_singleton_method(:start, original)
   end

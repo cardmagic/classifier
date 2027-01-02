@@ -146,9 +146,19 @@ protected path is added, modified, or deleted:
 - the guard itself: `script/oracle_guard.rb`, `script/oracle_guard/`, and
   `test/oracle_guard/`
 
-The check compares each path's git mode and contents. It does not decide whether an edit weakens
-a contract or a test. Runtime checks and property tests are not proofs.
-Unrelated files and workflows can change without the override.
+The `pull_request` steps compare each path's git mode and contents. The
+`pull_request_target` step reads the pull request file list from the GitHub
+API and fails when a protected path appears as `filename` or
+`previous_filename`. That API list has no file contents, so the API step
+treats every file under `.github/workflows/` as protected. Neither path
+decides whether an edit weakens a contract or a test. Runtime checks and
+property tests are not proofs. Unrelated files can change without the
+override.
+
+A Dependabot pull request that changes any workflow file needs the
+maintainer's `oracle-override`. That is an exception to the rule that
+Dependabot pull requests need green checks only. Agents must never post
+that override.
 
 An OWNER or MEMBER can accept a protected change with a pull request review
 in state `APPROVED` or `COMMENTED`. The review counts only when its commit
@@ -159,19 +169,56 @@ review, revokes it. If the GitHub API call fails, the check fails.
 
 After posting or removing an override, the maintainer re-runs the pull
 request's `oracle-guard` job. That job rereads the reviews at that time.
+A re-run keeps the head SHA from the original event. If a later push
+moved the pull request head, re-run the newest `oracle-guard` run.
 
 The check cannot tell a maintainer from an agent using the maintainer's
 credentials. Agents must never post the override. They ask the maintainer
 instead, and the maintainer alone posts it.
 
-When the base commit has no `script/oracle_guard.rb`, the check prints a
-notice and exits 0, because there is no guard on the base to enforce. After
-that script is on the base, later pull requests are checked by the base
-commit's guard.
+When the base commit has no `script/oracle_guard.rb`, the `pull_request`
+steps print a notice and exit 0, because there is no guard on the base to
+enforce. After that script is on the base, later pull requests are checked
+by the base commit's guard.
 
-The workflow definition comes from the pull request head, so a pull request
-can edit `.github/workflows/oracle-guard.yml` and skip this job. A repository
-ruleset is maintained separately to close that gap.
+This is a transition. `.github/workflows/oracle-guard.yml` has one job
+named `oracle-guard`. GitHub loads that workflow from the pull request
+head for `pull_request`, and from master for `pull_request_target`. The
+`pull_request_target` steps never check out, fetch, build, or run pull
+request head code. They check out the base SHA and read changed files only
+through `GET /repos/{repo}/pulls/{n}/files`, and they recheck the pull request
+before and after that list. A pull request that edits the
+workflow cannot change the `pull_request_target` guard that judges it.
+
+Until the follow-up change removes the `pull_request` trigger, both
+triggers emit check runs named `oracle-guard` on the same head. An edited
+`pull_request` workflow can therefore shadow the `pull_request_target`
+result. Full enforcement depends on the follow-up pull request, which
+should land promptly after this transition change.
+
+GitHub documents that `pull_request_target` is an eligible event for
+required status checks. Observed `pull_request_target` check runs attach
+to the pull request head SHA.
+
+The compare commits endpoint cannot replace the pull request file list.
+GitHub documents that compare returns at most 300 changed files, and that
+pagination walks commits rather than files. The checker therefore keeps
+`GET /repos/{repo}/pulls/{n}/files`, which GitHub caps at 3000 files.
+
+A pull request with 3000 or more changed files fails `oracle-guard`.
+GitHub stops the file list at 3000, so a complete list of exactly 3000
+files cannot be told apart from a truncated list. The check fails closed
+before it reads reviews, so an override cannot pass that case. Split the
+pull request until each part changes fewer than 3000 files.
+
+That file list reflects the pull request as it stands during the read, not
+a commit pinned snapshot. The checker reads the pull request before and
+after pagination and fails closed if the head SHA, base ref, base SHA, or
+`changed_files` count changes, or if a filename repeats. A remaining race
+is a force push from commit A to commit B and back to A while the file
+list is read. The head SHA can match on both reads while some pages came
+from B. That residual risk stays until GitHub offers a commit pinned file
+list that covers the 3000 file cap.
 
 ## Measured consumer cost and isolated packaging check
 

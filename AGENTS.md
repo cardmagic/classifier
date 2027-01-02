@@ -73,7 +73,11 @@ Run Neon headless, in its sandbox, and without a permission bypass:
   each push.
 - Write the score and the reviewed head SHA in the pull request description.
 
-Dependabot pull requests are the exception: they need green checks only.
+Dependabot pull requests are the exception: they need green checks only,
+unless the pull request changes a file under `.github/workflows/`. Every
+workflow file is protected by `oracle-guard`, so a Dependabot bump of a
+GitHub Action needs the maintainer's `oracle-override`. Agents must never
+post that override.
 
 This repository reviews pull requests against executable contracts rather than
 by reading every line. See
@@ -85,7 +89,9 @@ On every pull request, answer these three questions:
 2. Do the contracts match the requirement the pull request claims to meet?
 3. Did the harness pass: contracts, property tests, and proofs?
 
-Dependabot pull requests still need green checks only.
+Dependabot pull requests still need green checks only, unless they change
+a workflow file. Those pull requests also need the maintainer's
+`oracle-override`. Agents must never post it.
 
 Any change that removes or weakens a contract, property test, proof, budget, or
 the ADR needs the maintainer's explicit review. The ADR lists what counts as
@@ -102,7 +108,12 @@ contains a line that is exactly `oracle-override`. The check cannot tell a
 maintainer from an agent using the maintainer's credentials. Agents must
 never post the override. They ask the maintainer instead, and the
 maintainer alone posts it. After that review is posted or removed, the
-maintainer re-runs the pull request's `oracle-guard` job. See
+maintainer re-runs the pull request's `oracle-guard` job. If a later push
+moved the head, re-run the newest run. During the current transition, the
+`pull_request_target` steps run from master, so a pull request cannot change
+the guard that judges those steps. A pull request with 3000 or more
+changed files fails with no override able to pass it, because GitHub
+truncates the file list at 3000. Split that pull request. See
 [Formal verification](docs/formal-verification.md).
 
 ## Untrusted input
