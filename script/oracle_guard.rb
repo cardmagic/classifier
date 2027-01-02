@@ -8,21 +8,29 @@
 # Environment:
 #   ORACLE_GUARD_BASE   base commit or ref (default: origin/master or master)
 #   ORACLE_GUARD_HEAD   head commit or ref (default: HEAD)
-#   ORACLE_GUARD_SOURCE set to api to read changed files from the GitHub API
+#   ORACLE_GUARD_SOURCE unset, empty, git, or api
 #   GITHUB_REPOSITORY, GITHUB_TOKEN, ORACLE_GUARD_PR_NUMBER
 #                       used to verify an override review of the current head
 
 require_relative 'oracle_guard/compare'
 require_relative 'oracle_guard/repository'
+require_relative 'oracle_guard/http'
 require_relative 'oracle_guard/override'
 require_relative 'oracle_guard/files'
 
 # Fail-closed diff of the verification oracle against a pull request base.
 module OracleGuard
+  ALLOWED_SOURCES = ['', 'git', 'api'].freeze
+
   module_function
 
   def run(_argv = ARGV, env = ENV, repo_root = Dir.pwd)
-    return run_from_api(env) if env['ORACLE_GUARD_SOURCE'] == 'api'
+    source = env['ORACLE_GUARD_SOURCE'].to_s
+    unless ALLOWED_SOURCES.include?(source)
+      warn "oracle-guard: unexpected ORACLE_GUARD_SOURCE #{source.inspect}"
+      return 1
+    end
+    return run_from_api(env) if source == 'api'
 
     base = env['ORACLE_GUARD_BASE'] || default_base(repo_root)
     head = env['ORACLE_GUARD_HEAD'] || 'HEAD'
@@ -32,15 +40,14 @@ module OracleGuard
   end
 
   def run_from_api(env)
-    head_sha = env['ORACLE_GUARD_HEAD'].to_s
-    raise FilesError, 'API check needs the pull request head SHA' if head_sha.empty?
-
     files = fetch_pull_files(
       repository: env['GITHUB_REPOSITORY'],
       token: env['GITHUB_TOKEN'],
-      pr_number: env['ORACLE_GUARD_PR_NUMBER']
+      pr_number: env['ORACLE_GUARD_PR_NUMBER'],
+      head_sha: env['ORACLE_GUARD_HEAD'],
+      base_sha: env['ORACLE_GUARD_BASE']
     )
-    report_and_exit(findings_from_pull_files(files), env, head_sha)
+    report_and_exit(findings_from_pull_files(files), env, env['ORACLE_GUARD_HEAD'].to_s)
   rescue FilesError => e
     warn "oracle-guard: file list check failed: #{e.message}"
     1

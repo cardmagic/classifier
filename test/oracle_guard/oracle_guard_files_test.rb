@@ -8,10 +8,13 @@ require_relative '../../script/oracle_guard'
 
 class OracleGuardFilesTest < Minitest::Test
   STATUSES = %w[added removed modified renamed copied changed unchanged].freeze
+  HEAD = 'abc123'
+  BASE = 'def456'
 
   STATUSES.each do |status|
     define_method("test_#{status}_protected_filename_fails") do
-      findings = OracleGuard.findings_from_pull_files([file('Rakefile', status)])
+      entry = status == 'renamed' ? file('Rakefile', status, previous_filename: 'notes.txt') : file('Rakefile', status)
+      findings = OracleGuard.findings_from_pull_files([entry])
 
       assert_finding findings, 'Rakefile', /#{status}/
     end
@@ -61,38 +64,51 @@ class OracleGuardFilesTest < Minitest::Test
     assert_finding findings, '.github/workflows/oracle-guard.yml', /modified/
   end
 
-  def test_fetch_reads_the_second_page
-    pages = {
-      '1' => Array.new(100) { |index| file("doc#{index}.md", 'modified') },
-      '2' => [file('README.md', 'modified')]
-    }
-    stub_file_pages(pages) do
-      files = OracleGuard.fetch_pull_files(repository: 'cardmagic/classifier', token: 'token', pr_number: '1')
+  def test_fetch_reads_the_second_page_from_the_link_header
+    files = Array.new(100) { |index| file("doc#{index}.md", 'modified') } + [file('README.md', 'modified')]
+    stub_github(files: files) do
+      collected = fetch_files
 
-      assert_equal 101, files.size
-      assert_empty OracleGuard.findings_from_pull_files(files)
+      assert_equal 101, collected.size
+      assert_empty OracleGuard.findings_from_pull_files(collected)
+    end
+  end
+
+  def test_fetch_fails_closed_when_a_short_page_still_has_rel_next
+    stub_github(files: [file('README.md', 'modified')], force_next_on_short_page: true) do
+      error = assert_raises(OracleGuard::FilesError) { fetch_files }
+
+      assert_match(/rel=next/, error.message)
     end
   end
 
   def test_fetch_fails_closed_at_the_3000_file_cap
-    pages = {}
-    30.times do |page|
-      pages[(page + 1).to_s] = Array.new(100) { |index| file("doc#{page}-#{index}.md", 'modified') }
-    end
-    stub_file_pages(pages) do
-      error = assert_raises(OracleGuard::FilesError) do
-        OracleGuard.fetch_pull_files(repository: 'cardmagic/classifier', token: 'token', pr_number: '1')
-      end
+    stub_github(files: [file('README.md', 'modified')], changed_files: 3000) do
+      error = assert_raises(OracleGuard::FilesError) { fetch_files }
 
       assert_match(/3000/, error.message)
     end
   end
 
+  def test_fetch_fails_closed_when_collected_count_differs_from_changed_files
+    stub_github(files: [file('README.md', 'modified')], changed_files: 2) do
+      error = assert_raises(OracleGuard::FilesError) { fetch_files }
+
+      assert_match(/collected/, error.message)
+    end
+  end
+
+  def test_fetch_fails_closed_on_head_sha_mismatch
+    stub_github(files: [file('README.md', 'modified')], head_sha: 'other') do
+      error = assert_raises(OracleGuard::FilesError) { fetch_files }
+
+      assert_match(/head SHA/, error.message)
+    end
+  end
+
   def test_fetch_fails_closed_on_api_error
     with_http_response('403', 'nope') do
-      error = assert_raises(OracleGuard::FilesError) do
-        OracleGuard.fetch_pull_files(repository: 'cardmagic/classifier', token: 'token', pr_number: '1')
-      end
+      error = assert_raises(OracleGuard::FilesError) { fetch_files }
 
       assert_match(/HTTP 403/, error.message)
     end
@@ -100,19 +116,15 @@ class OracleGuardFilesTest < Minitest::Test
 
   def test_fetch_fails_closed_on_invalid_json
     with_http_response('200', 'not-json') do
-      error = assert_raises(OracleGuard::FilesError) do
-        OracleGuard.fetch_pull_files(repository: 'cardmagic/classifier', token: 'token', pr_number: '1')
-      end
+      error = assert_raises(OracleGuard::FilesError) { fetch_files }
 
       assert_match(/invalid JSON/, error.message)
     end
   end
 
-  def test_fetch_fails_closed_on_non_array_response
-    with_http_response('200', '{}') do
-      error = assert_raises(OracleGuard::FilesError) do
-        OracleGuard.fetch_pull_files(repository: 'cardmagic/classifier', token: 'token', pr_number: '1')
-      end
+  def test_fetch_fails_closed_on_non_array_file_response
+    stub_github(files: { 'no' => 'list' }) do
+      error = assert_raises(OracleGuard::FilesError) { fetch_files }
 
       assert_match(/non-list/, error.message)
     end
@@ -126,6 +138,14 @@ class OracleGuardFilesTest < Minitest::Test
     assert_match(/filename/, error.message)
   end
 
+  def test_findings_fail_closed_on_non_string_filename
+    error = assert_raises(OracleGuard::FilesError) do
+      OracleGuard.findings_from_pull_files([{ 'filename' => 1, 'status' => 'modified' }])
+    end
+
+    assert_match(/filename/, error.message)
+  end
+
   def test_findings_fail_closed_on_unexpected_status
     error = assert_raises(OracleGuard::FilesError) do
       OracleGuard.findings_from_pull_files([file('README.md', 'exploded')])
@@ -134,33 +154,39 @@ class OracleGuardFilesTest < Minitest::Test
     assert_match(/status/, error.message)
   end
 
+  def test_findings_fail_closed_when_renamed_lacks_previous_filename
+    error = assert_raises(OracleGuard::FilesError) do
+      OracleGuard.findings_from_pull_files([file('notes.txt', 'renamed')])
+    end
+
+    assert_match(/previous_filename/, error.message)
+  end
+
+  def test_findings_fail_closed_on_non_hash_entry
+    error = assert_raises(OracleGuard::FilesError) do
+      OracleGuard.findings_from_pull_files(['README.md'])
+    end
+
+    assert_match(/not an object/, error.message)
+  end
+
   def test_api_run_does_not_read_the_working_tree
-    files = [file('README.md', 'modified')]
-    original_fetch = OracleGuard.method(:fetch_pull_files)
     original_tree = OracleGuard.method(:load_git_tree)
-    OracleGuard.define_singleton_method(:fetch_pull_files) { |**_| files }
     OracleGuard.define_singleton_method(:load_git_tree) { |*_args| raise 'working tree read' }
+    stub_github(files: [file('README.md', 'modified')]) do
+      status = capture_run(api_env)
 
-    status = capture_run(api_env)
-
-    assert_equal 0, status
+      assert_equal 0, status
+    end
   ensure
-    OracleGuard.define_singleton_method(:fetch_pull_files, original_fetch)
     OracleGuard.define_singleton_method(:load_git_tree, original_tree)
   end
 
-  def test_api_run_fails_closed_when_the_file_list_cannot_be_read
-    original = OracleGuard.method(:fetch_pull_files)
-    OracleGuard.define_singleton_method(:fetch_pull_files) { |**_| raise OracleGuard::FilesError, 'boom' }
-
-    status = capture_run(api_env)
+  def test_unexpected_source_fails_closed
+    status = capture_run(api_env.merge('ORACLE_GUARD_SOURCE' => 'working-tree'))
 
     assert_equal 1, status
-  ensure
-    OracleGuard.define_singleton_method(:fetch_pull_files, original)
   end
-
-  private
 
   def file(filename, status, previous_filename: nil)
     entry = { 'filename' => filename, 'status' => status }
@@ -168,10 +194,18 @@ class OracleGuardFilesTest < Minitest::Test
     entry
   end
 
+  def fetch_files
+    OracleGuard.fetch_pull_files(
+      repository: 'cardmagic/classifier', token: 'token', pr_number: '1',
+      head_sha: HEAD, base_sha: BASE
+    )
+  end
+
   def api_env
     {
       'ORACLE_GUARD_SOURCE' => 'api',
-      'ORACLE_GUARD_HEAD' => 'abc123',
+      'ORACLE_GUARD_BASE' => BASE,
+      'ORACLE_GUARD_HEAD' => HEAD,
       'GITHUB_REPOSITORY' => 'cardmagic/classifier',
       'GITHUB_TOKEN' => 'token',
       'ORACLE_GUARD_PR_NUMBER' => '1'
@@ -189,18 +223,22 @@ class OracleGuardFilesTest < Minitest::Test
     $stderr = stderr
   end
 
-  def stub_file_pages(pages)
+  def pull_payload(head_sha: HEAD, base_sha: BASE, changed_files: nil, files: [])
+    {
+      'head' => { 'sha' => head_sha },
+      'base' => { 'ref' => 'master', 'sha' => base_sha },
+      'changed_files' => changed_files.nil? ? Array(files).size : changed_files
+    }
+  end
+
+  def stub_github(files:, head_sha: HEAD, changed_files: nil, force_next_on_short_page: false)
     original = Net::HTTP.method(:start)
+    payload = pull_payload(head_sha: head_sha, changed_files: changed_files, files: files)
+    test = self
     Net::HTTP.define_singleton_method(:start) do |*_args, **_kwargs, &block|
       http = Object.new
       http.define_singleton_method(:request) do |request|
-        page = request.path[/[?&]page=(\d+)/, 1]
-        response = Object.new
-        body = JSON.generate(pages.fetch(page))
-        response.define_singleton_method(:code) { '200' }
-        response.define_singleton_method(:body) { body }
-        response.define_singleton_method(:is_a?) { |klass| klass == Net::HTTPSuccess }
-        response
+        test.response_for(request.path, payload, files, force_next_on_short_page)
       end
       block.call(http)
     end
@@ -209,14 +247,37 @@ class OracleGuardFilesTest < Minitest::Test
     Net::HTTP.define_singleton_method(:start, original)
   end
 
+  def response_for(path, payload, files, force_next_on_short_page)
+    return http_response('200', JSON.generate(payload)) unless path.include?('/files')
+
+    page = path[/[?&]page=(\d+)/, 1].to_i
+    page = 1 if page.zero?
+    batch = files.is_a?(Array) ? (files.slice((page - 1) * 100, 100) || []) : files
+    http_response('200', JSON.generate(batch), file_link(files, page, force_next_on_short_page))
+  end
+
+  def file_link(files, page, force_next_on_short_page)
+    if files.is_a?(Array) && (page * 100) < files.size
+      %(<https://api.github.com/repos/cardmagic/classifier/pulls/1/files?per_page=100&page=#{page + 1}>; rel="next")
+    elsif force_next_on_short_page
+      '<https://api.github.com/repos/cardmagic/classifier/pulls/1/files?per_page=100&page=2>; rel="next"'
+    end
+  end
+
+  def http_response(code, body, link = nil)
+    response = Object.new
+    response.define_singleton_method(:code) { code }
+    response.define_singleton_method(:body) { body }
+    response.define_singleton_method(:is_a?) { |klass| klass == Net::HTTPSuccess && code == '200' }
+    response.define_singleton_method(:[]) { |key| key.to_s.downcase == 'link' ? link : nil }
+    response
+  end
+
   def with_http_response(code, body)
     original = Net::HTTP.method(:start)
+    test = self
     Net::HTTP.define_singleton_method(:start) do |*_args, **_kwargs|
-      response = Object.new
-      response.define_singleton_method(:code) { code }
-      response.define_singleton_method(:body) { body }
-      response.define_singleton_method(:is_a?) { |klass| klass == Net::HTTPSuccess && code == '200' }
-      response
+      test.http_response(code, body)
     end
     yield
   ensure

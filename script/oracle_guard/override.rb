@@ -1,8 +1,6 @@
 # frozen_string_literal: true
 
-require 'json'
-require 'net/http'
-require 'uri'
+require_relative 'http'
 
 module OracleGuard
   OVERRIDE_ASSOCIATIONS = %w[OWNER MEMBER].freeze
@@ -53,42 +51,35 @@ module OracleGuard
   end
 
   def fetch_reviews(repository:, token:, pr_number:)
-    raise OverrideError, 'override check needs GITHUB_REPOSITORY, GITHUB_TOKEN, and the pull request number' if
-      [repository, token, pr_number].any? { |value| value.to_s.empty? }
-
+    validate_github_ids!(repository, token, pr_number, OverrideError)
     github_paginated("/repos/#{repository}/pulls/#{pr_number}/reviews", token)
+  rescue ApiError => e
+    raise OverrideError, e.message
   end
 
   def github_paginated(path, token)
     items = []
     page = 1
+    next_path = "#{path}?per_page=100&page=#{page}"
     loop do
-      batch = github_json("#{path}?per_page=100&page=#{page}", token)
+      batch, response = github_json_response(next_path, token)
       raise OverrideError, "GitHub API returned a non-list for #{path}" unless batch.is_a?(Array)
 
       items.concat(batch)
-      break if batch.size < 100
+      nxt = github_next_link(response)
+      raise OverrideError, 'GitHub API returned a short review page that still has rel=next' if
+        batch.size < 100 && nxt
+      break if nxt.nil? && batch.size < 100
 
-      page += 1
+      if nxt
+        next_path = nxt
+      else
+        page += 1
+        next_path = "#{path}?per_page=100&page=#{page}"
+      end
     end
     items
-  end
-
-  def github_json(path, token)
-    uri = URI("https://api.github.com#{path}")
-    request = Net::HTTP::Get.new(uri)
-    request['Accept'] = 'application/vnd.github+json'
-    request['User-Agent'] = 'classifier-oracle-guard'
-    request['Authorization'] = "Bearer #{token}" unless token.to_s.empty?
-    response = Net::HTTP.start(uri.hostname, uri.port, use_ssl: true) { |http| http.request(request) }
-    raise OverrideError, "GitHub API #{path} failed with HTTP #{response.code}" unless response.is_a?(Net::HTTPSuccess)
-
-    JSON.parse(response.body)
-  rescue JSON::ParserError => e
-    raise OverrideError, "GitHub API #{path} returned invalid JSON: #{e.message}"
-  rescue OverrideError
-    raise
-  rescue StandardError => e
-    raise OverrideError, "GitHub API #{path} failed: #{e.message}"
+  rescue ApiError => e
+    raise OverrideError, e.message
   end
 end

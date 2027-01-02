@@ -146,11 +146,11 @@ protected path is added, modified, or deleted:
 - the guard itself: `script/oracle_guard.rb`, `script/oracle_guard/`, and
   `test/oracle_guard/`
 
-The `pull_request` job compares each path's git mode and contents. The
-`pull_request_target` job reads the pull request file list from the GitHub
+The `pull_request` steps compare each path's git mode and contents. The
+`pull_request_target` step reads the pull request file list from the GitHub
 API and fails when a protected path appears as `filename` or
-`previous_filename`. That API list has no file contents, so the API job
-treats every workflow file as protected. Neither job decides whether an
+`previous_filename`. That API list has no file contents, so the API step
+treats every workflow file as protected. Neither path decides whether an
 edit weakens a contract or a test. Runtime checks and property tests are
 not proofs. Unrelated files can change without the override.
 
@@ -171,22 +171,22 @@ credentials. Agents must never post the override. They ask the maintainer
 instead, and the maintainer alone posts it.
 
 When the base commit has no `script/oracle_guard.rb`, the `pull_request`
-job prints a notice and exits 0, because there is no guard on the base to
+steps print a notice and exit 0, because there is no guard on the base to
 enforce. After that script is on the base, later pull requests are checked
 by the base commit's guard.
 
-This is a transition. `.github/workflows/oracle-guard.yml` still has a
-`pull_request` job, which GitHub loads from the pull request head, and a
-`pull_request_target` job, which GitHub loads from master. The
-`pull_request_target` job never checks out, fetches, builds, or runs pull
-request head code. It checks out the base SHA and reads changed files only
+This is a transition. `.github/workflows/oracle-guard.yml` has one job
+named `oracle-guard`. GitHub loads that workflow from the pull request
+head for `pull_request`, and from master for `pull_request_target`. The
+`pull_request_target` steps never check out, fetch, build, or run pull
+request head code. They check out the base SHA and read changed files only
 through `GET /repos/{repo}/pulls/{n}/files`. A pull request that edits the
 workflow cannot change the `pull_request_target` guard that judges it.
 
-Until the follow-up change removes the `pull_request` trigger, that older
-job still runs from the pull request head. A pull request can still edit
-the head copy of the workflow and affect only that older job. The
-`pull_request_target` job remains the master copy.
+Until the follow-up change removes the `pull_request` trigger, those older
+steps still run from the pull request head. A pull request can still edit
+the head copy of the workflow and affect only those older steps. The
+`pull_request_target` steps remain the master copy.
 
 GitHub documents that `pull_request_target` is an eligible event for
 required status checks. Observed `pull_request_target` check runs attach

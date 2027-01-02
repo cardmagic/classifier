@@ -1,65 +1,79 @@
 # frozen_string_literal: true
 
 require 'minitest/autorun'
+require 'yaml'
 
 class OracleGuardWorkflowTest < Minitest::Test
   ROOT = File.expand_path('../..', __dir__)
-  WORKFLOW = File.read(File.join(ROOT, '.github/workflows/oracle-guard.yml'))
-  CHECKER_FILES = Dir[File.join(ROOT, 'script/oracle_guard.rb'), File.join(ROOT, 'script/oracle_guard/*.rb')].freeze
+  WORKFLOW = YAML.safe_load_file(File.join(ROOT, '.github/workflows/oracle-guard.yml'))
+  JOB = WORKFLOW.fetch('jobs').fetch('oracle-guard')
+  STEPS = JOB.fetch('steps')
+  TRIGGERS = WORKFLOW.fetch(true)
+  EXPECTED_TYPES = %w[opened synchronize reopened edited].freeze
 
-  def test_workflow_keeps_the_required_check_name
-    names = WORKFLOW.scan(/^\s+name: oracle-guard\s*$/)
-
-    assert_equal 2, names.size
-  end
-
-  def test_transition_workflow_adds_pull_request_target_and_keeps_pull_request
-    assert_match(/^on:\n(?:.*\n)*?  pull_request:\n/, WORKFLOW)
-    assert_match(/^  pull_request_target:\n/, WORKFLOW)
-    assert_match(/types: \[opened, synchronize, reopened, edited\]/, WORKFLOW)
-    assert_match(/branches: \[ "master" \]/, WORKFLOW)
-  end
-
-  def test_permissions_stay_read_only
-    assert_match(/^permissions:\n  contents: read\n  pull-requests: read\n/, WORKFLOW)
-  end
-
-  def test_pull_request_target_job_never_checks_out_or_fetches_the_head
-    target_job = job_block('oracle-guard-api')
-
-    refute_match(/ref: \$\{\{ github\.event\.pull_request\.head/, target_job)
-    refute_match(%r{refs/pull/}, target_job)
-    refute_match(/git fetch/, target_job)
-    assert_match(/ref: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/, target_job)
-    assert_match(/ORACLE_GUARD_SOURCE: api/, target_job)
-  end
-
-  def test_run_scripts_do_not_interpolate_pull_request_fields
-    WORKFLOW.scan(/run: \|\n((?:        .*\n)+)/).flatten.each do |script|
-      refute_match(/\$\{\{\s*github\.event\.pull_request\.(title|body|head\.ref|head\.label)/, script)
+  def test_triggers_and_branches
+    assert_equal %w[pull_request pull_request_target], TRIGGERS.keys
+    TRIGGERS.each_value do |config|
+      assert_equal ['master'], config.fetch('branches')
+      assert_equal EXPECTED_TYPES, config.fetch('types')
     end
   end
 
-  def test_api_checker_never_reads_the_working_tree_for_pull_request_content
-    source = File.read(File.join(ROOT, 'script/oracle_guard/files.rb'))
-
-    refute_match(/load_git_tree|git_merge_base|Open3|ls-tree|git show/, source)
-    assert_match(%r{/pulls/#\{pr_number\}/files}, source)
+  def test_top_level_permissions_are_exact_and_jobs_have_none
+    assert_equal({ 'contents' => 'read', 'pull-requests' => 'read' }, WORKFLOW.fetch('permissions'))
+    WORKFLOW.fetch('jobs').each_value { |job| refute job.key?('permissions') }
   end
 
-  def test_checker_entry_point_can_run_from_the_api_without_git
-    source = File.read(File.join(ROOT, 'script/oracle_guard.rb'))
+  def test_exactly_one_job_named_oracle_guard
+    jobs = WORKFLOW.fetch('jobs')
 
-    assert_match(/ORACLE_GUARD_SOURCE/, source)
-    CHECKER_FILES.each { |path| assert File.file?(path), "missing #{path}" }
+    assert_equal ['oracle-guard'], jobs.keys
+    assert_equal 'oracle-guard', jobs.fetch('oracle-guard').fetch('name')
+    refute JOB.key?('if') && JOB['if'].to_s.include?('github.event_name')
+  end
+
+  def test_checkout_uses_the_base_sha_without_credentials
+    checkout = STEPS.find { |step| step['uses'].to_s.start_with?('actions/checkout@') }
+
+    refute_nil checkout
+    refute checkout.fetch('with').fetch('persist-credentials')
+    assert_equal '${{ github.event.pull_request.base.sha }}', checkout.fetch('with').fetch('ref')
+  end
+
+  def test_step_conditions_and_run_strings
+    fetch = step_named('Fetch the pull request base and head commits')
+    git_check = step_named('Reject a changed verification oracle from git trees')
+    api_check = step_named('Reject a changed verification oracle from the file list')
+
+    assert_equal "github.event_name == 'pull_request'", fetch.fetch('if')
+    assert_equal "github.event_name == 'pull_request'", git_check.fetch('if')
+    assert_equal "github.event_name == 'pull_request_target'", api_check.fetch('if')
+    STEPS.each do |step|
+      run = step['run']
+      refute_nil run if step['name'].to_s.start_with?('Reject', 'Fetch')
+
+      refute_includes run.to_s, '${{'
+    end
+  end
+
+  def test_pull_request_target_steps_never_fetch_or_run_head_code
+    api_check = step_named('Reject a changed verification oracle from the file list')
+    fetch = step_named('Fetch the pull request base and head commits')
+    git_check = step_named('Reject a changed verification oracle from git trees')
+
+    refute_equal api_check['if'], fetch['if']
+    refute_equal api_check['if'], git_check['if']
+    refute_match(%r{refs/pull/}, api_check.fetch('run'))
+    refute_match(/git fetch/, api_check.fetch('run'))
+    assert_equal 'api', api_check.fetch('env').fetch('ORACLE_GUARD_SOURCE')
   end
 
   private
 
-  def job_block(job_id)
-    match = WORKFLOW.match(/^  #{Regexp.escape(job_id)}:\n(?:    .*\n)+/)
+  def step_named(name)
+    step = STEPS.find { |candidate| candidate['name'] == name }
 
-    refute_nil match, "missing job #{job_id}"
-    match[0]
+    refute_nil step, "missing step #{name}"
+    step
   end
 end
