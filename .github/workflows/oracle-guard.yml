@@ -3,16 +3,18 @@
 # head whose body contains a line that is exactly oracle-override.
 # See docs/formal-verification.md.
 #
-# The checker runs from the base commit. When that commit has no
-# script/oracle_guard.rb, the check prints a notice and exits 0.
-#
-# This workflow runs from the pull request head. A change to this file can
-# only be blocked by a repository ruleset, which is maintained separately.
+# Transition: the pull_request job still runs from the pull request head and
+# compares git trees. The pull_request_target job runs from master, checks out
+# only the base SHA, and reads changed files through the GitHub API. A later
+# pull request will remove the pull_request trigger.
 
 name: Oracle guard
 
 on:
   pull_request:
+    branches: [ "master" ]
+    types: [opened, synchronize, reopened, edited]
+  pull_request_target:
     branches: [ "master" ]
     types: [opened, synchronize, reopened, edited]
 
@@ -25,7 +27,7 @@ jobs:
     name: oracle-guard
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    if: github.event.pull_request.base.ref == 'master'
+    if: github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'master'
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
@@ -33,9 +35,12 @@ jobs:
         persist-credentials: false
         ref: ${{ github.event.pull_request.base.sha }}
     - name: Fetch the pull request base and head commits
+      env:
+        ORACLE_GUARD_BASE: ${{ github.event.pull_request.base.sha }}
+        ORACLE_GUARD_PR_NUMBER: ${{ github.event.pull_request.number }}
       run: |
-        git fetch --no-tags origin "${{ github.event.pull_request.base.sha }}"
-        git fetch --no-tags origin "refs/pull/${{ github.event.pull_request.number }}/head"
+        git fetch --no-tags origin "$ORACLE_GUARD_BASE"
+        git fetch --no-tags origin "refs/pull/${ORACLE_GUARD_PR_NUMBER}/head"
     - name: Set up Ruby
       uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b  # v1.353.0
       with:
@@ -57,3 +62,27 @@ jobs:
           echo "oracle-guard: base commit has no script/oracle_guard.rb; nothing to enforce yet"
           exit 0
         fi
+
+  oracle-guard-api:
+    name: oracle-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.base.ref == 'master'
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+        ref: ${{ github.event.pull_request.base.sha }}
+    - name: Set up Ruby
+      uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b  # v1.353.0
+      with:
+        ruby-version: '3.4'
+    - name: Reject a changed verification oracle
+      env:
+        ORACLE_GUARD_SOURCE: api
+        ORACLE_GUARD_HEAD: ${{ github.event.pull_request.head.sha }}
+        ORACLE_GUARD_PR_NUMBER: ${{ github.event.pull_request.number }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        set -o pipefail
+        ruby script/oracle_guard.rb

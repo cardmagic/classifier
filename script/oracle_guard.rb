@@ -8,23 +8,42 @@
 # Environment:
 #   ORACLE_GUARD_BASE   base commit or ref (default: origin/master or master)
 #   ORACLE_GUARD_HEAD   head commit or ref (default: HEAD)
+#   ORACLE_GUARD_SOURCE set to api to read changed files from the GitHub API
 #   GITHUB_REPOSITORY, GITHUB_TOKEN, ORACLE_GUARD_PR_NUMBER
 #                       used to verify an override review of the current head
 
 require_relative 'oracle_guard/compare'
 require_relative 'oracle_guard/repository'
 require_relative 'oracle_guard/override'
+require_relative 'oracle_guard/files'
 
 # Fail-closed diff of the verification oracle against a pull request base.
 module OracleGuard
   module_function
 
   def run(_argv = ARGV, env = ENV, repo_root = Dir.pwd)
+    return run_from_api(env) if env['ORACLE_GUARD_SOURCE'] == 'api'
+
     base = env['ORACLE_GUARD_BASE'] || default_base(repo_root)
     head = env['ORACLE_GUARD_HEAD'] || 'HEAD'
     merge_base = git_merge_base(base, head, repo_root)
     findings = compare(load_git_tree(merge_base, repo_root), load_git_tree(head, repo_root))
     report_and_exit(findings, env, resolve_sha(head, repo_root))
+  end
+
+  def run_from_api(env)
+    head_sha = env['ORACLE_GUARD_HEAD'].to_s
+    raise FilesError, 'API check needs the pull request head SHA' if head_sha.empty?
+
+    files = fetch_pull_files(
+      repository: env['GITHUB_REPOSITORY'],
+      token: env['GITHUB_TOKEN'],
+      pr_number: env['ORACLE_GUARD_PR_NUMBER']
+    )
+    report_and_exit(findings_from_pull_files(files), env, head_sha)
+  rescue FilesError => e
+    warn "oracle-guard: file list check failed: #{e.message}"
+    1
   end
 
   def resolve_sha(ref, repo_root)
